@@ -1,16 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { formatDate, formatMoney } from "../lib/formatting";
-import { parsePersonalDashboard, type PersonalDashboard as PersonalDashboardData } from "../lib/personal-dashboard-data";
+import { parsePersonalDashboard, parsePersonalPaymentHistory, type PersonalDashboard as PersonalDashboardData, type PersonalPayment } from "../lib/personal-dashboard-data";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
 
 export function PersonalDashboard() {
   const { username, refresh, error: workspaceError } = useStudio();
   const [snapshot, setSnapshot] = useState<PersonalDashboardData | null>(null);
+  const [paymentHistory, setPaymentHistory] = useState<PersonalPayment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
@@ -20,13 +22,21 @@ export function PersonalDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const { data, error: queryError } = await createClient().rpc("get_personal_dashboard");
+      const supabase = createClient();
+      const [{ data, error: queryError }, { data: paymentData, error: paymentError }] = await Promise.all([
+        supabase.rpc("get_personal_dashboard"),
+        supabase.rpc("get_personal_payment_history"),
+      ]);
       if (queryError) throw queryError;
+      if (paymentError) throw paymentError;
       const result = parsePersonalDashboard(data);
+      const payments = parsePersonalPaymentHistory(paymentData);
       if (currentRequest === requestId.current) setSnapshot(result);
+      if (currentRequest === requestId.current) setPaymentHistory(payments);
     } catch (loadError) {
       if (currentRequest === requestId.current) {
         setSnapshot(null);
+        setPaymentHistory([]);
         setError(errorMessage(loadError, "No se pudo cargar tu resumen personal."));
       }
     } finally {
@@ -48,12 +58,28 @@ export function PersonalDashboard() {
     ["Obras", snapshot?.works.length ?? 0],
     ["Contratos", snapshot?.contracts.length ?? 0],
     ["Eventos", snapshot?.events.length ?? 0],
+    ["Pagos", paymentHistory.length],
   ] as const;
+
+  function exportPayments() {
+    const header = ["Estudio", "Contrato", "Concepto", "Valor", "Moneda", "Fecha prevista", "Estado", "Fecha de pago"];
+    const values = paymentHistory.map((payment) => [
+      payment.studioName, payment.contractTitle, payment.concept, formatMoney(payment.amountMinor, payment.currency),
+      payment.currency, payment.dueDate, payment.status, payment.paidAt ?? "",
+    ]);
+    const csv = [header, ...values].map((row) => row.map((field) => `"${field.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `mis-pagos-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   return <div className="content personal-content">
     <div className="welcome-row">
       <div><p className="eyebrow">TU ESPACIO PERSONAL</p><h1>Mi trabajo<span className="period">.</span></h1><p className="subheading">Tu participación en los estudios que te han invitado{username ? ` · @${username}` : ""}.</p></div>
-      <button className="secondary-button" type="button" onClick={() => void refreshWorkspace()} disabled={loading}>Actualizar / revisar invitaciones</button>
+      <div className="personal-dashboard-actions"><Link className="secondary-button" href="/my-profile">Mi perfil</Link><button className="secondary-button" type="button" onClick={() => void refreshWorkspace()} disabled={loading}>Actualizar</button></div>
     </div>
 
     {workspaceError && <section className="dashboard-state" role="alert"><p>{workspaceError}</p><button className="secondary-button" type="button" onClick={() => void refreshWorkspace()}>Revisar de nuevo</button></section>}
@@ -70,12 +96,12 @@ export function PersonalDashboard() {
         <p>Cuando un estudio te invite con <b>{username ? `@${username}` : "tu nombre de usuario"}</b> y asocie tu perfil, tus obras, contratos y eventos aparecerán aquí.</p>
       </section>}
 
-      {snapshot.payments.length > 0 && <section className="priority-panel personal-panel">
-        <div className="section-heading"><div><h2>Pagos por atender</h2><p>Solo los pagos vinculados directamente a tus contratos</p></div></div>
-        <ul className="payment-priority-list">{snapshot.payments.map((payment, index) => <li key={`${payment.studioName}-${payment.contractTitle}-${payment.dueDate}-${index}`}>
+      {paymentHistory.length > 0 && <section className="priority-panel personal-panel">
+        <div className="section-heading"><div><h2>Mis pagos</h2><p>Pagos pendientes, vencidos y recibidos</p></div><button className="secondary-button" type="button" onClick={exportPayments}>Descargar CSV</button></div>
+        <ul className="payment-priority-list">{paymentHistory.map((payment, index) => <li key={`${payment.studioName}-${payment.contractTitle}-${payment.dueDate}-${index}`}>
           <div className="personal-row">
-            <span className={`payment-priority-icon ${payment.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">{payment.status === "overdue" ? "!" : "◷"}</span>
-            <span className="payment-priority-copy"><b>{payment.concept}</b><small>{payment.contractTitle} · {payment.studioName} · {payment.status === "overdue" ? "Vencido" : `Vence ${formatDate(payment.dueDate, true)}`}</small></span>
+            <span className={`payment-priority-icon ${payment.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">{payment.status === "paid" ? "✓" : payment.status === "overdue" ? "!" : "◷"}</span>
+            <span className="payment-priority-copy"><b>{payment.concept}</b><small>{payment.contractTitle} · {payment.studioName} · {payment.status === "paid" ? `Pagado${payment.paidAt ? ` ${formatDate(payment.paidAt, true)}` : ""}` : payment.status === "overdue" ? "Vencido" : `Vence ${formatDate(payment.dueDate, true)}`}</small></span>
             <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
           </div>
         </li>)}</ul>

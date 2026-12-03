@@ -42,6 +42,17 @@ export type PersonalDashboard = {
   }[];
 };
 
+export type PersonalPayment = {
+  studioName: string;
+  contractTitle: string;
+  concept: string;
+  amountMinor: number;
+  currency: string;
+  dueDate: string;
+  paidAt: string | null;
+  status: "pending" | "overdue" | "paid";
+};
+
 type JsonRecord = Record<string, unknown>;
 
 function object(value: unknown): JsonRecord {
@@ -143,4 +154,23 @@ export function parsePersonalDashboard(value: unknown): PersonalDashboard {
       venue: optionalText(row.venue),
     })),
   };
+}
+
+export function parsePersonalPaymentHistory(value: unknown): PersonalPayment[] {
+  const root = object(value);
+  return rows(root.payments, "pagos").map((row) => {
+    if (row.status !== "pending" && row.status !== "overdue" && row.status !== "paid") {
+      throw new Error("El historial contiene un estado de pago inválido.");
+    }
+    return {
+      studioName: text(row.studio_name, "estudio"),
+      contractTitle: text(row.contract_title, "contrato"),
+      concept: text(row.concept, "concepto de pago"),
+      amountMinor: amount(row.amount_minor),
+      currency: text(row.currency, "moneda"),
+      dueDate: text(row.due_date, "fecha de pago"),
+      paidAt: optionalText(row.paid_at),
+      status: row.status,
+    };
+  });
 }

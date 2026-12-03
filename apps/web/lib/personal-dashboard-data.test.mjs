@@ -7,7 +7,7 @@ const source = await readFile(new URL("./personal-dashboard-data.ts", import.met
 const javascript = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const { parsePersonalDashboard } = await import(`data:text/javascript;base64,${Buffer.from(javascript).toString("base64")}`);
+const { parsePersonalDashboard, parsePersonalPaymentHistory } = await import(`data:text/javascript;base64,${Buffer.from(javascript).toString("base64")}`);
 
 test("keeps a new collaborator's dashboard empty until an invitation is accepted", () => {
   const dashboard = parsePersonalDashboard({
@@ -53,4 +53,28 @@ test("rejects malformed personal dashboard values", () => {
     studios: [], works: [], contracts: [], events: [],
     payments: [{ studio_name: "Estudio", contract_title: "Acuerdo", concept: "Cuota", amount_minor: -1, currency: "COP", due_date: "2026-12-10", status: "pending" }],
   }), /valor monetario inválido/);
+});
+
+test("parses paid and outstanding personal payments for export", () => {
+  const payments = parsePersonalPaymentHistory({
+    payments: [
+      {
+        studio_name: "Estudio", contract_title: "Acuerdo", concept: "Regalías",
+        amount_minor: "125000", currency: "COP", due_date: "2026-12-10", paid_at: "2026-12-09T12:00:00Z", status: "paid",
+      },
+      {
+        studio_name: "Estudio", contract_title: "Acuerdo", concept: "Anticipo",
+        amount_minor: 50000, currency: "COP", due_date: "2026-12-20", paid_at: null, status: "overdue",
+      },
+    ],
+  });
+
+  assert.equal(payments[0].amountMinor, 125000);
+  assert.equal(payments[0].status, "paid");
+  assert.equal(payments[0].paidAt, "2026-12-09T12:00:00Z");
+  assert.equal(payments[1].status, "overdue");
+});
+
+test("rejects invalid personal payment history rows", () => {
+  assert.throws(() => parsePersonalPaymentHistory({ payments: [{ status: "cancelled" }] }), /estado de pago inválido/);
 });

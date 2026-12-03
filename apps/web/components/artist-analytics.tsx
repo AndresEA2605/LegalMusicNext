@@ -199,7 +199,7 @@ export function ArtistAnalytics() {
       <span className="module-icon" aria-hidden="true">♫</span><h2>Aún no hay artistas con métricas</h2>
       <p>Asocia artistas a sus obras. Cuando conectemos sus plataformas, sus estadísticas aparecerán aquí.</p>
     </section>}
-    {!loading && !error && artists.length > 0 && <div className="artist-analytics-layout">
+    {!loading && !error && artists.length > 0 && <div className={`artist-analytics-layout ${isCollaborator ? "artist-analytics-layout-personal" : ""}`}>
       {!isCollaborator && <aside className="artist-picker" aria-label="Artistas del estudio">
         <h2>Artistas del estudio</h2>
         {artists.map((artist) => <button key={artist.id} type="button" className={artist.id === selectedArtistId ? "selected" : ""} onClick={() => setSelectedArtistId(artist.id)}>{artist.name}<span>›</span></button>)}
