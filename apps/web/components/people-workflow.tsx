@@ -5,6 +5,7 @@ import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { GuidedProgress } from "./guided-progress";
+import { RoleChoices, SelectOrCustom } from "./form-choice-fields";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 
@@ -47,6 +48,19 @@ const emptyDraft: PersonDraft = {
 };
 const pageSize = 20;
 const personSteps = ["Identidad", "Contacto", "Registro profesional", "Revisión"];
+const personRoles = [
+  "Artista", "Compositor/a", "Autor/a", "Intérprete", "Músico/a", "Músico/a de sesión",
+  "Productor/a musical", "Productor/a ejecutivo/a", "Arreglista", "Beatmaker", "DJ",
+  "Ingeniero/a de grabación", "Ingeniero/a de mezcla", "Ingeniero/a de masterización",
+  "Diseñador/a de sonido", "Fotógrafo/a", "Videógrafo/a", "Director/a audiovisual",
+  "Director/a de fotografía", "Editor/a de video", "Diseñador/a gráfico/a",
+  "Director/a de arte", "Ilustrador/a", "Estilista", "Maquillador/a", "Coreógrafo/a",
+  "Manager", "Booking", "Agente", "Promotor/a", "Marketing", "Prensa y comunicaciones",
+  "Abogado/a", "Contador/a", "Editorial musical", "Sello discográfico", "Distribuidor/a",
+  "Supervisor/a musical",
+];
+const discographyCategories = ["Sencillo", "EP", "Álbum", "Mixtape", "Compilación", "Álbum en vivo", "Banda sonora"];
+const performingRightsOrganizations = ["SAYCO", "ACINPRO", "ASCAP", "BMI", "SESAC", "SOCAN", "PRS", "SGAE", "SACM", "SADAIC", "SCD", "APDAYC", "AGADU"];
 type PersonWorkflowDraft = { draft: PersonDraft; step: number };
 const dialingCodes = [
   ["CO", "Colombia", "+57"], ["US", "Estados Unidos", "+1"], ["CA", "Canadá", "+1"],
@@ -426,7 +440,7 @@ export function PeopleWorkflow() {
             <div className="editor-grid">
               <label className="field-wide">Nombre o razón social<input required maxLength={180} value={draft.display_name} onChange={(event) => updateDraft("display_name", event.target.value)} autoFocus /></label>
               <label>Tipo<select value={draft.person_type} onChange={(event) => updateDraft("person_type", event.target.value)}><option value="individual">Persona</option><option value="company">Empresa</option><option value="band">Banda</option><option value="other">Otro</option></select></label>
-              <label>Roles <small>Separados por coma</small><input value={draft.roles.join(", ")} onChange={(event) => updateDraft("roles", event.target.value.split(",").map((role) => role.trim()).filter(Boolean))} placeholder="Artista, compositor…" /></label>
+              <RoleChoices label="Roles" options={personRoles} value={draft.roles} onChange={(roles) => updateDraft("roles", roles)} />
               <label className="field-wide">Empresa o banda<input maxLength={180} value={draft.company_name ?? ""} onChange={(event) => updateDraft("company_name", event.target.value)} /></label>
             </div>
           </div>}
@@ -483,9 +497,9 @@ export function PeopleWorkflow() {
             {!editing && <><h3>Datos profesionales y legales</h3><p>Identificadores de regalías, editorial, sello y documentos.</p></>}
             <div className="editor-grid">
               <label>Sello discográfico<input maxLength={180} value={draft.record_label ?? ""} onChange={(event) => updateDraft("record_label", event.target.value)} /></label>
-              <label>Categoría discográfica<input maxLength={120} value={draft.discography_category ?? ""} onChange={(event) => updateDraft("discography_category", event.target.value)} placeholder="Álbum, EP, sencillo…" /></label>
+              <SelectOrCustom label="Categoría discográfica" value={draft.discography_category ?? ""} options={discographyCategories} onChange={(value) => updateDraft("discography_category", value)} />
               <label>SoundExchange ID<input maxLength={120} value={draft.soundexchange_id ?? ""} onChange={(event) => updateDraft("soundexchange_id", event.target.value)} /></label>
-              <label>PRO<input maxLength={120} value={draft.pro ?? ""} onChange={(event) => updateDraft("pro", event.target.value)} placeholder="ASCAP, BMI, SAYCO…" /></label>
+              <SelectOrCustom label="Sociedad de gestión (PRO)" value={draft.pro ?? ""} options={performingRightsOrganizations} onChange={(value) => updateDraft("pro", value)} />
               <label>IPI de PRO<input maxLength={120} value={draft.pro_ipi ?? ""} onChange={(event) => updateDraft("pro_ipi", event.target.value)} /></label>
               <label>Editorial<input maxLength={180} value={draft.publisher ?? ""} onChange={(event) => updateDraft("publisher", event.target.value)} /></label>
               <label>IPI de editorial<input maxLength={120} value={draft.publisher_ipi ?? ""} onChange={(event) => updateDraft("publisher_ipi", event.target.value)} /></label>

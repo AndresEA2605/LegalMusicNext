@@ -412,11 +412,24 @@ a { color: inherit; }
 .inline-hint a { color: var(--lime-soft); }
 .participant-list { display: grid; gap: 10px; }
 .participant-card { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.participant-top { display: grid; grid-template-columns: minmax(150px, .8fr) minmax(150px, 1fr) 28px; align-items: end; gap: 10px; }
+.participant-top { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: end; gap: 10px; }
+.role-choice-field { min-width: 0; margin-top: 10px; display: grid; gap: 8px; }
+.role-choice-label { color: var(--muted); font-size: 10px; font-weight: 600; }
+.role-choice-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.role-choice { min-height: 31px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--muted); font: inherit; font-size: 9px; cursor: pointer; }
+.role-choice:hover { border-color: var(--line-strong); color: var(--text); }
+.role-choice-selected { border-color: color-mix(in srgb, var(--lime) 48%, var(--line)); background: var(--accent-surface); color: var(--lime-soft); }
+.role-choice-add { min-width: 0; display: flex; gap: 7px; }
+.role-choice-add input { flex: 1; }
+.role-choice-add .secondary-button { flex: 0 0 auto; }
 .remove-participant { width: 28px; height: 34px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: #f08a7a; font-size: 17px; cursor: pointer; }
 .share-grid { margin-top: 11px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
 .share-grid label { font-size: 9px; }
 .share-grid input { padding: 8px; }
+.share-totals { padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 8px 14px; background: var(--bg); }
+.share-totals > span { color: var(--muted); font-size: 9px; }
+.share-total-valid b { color: var(--lime-soft); }
+.share-total-invalid b { color: #f08a7a; }
 .phone-input-row { min-width: 0; display: grid; grid-template-columns: minmax(120px, .75fr) minmax(0, 1fr); gap: 7px; }
 .phone-input-row select, .phone-input-row input { min-width: 0; width: 100%; }
 .phone-same-option { min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; display: flex !important; grid-column: 1 / -1; align-items: center; gap: 9px !important; background: var(--bg); color: var(--text) !important; font-size: 10px !important; }
@@ -483,6 +496,16 @@ a { color: inherit; }
 .artist-report-row b, .artist-report-row small, .artist-platform-list b, .artist-platform-list small { display: block; }
 .artist-report-row small, .artist-report-row > span, .artist-platform-list small { margin-top: 4px; color: var(--muted); font-size: 9px; line-height: 1.5; }
 .artist-connection-state { flex: 0 0 auto; padding: 5px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 9px; }
+.campaign-import { margin-top: 16px; padding: 15px; border: 1px solid var(--line); border-radius: 13px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; background: var(--bg); }
+.campaign-import > div:first-child { min-width: min(250px, 100%); flex: 1; }
+.campaign-import h3 { margin: 0; font-size: 12px; }
+.campaign-import p { margin: 5px 0 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.campaign-import .secondary-button, .campaign-import .primary-button { min-height: 36px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.campaign-import-file { min-height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; display: inline-flex; align-items: center; color: var(--text); background: var(--surface); font-size: 10px; cursor: pointer; }
+.campaign-import-file input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.campaign-import-summary, .campaign-import-help { flex-basis: 100%; }
+.campaign-import-help { color: var(--muted); font-size: 9px; line-height: 1.5; }
+.campaign-import .form-error, .campaign-import .form-success { flex-basis: 100%; margin: 0; }
 .audio-share-download-setting { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .audio-share-download-setting input { margin: 0; accent-color: var(--lime); }
 .shared-audio-download { margin-top: 16px; }

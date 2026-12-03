@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { workErrorText } from "../lib/work-error";
+import { distributeShares, fillMissingShares, shareFields, shareTotals, updateShare, validateShares, type ShareField } from "../lib/work-participant-shares";
 import { GuidedProgress } from "./guided-progress";
+import { RoleChoices, SelectOrCustom } from "./form-choice-fields";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 import { WorkAudioPanel } from "./work-audio-panel";
@@ -45,6 +47,21 @@ const emptyWork: WorkDraft = {
 };
 const pageSize = 20;
 const workSteps = ["Identidad", "Detalles", "Participantes", "Revisión"];
+const workTypes = ["Sencillo", "EP", "Álbum", "Mixtape", "Álbum en vivo", "Remix", "Video musical", "Instrumental", "Demo"];
+const musicGenres = [
+  "Reguetón", "Trap latino", "Rap / Hip-hop", "R&B", "Pop", "Pop latino", "Rock",
+  "Rock alternativo", "Indie", "Electrónica", "House", "Techno", "Afrobeat",
+  "Dancehall", "Salsa", "Bachata", "Merengue", "Cumbia", "Vallenato",
+  "Regional mexicano", "Corridos tumbados", "Jazz", "Clásica", "Folk", "Cristiana",
+];
+const languages = ["Español", "Inglés", "Portugués", "Francés", "Italiano", "Alemán", "Japonés", "Coreano"];
+const participantRoles = [
+  "Composición", "Letra", "Interpretación", "Producción", "Producción ejecutiva",
+  "Arreglos", "Beatmaking", "Músico/a de sesión", "Grabación", "Mezcla", "Masterización",
+  "Diseño de sonido", "Fotografía", "Dirección audiovisual", "Dirección de fotografía",
+  "Edición de video", "Diseño gráfico", "Dirección de arte", "Ilustración", "Estilismo",
+  "Maquillaje", "Coreografía",
+];
 type WorkWorkflowDraft = { draft: WorkDraft; participants: ParticipantDraft[]; step: number };
 
 function isParticipantDraft(value: unknown): value is ParticipantDraft {
@@ -111,6 +128,7 @@ export function WorksWorkflow() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Work | null>(null);
   const workflowDraft = { draft, participants, step };
+  const participantShareTotals = shareTotals(participants);
   const { warning: draftWarning, clear: clearDraft } = useWorkflowDraft({
     key: activeStudio && userId && !editing ? `legalmusic-wizard-v1:works:${userId}:${activeStudio.id}` : null,
     value: workflowDraft,
@@ -204,14 +222,14 @@ export function WorksWorkflow() {
         .select("person_id, roles, composition_percentage, lyrics_percentage, publishing_percentage, master_percentage")
         .eq("studio_id", activeStudio.id).eq("work_id", work.id);
       if (participantError) throw participantError;
-      setParticipants((data ?? []).map((participant) => ({
+      setParticipants(fillMissingShares((data ?? []).map((participant) => ({
         person_id: participant.person_id,
         roles: participant.roles.join(", "),
         composition_percentage: participant.composition_percentage?.toString() ?? "",
         lyrics_percentage: participant.lyrics_percentage?.toString() ?? "",
         publishing_percentage: participant.publishing_percentage?.toString() ?? "",
         master_percentage: participant.master_percentage?.toString() ?? "",
-      })));
+      }))));
     } catch (loadError) {
       setError(errorText(loadError));
     }
@@ -219,7 +237,7 @@ export function WorksWorkflow() {
 
   async function saveWork(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editing && step < workSteps.length - 1) {
+    if (step < workSteps.length - 1) {
       const stepError = validateStep(step);
       if (stepError) {
         setError(stepError);
@@ -332,33 +350,31 @@ export function WorksWorkflow() {
   function addParticipant() {
     const available = people.find((person) => !participants.some((participant) => participant.person_id === person.id));
     if (!available) return;
-    setParticipants((current) => [...current, {
+    setError(null);
+    setParticipants((current) => distributeShares([...current, {
       person_id: available.id, roles: "",
       composition_percentage: "", lyrics_percentage: "",
       publishing_percentage: "", master_percentage: "",
-    }]);
+    }]));
   }
 
   function updateParticipant(index: number, patch: Partial<ParticipantDraft>) {
     setParticipants((current) => current.map((participant, position) => position === index ? { ...participant, ...patch } : participant));
   }
 
+  function removeParticipant(index: number) {
+    setError(null);
+    setParticipants((current) => distributeShares(current.filter((_, position) => position !== index)));
+  }
+
+  function updateParticipantShare(index: number, field: ShareField, value: string) {
+    setError(null);
+    setParticipants((current) => updateShare(current, index, field, value));
+  }
+
   function validateStep(currentStep: number) {
     if (currentStep === 0 && !draft.title.trim()) return "Escribe el título de la obra.";
-    if (currentStep === 2) {
-      for (const participant of participants) {
-        for (const [label, value] of [
-          ["composición", participant.composition_percentage],
-          ["letra", participant.lyrics_percentage],
-          ["publishing", participant.publishing_percentage],
-          ["máster", participant.master_percentage],
-        ]) {
-          if (value && (percentValue(value) === null || Number(value) < 0 || Number(value) > 100)) {
-            return `El porcentaje de ${label} debe ser un número entre 0 y 100.`;
-          }
-        }
-      }
-    }
+    if (currentStep === 2) return validateShares(participants);
     return null;
   }
 
@@ -419,58 +435,68 @@ export function WorksWorkflow() {
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
       <section className="workflow-editor workflow-editor-wide" role="dialog" aria-modal="true" aria-labelledby="work-editor-title">
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : `NUEVA OBRA · PASO ${step + 1} DE ${workSteps.length}`}</p><h2 id="work-editor-title">{editing ? "Editar obra" : "Agregar obra"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setEditorOpen(false)}>×</button></div>
-        {!editing && <GuidedProgress steps={workSteps} currentStep={step} onSelectStep={editSection} />}
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? `EDITAR OBRA · PASO ${step + 1} DE ${workSteps.length}` : `NUEVA OBRA · PASO ${step + 1} DE ${workSteps.length}`}</p><h2 id="work-editor-title">{editing ? workSteps[step] : "Agregar obra"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setEditorOpen(false)}>×</button></div>
+        <GuidedProgress steps={workSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} />
         <form className="editor-form" onSubmit={(event) => void saveWork(event)}>
-          {(editing || step === 0) && <div className="wizard-content">
+          {step === 0 && <div className="wizard-content">
             {!editing && <><h3>¿Qué obra vas a registrar?</h3><p>Empieza por el título y la información principal.</p></>}
+            {editing && <h3>Información principal</h3>}
             <div className="editor-grid">
               <label className="field-wide">Título<input required maxLength={240} value={draft.title} onChange={(event) => setDraftValue("title", event.target.value)} autoFocus /></label>
               <label>Título alternativo<input maxLength={240} value={draft.alternative_title ?? ""} onChange={(event) => setDraftValue("alternative_title", event.target.value)} /></label>
               <label>Estado<select value={draft.status} onChange={(event) => setDraftValue("status", event.target.value)}><option value="borrador">Borrador</option><option value="en_proceso">En proceso</option><option value="lanzada">Lanzada</option><option value="archivada">Archivada</option></select></label>
-              <label>Tipo de obra<input maxLength={120} value={draft.work_type ?? ""} onChange={(event) => setDraftValue("work_type", event.target.value)} placeholder="Sencillo, álbum…" /></label>
-              <label>Género<input maxLength={120} value={draft.genre ?? ""} onChange={(event) => setDraftValue("genre", event.target.value)} /></label>
+              <SelectOrCustom label="Tipo de obra" value={draft.work_type ?? ""} options={workTypes} onChange={(value) => setDraftValue("work_type", value)} />
+              <SelectOrCustom label="Género" value={draft.genre ?? ""} options={musicGenres} onChange={(value) => setDraftValue("genre", value)} />
             </div>
           </div>}
-          {(editing || step === 1) && <div className="wizard-content">
+          {step === 1 && <div className="wizard-content">
             {!editing && <><h3>¿Qué detalles adicionales tienes?</h3><p>Los metadatos y notas pueden completarse después.</p></>}
+            {editing && <h3>Lanzamiento y códigos</h3>}
             <div className="editor-grid">
               <label>Fecha de lanzamiento<input type="date" value={draft.release_date ?? ""} onChange={(event) => setDraftValue("release_date", event.target.value)} /></label>
-              <label>Idioma<input maxLength={80} value={draft.language ?? ""} onChange={(event) => setDraftValue("language", event.target.value)} /></label>
+              <SelectOrCustom label="Idioma" value={draft.language ?? ""} options={languages} onChange={(value) => setDraftValue("language", value)} />
               <label>ISRC<input maxLength={12} value={draft.isrc ?? ""} onChange={(event) => setDraftValue("isrc", event.target.value.toUpperCase())} /></label>
               <label>ISWC<input maxLength={20} value={draft.iswc ?? ""} onChange={(event) => setDraftValue("iswc", event.target.value.toUpperCase())} /></label>
               <label className="field-wide">Descripción<textarea rows={2} maxLength={4000} value={draft.description ?? ""} onChange={(event) => setDraftValue("description", event.target.value)} /></label>
               <label className="field-wide">Notas internas<textarea rows={2} maxLength={4000} value={draft.notes ?? ""} onChange={(event) => setDraftValue("notes", event.target.value)} /></label>
             </div>
           </div>}
-          {(editing || step === 2) && <section className="participants-editor">
-            {!editing && <div className="wizard-content"><h3>¿Quién participa?</h3><p>Asigna personas y porcentajes por tipo de derecho. Este paso es opcional.</p></div>}
-            <div className="participants-heading"><div><h3>Participantes y porcentajes</h3><p>Asigna personas y sus porcentajes por tipo de derecho.</p></div>
+          {step === 2 && <section className="participants-editor">
+            {!editing && <div className="wizard-content"><h3>¿Quién participa?</h3><p>Agrega al equipo; el reparto inicial se calcula automáticamente.</p></div>}
+            <div className="participants-heading"><div><h3>{editing ? "Créditos y porcentajes" : "Participantes y porcentajes"}</h3><p>La suma de todos los integrantes debe ser exactamente 100 % en cada derecho. El reparto se ajusta al agregar, quitar o editar participantes.</p></div>
               <button type="button" className="secondary-button" disabled={people.length === 0 || participants.length >= people.length} onClick={addParticipant}>Agregar participante</button>
             </div>
             {people.length === 0 ? <p className="inline-hint">Primero agrega personas al directorio. <Link href="/people">Ir a Artistas ↗</Link></p>
               : participants.length === 0 ? <p className="inline-hint">Todavía no hay participantes vinculados.</p>
               : <div className="participant-list">{participants.map((participant, index) => <div className="participant-card" key={`${participant.person_id}-${index}`}>
-                <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><label>Roles<input value={participant.roles} onChange={(event) => updateParticipant(index, { roles: event.target.value })} placeholder="Compositor, letra…" /></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => setParticipants((current) => current.filter((_, position) => position !== index))}>×</button></div>
+                <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => removeParticipant(index)}>×</button></div>
+                <RoleChoices label="Roles en esta obra" options={participantRoles} value={participant.roles.split(",").map((role) => role.trim()).filter(Boolean)} onChange={(roles) => updateParticipant(index, { roles: roles.join(", ") })} />
                 <div className="share-grid">{([
                   ["composition_percentage", "Composición"], ["lyrics_percentage", "Letra"],
                   ["publishing_percentage", "Publishing"], ["master_percentage", "Máster"],
-                ] as const).map(([key, label]) => <label key={key}>{label} %<input type="number" min="0" max="100" step="0.01" value={participant[key]} onChange={(event) => updateParticipant(index, { [key]: event.target.value })} /></label>)}</div>
-              </div>)}</div>}
+                ] as const).map(([key, label]) => <label key={key}>{label} %<input type="number" min="0" max="100" step="0.01" value={participant[key]} onChange={(event) => updateParticipantShare(index, key, event.target.value)} /></label>)}</div>
+              </div>)}
+                <div className="share-totals" role="status" aria-label="Totales de participación">
+                  {shareFields.map(([field, label]) => {
+                    const total = participantShareTotals[field];
+                    return <span className={total === 100 ? "share-total-valid" : "share-total-invalid"} key={field}>{label}: <b>{total.toFixed(2)}%</b></span>;
+                  })}
+                </div>
+              </div>}
           </section>}
-          {!editing && step === 3 && <div className="wizard-content">
-            <h3>Revisa antes de guardar</h3><p>La obra no se creará hasta que confirmes.</p>
+          {step === 3 && <div className="wizard-content">
+            <h3>{editing ? "Revisa los cambios" : "Revisa antes de guardar"}</h3><p>{editing ? "Confirma para actualizar la obra." : "La obra no se creará hasta que confirmes."}</p>
             <div className="wizard-review">
               <section><div><h4>Identidad</h4><button type="button" className="text-button" onClick={() => editSection(0)}>Editar</button></div><p><b>{draft.title}</b>{draft.alternative_title ? ` · ${draft.alternative_title}` : ""}</p><p>{draft.work_type || "Tipo sin definir"} · {draft.genre || "Género sin definir"} · {draft.status}</p></section>
               <section><div><h4>Detalles</h4><button type="button" className="text-button" onClick={() => editSection(1)}>Editar</button></div><p>{draft.isrc ? `ISRC ${draft.isrc}` : "Sin ISRC"} · {draft.iswc ? `ISWC ${draft.iswc}` : "Sin ISWC"}</p><p>{draft.release_date || "Sin fecha de lanzamiento"} · {draft.language || "Idioma sin definir"}</p>{draft.description && <p>{draft.description}</p>}{draft.notes && <p>{draft.notes}</p>}</section>
-              <section><div><h4>Participantes</h4><button type="button" className="text-button" onClick={() => editSection(2)}>Editar</button></div>{participants.length ? participants.map((participant) => <p key={participant.person_id}>{people.find((person) => person.id === participant.person_id)?.display_name ?? "Persona"} · {participant.roles || "Sin roles definidos"}</p>) : <p>Sin participantes vinculados</p>}</section>
+              <section><div><h4>Participantes y reparto</h4><button type="button" className="text-button" onClick={() => editSection(2)}>Editar</button></div>{participants.length ? <>{participants.map((participant) => <p key={participant.person_id}><b>{people.find((person) => person.id === participant.person_id)?.display_name ?? "Persona"}</b> · {participant.roles || "Sin roles definidos"}<br />Composición {participant.composition_percentage}% · Letra {participant.lyrics_percentage}% · Publishing {participant.publishing_percentage}% · Máster {participant.master_percentage}%</p>)}<p><b>Totales:</b> {shareFields.map(([field, label]) => `${label} ${participantShareTotals[field].toFixed(2)}%`).join(" · ")}</p></> : <p>Sin participantes vinculados</p>}</section>
             </div>
           </div>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="editor-footer wizard-footer">
-            {!editing && step > 0 && <button className="secondary-button" type="button" disabled={busy} onClick={() => { setError(null); setStep((current) => current - 1); }}>Atrás</button>}
-            <button className="secondary-button" type="button" disabled={busy} onClick={() => setEditorOpen(false)}>{editing ? "Cerrar" : "Guardar borrador y salir"}</button>
-            {editing || step === workSteps.length - 1
+            {step > 0 && <button className="secondary-button" type="button" disabled={busy} onClick={() => { setError(null); setStep((current) => current - 1); }}>Atrás</button>}
+            <button className="secondary-button" type="button" disabled={busy} onClick={() => setEditorOpen(false)}>{editing ? "Cancelar" : "Guardar borrador y salir"}</button>
+            {step === workSteps.length - 1
               ? <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : editing ? "Guardar cambios" : "Sí, agregar obra"} <span aria-hidden="true">›</span></button>
               : <button className="primary-button" type="submit" disabled={busy}>Continuar <span aria-hidden="true">›</span></button>}
           </div>

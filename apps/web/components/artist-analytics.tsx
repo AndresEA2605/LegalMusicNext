@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { formatDate, formatMoney } from "../lib/formatting";
+import { campaignReportCsvTemplate, parseCampaignReportCsv, type CampaignImportRow } from "../lib/campaign-report-csv";
 import { parseCampaignReports, type CampaignReport } from "../lib/campaign-analytics-data";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
@@ -13,12 +14,12 @@ type Participant = { person_id: string; work_id: string };
 type Work = { id: string; title: string };
 
 const platforms = [
-  { name: "Spotify", description: "Spotify for Artists: audiencia, reproducciones y lanzamientos." },
-  { name: "Instagram / Facebook", description: "Meta Insights para alcance, interacción y campañas." },
-  { name: "TikTok", description: "Estadísticas de videos y campañas musicales." },
-  { name: "YouTube", description: "YouTube Analytics para vistas, audiencia e ingresos." },
-  { name: "Apple Music", description: "Apple Music for Artists: escuchas, Shazam y audiencia." },
-  { name: "Otras plataformas", description: "Deezer, Amazon Music, SoundCloud y otras fuentes." },
+  { name: "Spotify", description: "Spotify Web API no entrega las métricas privadas de Spotify for Artists.", status: "Importa un reporte CSV" },
+  { name: "Instagram / Facebook", description: "Insights requiere cuenta profesional, app Meta y permisos aprobados.", status: "Requiere app y permisos Meta" },
+  { name: "TikTok", description: "Las métricas requieren acceso aprobado a productos de TikTok for Business.", status: "Requiere acceso aprobado" },
+  { name: "YouTube", description: "YouTube Analytics dispone de API OAuth; esta app aún no tiene credenciales Google.", status: "Requiere configurar OAuth" },
+  { name: "Apple Music", description: "Apple Music for Artists no publica una API general para sus analíticas privadas.", status: "Importa un reporte CSV" },
+  { name: "Otras plataformas", description: "Deezer, Amazon Music, SoundCloud y otras fuentes.", status: "Importa un reporte CSV" },
 ];
 
 function numberLabel(value: number) {
@@ -59,8 +60,10 @@ function ArtistMetrics({ reports }: { reports: CampaignReport[] }) {
 }
 
 export function ArtistAnalytics() {
-  const { activeStudio, accountType } = useStudio();
+  const { activeStudio, accountType, userId } = useStudio();
   const isCollaborator = accountType === "collaborator";
+  const canImportReports = Boolean(activeStudio && userId && ["owner", "admin", "production"].includes(activeStudio.role));
+  const csvInput = useRef<HTMLInputElement>(null);
   const [artists, setArtists] = useState<Artist[]>([]);
   const [selectedArtistId, setSelectedArtistId] = useState("");
   const [reports, setReports] = useState<CampaignReport[]>([]);
@@ -68,6 +71,11 @@ export function ArtistAnalytics() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [importRows, setImportRows] = useState<CampaignImportRow[]>([]);
+  const [importFileName, setImportFileName] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -134,6 +142,43 @@ export function ArtistAnalytics() {
 
   useEffect(() => { void load(); }, [load]);
 
+  async function selectImportFile(file: File | undefined) {
+    setImportRows([]);
+    setImportFileName("");
+    setImportError(null);
+    setImportNotice(null);
+    if (!file) return;
+    try {
+      const parsed = parseCampaignReportCsv(await file.text(), works);
+      setImportRows(parsed);
+      setImportFileName(file.name);
+    } catch (parseError) {
+      setImportError(errorMessage(parseError, "No se pudo leer el archivo CSV."));
+    }
+  }
+
+  async function importCampaignReports() {
+    if (!activeStudio || !userId || !canImportReports || importRows.length === 0) return;
+    setImporting(true);
+    setImportError(null);
+    setImportNotice(null);
+    try {
+      const { error: insertError } = await createClient().from("campaign_reports").insert(
+        importRows.map((row) => ({ ...row, studio_id: activeStudio.id, created_by: userId })),
+      );
+      if (insertError) throw insertError;
+      setImportNotice(`Se importaron ${importRows.length} ${importRows.length === 1 ? "reporte" : "reportes"}.`);
+      setImportRows([]);
+      setImportFileName("");
+      if (csvInput.current) csvInput.current.value = "";
+      await load();
+    } catch (importFailure) {
+      setImportError(errorMessage(importFailure, "No se pudieron importar los reportes."));
+    } finally {
+      setImporting(false);
+    }
+  }
+
   const selectedArtist = artists.find((artist) => artist.id === selectedArtistId);
   const selectedWorkIds = useMemo(() => new Set(
     participants.filter((participant) => participant.person_id === selectedArtistId).map((participant) => participant.work_id),
@@ -167,12 +212,24 @@ export function ArtistAnalytics() {
             : <p className="personal-muted">Todavía no hay métricas conectadas para este artista.</p>}
         </section>}
         <section className="artist-connections-card">
-          <div className="section-heading"><div><h2>Conexiones de plataformas</h2><p>Conecta cada cuenta oficial para sincronizar las estadísticas disponibles.</p></div></div>
+          <div className="section-heading"><div><h2>Conexiones de plataformas</h2><p>Disponibilidad de métricas oficiales y alternativas de importación.</p></div></div>
           <div className="artist-platform-list">{platforms.map((platform) => <article key={platform.name}>
             <div><b>{platform.name}</b><small>{platform.description}</small></div>
-            <span className="artist-connection-state">Integración pendiente</span>
+            <span className="artist-connection-state">{platform.status}</span>
           </article>)}</div>
-          <p className="campaign-data-note">Estas conexiones aún no están activas. Cada proveedor exige una integración OAuth/API propia, credenciales de desarrollador y permisos de acceso a estadísticas. No hay sincronización automática disponible todavía.</p>
+          <p className="campaign-data-note">No hay conexiones OAuth activas. La sincronización automática depende de credenciales de desarrollador y aprobación de cada plataforma; nunca se mostrarán métricas inventadas.</p>
+          {canImportReports && <div className="campaign-import">
+            <div><h3>Importar reportes de plataformas</h3><p>Sube un CSV con las métricas exportadas. Las filas se vinculan a las obras por su título exacto.</p></div>
+            <a className="secondary-button" href={`data:text/csv;charset=utf-8,${encodeURIComponent(campaignReportCsvTemplate)}`} download="legalmusic-reportes-metricas.csv">Descargar plantilla CSV</a>
+            <label className="campaign-import-file">Seleccionar CSV
+              <input ref={csvInput} type="file" accept=".csv,text/csv" onChange={(event) => void selectImportFile(event.target.files?.[0])} />
+            </label>
+            {importFileName && <p className="campaign-import-summary">{importFileName} · {importRows.length} {importRows.length === 1 ? "reporte listo" : "reportes listos"}</p>}
+            {importRows.length > 0 && <button className="primary-button" type="button" disabled={importing} onClick={() => void importCampaignReports()}>{importing ? "Importando…" : `Importar ${importRows.length} reportes`}</button>}
+            {importError && <p className="form-error" role="alert">{importError}</p>}
+            {importNotice && <p className="form-success" role="status">{importNotice}</p>}
+            <small className="campaign-import-help">CSV máximo 2 MB y 500 filas. Columnas requeridas: work_title, platform, campaign_name, period_start y period_end. Las métricas sin valor quedan en 0.</small>
+          </div>}
         </section>
       </div>
     </div>}
