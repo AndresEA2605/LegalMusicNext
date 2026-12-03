@@ -3,19 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "../lib/supabase/client";
+import { errorMessage } from "../lib/error-message";
+import { formatDate, formatMoney } from "../lib/formatting";
 import { parseDashboardSnapshot, type DashboardSnapshot } from "../lib/dashboard-data";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
-
-const money = (minor: number, currency: string) =>
-  new Intl.NumberFormat("es-CO", { style: "currency", currency, maximumFractionDigits: 0 }).format(minor / 100);
-
-function formatDate(value: string) {
-  const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.valueOf())
-    ? value
-    : new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short" }).format(date);
-}
 
 function statusLabel(status: string) {
   return ({
@@ -27,16 +19,17 @@ function statusLabel(status: string) {
   } as Record<string, string>)[status] ?? status;
 }
 
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : "No se pudo cargar el resumen del estudio.";
-}
-
 export function Dashboard() {
-  const { activeStudio } = useStudio();
+  const { activeStudio, userId } = useStudio();
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [payableFormOpen, setPayableFormOpen] = useState(false);
+  const [payableSaving, setPayableSaving] = useState(false);
+  const [payableDraft, setPayableDraft] = useState({ payee: "", concept: "", amount: "", currency: "COP", dueDate: "" });
   const requestId = useRef(0);
+  const canManagePayables = Boolean(activeStudio && ["owner", "admin", "finance"].includes(activeStudio.role));
 
   const loadDashboard = useCallback(async () => {
     if (!activeStudio) return;
@@ -53,7 +46,7 @@ export function Dashboard() {
     } catch (loadError) {
       if (currentRequest === requestId.current) {
         setSnapshot(null);
-        setError(errorText(loadError));
+        setError(errorMessage(loadError, "No se pudo cargar el resumen del estudio."));
       }
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
@@ -71,10 +64,70 @@ export function Dashboard() {
     { label: "Crea el primer contrato", description: "Define participantes, fechas y plan de cobro.", href: "/contracts", done: (counts?.contracts ?? 0) > 0 },
   ];
   const onboardingDone = onboardingSteps.filter((step) => step.done).length;
-  const outstandingLabel = !snapshot?.outstandingByCurrency.length
-    ? money(0, "COP")
-    : snapshot.outstandingByCurrency.map((entry) => money(entry.amountMinor, entry.currency)).join(" · ");
-  const summaryValue = (value: number | undefined) => loading ? "…" : error ? "—" : String(value ?? 0);
+  const receivableLabel = !snapshot?.accountsReceivableByCurrency.length
+    ? formatMoney(0, "COP")
+    : snapshot.accountsReceivableByCurrency.map((entry) => formatMoney(entry.amountMinor, entry.currency)).join(" · ");
+  const payableLabel = !snapshot?.accountsPayableAvailable
+    ? "Actualización pendiente"
+    : !snapshot.accountsPayableByCurrency.length
+    ? formatMoney(0, "COP")
+    : snapshot.accountsPayableByCurrency.map((entry) => formatMoney(entry.amountMinor, entry.currency)).join(" · ");
+  const summaryValue = (value: number | undefined) => loading ? "…" : error || value === undefined ? "—" : String(value);
+
+  async function addPayable(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeStudio || !userId || !canManagePayables) return;
+    const parsedAmount = Number(payableDraft.amount.replace(",", "."));
+    const amountMinor = Math.round(parsedAmount * 100);
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      setError("Indica un valor válido mayor que cero para la cuenta por pagar.");
+      return;
+    }
+    setPayableSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { error: insertError } = await createClient().from("accounts_payable").insert({
+        studio_id: activeStudio.id,
+        payee: payableDraft.payee.trim(),
+        concept: payableDraft.concept.trim(),
+        amount_minor: amountMinor,
+        currency: payableDraft.currency,
+        due_date: payableDraft.dueDate,
+        created_by: userId,
+      });
+      if (insertError) throw insertError;
+      setPayableDraft({ payee: "", concept: "", amount: "", currency: "COP", dueDate: "" });
+      setPayableFormOpen(false);
+      setNotice("Cuenta por pagar agregada.");
+      await loadDashboard();
+    } catch (saveError) {
+      setError(errorMessage(saveError, "No se pudo guardar la cuenta por pagar."));
+    } finally {
+      setPayableSaving(false);
+    }
+  }
+
+  async function markPayablePaid(payable: DashboardSnapshot["upcomingPayables"][number]) {
+    if (!activeStudio || !canManagePayables) return;
+    setError(null);
+    setNotice(null);
+    try {
+      const { data, error: updateError } = await createClient().from("accounts_payable")
+        .update({ status: "paid", paid_at: new Date().toISOString() })
+        .eq("studio_id", activeStudio.id)
+        .eq("id", payable.id)
+        .eq("status", "pending")
+        .select("id")
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!data) throw new Error("No se pudo marcar como pagada. Puede que ya se haya actualizado.");
+      setNotice("Cuenta marcada como pagada.");
+      await loadDashboard();
+    } catch (updateError) {
+      setError(errorMessage(updateError, "No se pudo marcar como pagada."));
+    }
+  }
 
   return (
     <div className="content">
@@ -83,12 +136,12 @@ export function Dashboard() {
         <button className="secondary-button" type="button" onClick={() => void loadDashboard()} disabled={loading}>Actualizar</button>
       </div>
 
-      <section className="summary-card" aria-label="Resumen de contratos activos y saldo por cobrar" aria-busy={loading}>
-        <div className="summary-heading"><span>RESUMEN DE CONTRATOS</span><span className="live-dot"><i /> <span>{loading ? "CARGANDO" : error ? "ERROR" : "DATOS DEL ESTUDIO"}</span></span></div>
+      <section className="summary-card" aria-label="Resumen de cuentas por cobrar y por pagar" aria-busy={loading}>
+        <div className="summary-heading"><span>RESUMEN FINANCIERO</span><span className="live-dot"><i /> <span>{loading ? "CARGANDO" : error ? "ERROR" : "DATOS DEL ESTUDIO"}</span></span></div>
         <div className="summary-values">
-          <div><small>Contratos activos</small><strong>{summaryValue(snapshot?.activeContracts)}</strong></div>
+          <div><small>Cuentas por cobrar</small><strong>{loading ? "…" : error ? "—" : receivableLabel}</strong></div>
           <span className="summary-divider" />
-          <div className="amount-due"><small>Falta por cobrar</small><strong>{loading ? "…" : error ? "—" : outstandingLabel}</strong></div>
+          <div className="amount-due"><small>Cuentas por pagar</small><strong>{loading ? "…" : error ? "—" : payableLabel}</strong></div>
         </div>
       </section>
 
@@ -107,20 +160,49 @@ export function Dashboard() {
       </section>}
 
       {error && <section className="dashboard-state" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void loadDashboard()}>Reintentar</button></section>}
+      {notice && <p className="form-success" role="status">{notice}</p>}
       {loading && <LoadingState label="Cargando el resumen del estudio…" rows={4} />}
       {!loading && !error && snapshot && <>
         <div className="dashboard-priorities">
           <section className="priority-panel" aria-labelledby="payments-heading">
-            <div className="section-heading"><div><h2 id="payments-heading">Cobros por atender</h2><p>Vencidos primero, luego los próximos</p></div><Link href="/contracts">Ver contratos <span>↗</span></Link></div>
+            <div className="section-heading"><div><h2 id="payments-heading">Cuentas por cobrar</h2><p>Cuotas de contratos pendientes</p></div><Link href="/contracts">Ver contratos <span>↗</span></Link></div>
+            <strong className="finance-panel-total">{receivableLabel}</strong>
             {snapshot.upcomingPayments.length > 0
               ? <ul className="payment-priority-list">{snapshot.upcomingPayments.map((payment) => <li key={payment.id}>
                 <Link href="/contracts" aria-label={`Ver contrato ${payment.title}`}>
                   <span className={`payment-priority-icon ${payment.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">{payment.status === "overdue" ? "!" : "◷"}</span>
                   <span className="payment-priority-copy"><b>{payment.title}</b><small>{payment.concept} · {payment.status === "overdue" ? "Vencido" : `Vence ${formatDate(payment.dueDate)}`}</small></span>
-                  <strong>{money(payment.amountMinor, payment.currency)}</strong>
+                  <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
                 </Link>
               </li>)}</ul>
-              : <div className="priority-empty"><b>Sin cobros pendientes</b><span>Cuando haya cuotas por cobrar aparecerán aquí.</span></div>}
+              : <div className="priority-empty"><b>Sin cuentas por cobrar</b><span>Las cuotas pendientes de tus contratos aparecerán aquí.</span></div>}
+          </section>
+
+          <section className="priority-panel payable-priority" aria-labelledby="payables-heading">
+            <div className="section-heading"><div><h2 id="payables-heading">Cuentas por pagar</h2><p>Compromisos pendientes del estudio</p></div>
+              {canManagePayables && snapshot.accountsPayableAvailable && <button className="text-button" type="button" onClick={() => setPayableFormOpen((open) => !open)}>{payableFormOpen ? "Cancelar" : "＋ Agregar"}</button>}
+            </div>
+            <strong className="finance-panel-total">{payableLabel}</strong>
+            {payableFormOpen && <form className="payable-form" onSubmit={(event) => void addPayable(event)}>
+              <label>Persona o proveedor<input required maxLength={180} value={payableDraft.payee} onChange={(event) => setPayableDraft((current) => ({ ...current, payee: event.target.value }))} /></label>
+              <label>Concepto<input required maxLength={240} value={payableDraft.concept} onChange={(event) => setPayableDraft((current) => ({ ...current, concept: event.target.value }))} /></label>
+              <div className="payable-form-row">
+                <label>Valor<input required type="number" min="0.01" step="0.01" inputMode="decimal" value={payableDraft.amount} onChange={(event) => setPayableDraft((current) => ({ ...current, amount: event.target.value }))} /></label>
+                <label>Moneda<select value={payableDraft.currency} onChange={(event) => setPayableDraft((current) => ({ ...current, currency: event.target.value }))}><option value="COP">COP</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="MXN">MXN</option></select></label>
+              </div>
+              <label>Fecha de vencimiento<input required type="date" value={payableDraft.dueDate} onChange={(event) => setPayableDraft((current) => ({ ...current, dueDate: event.target.value }))} /></label>
+              <button className="primary-button" type="submit" disabled={payableSaving}>{payableSaving ? "Guardando…" : "Agregar cuenta"}</button>
+            </form>}
+            {snapshot.upcomingPayables.length > 0
+              ? <ul className="payment-priority-list payable-list">{snapshot.upcomingPayables.map((payable) => <li key={payable.id}>
+                <div className="payable-row">
+                  <span className={`payment-priority-icon ${payable.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">{payable.status === "overdue" ? "!" : "◷"}</span>
+                  <span className="payment-priority-copy"><b>{payable.payee}</b><small>{payable.concept} · {payable.status === "overdue" ? "Vencida" : `Vence ${formatDate(payable.dueDate)}`}</small></span>
+                  <strong>{formatMoney(payable.amountMinor, payable.currency)}</strong>
+                </div>
+                {canManagePayables && <button className="text-button payable-paid" type="button" onClick={() => void markPayablePaid(payable)}>Marcar pagada</button>}
+              </li>)}</ul>
+              : <div className="priority-empty"><b>{snapshot.accountsPayableAvailable ? "Sin cuentas por pagar" : "Actualización de base de datos pendiente"}</b><span>{snapshot.accountsPayableAvailable ? "Agrega compromisos del estudio para tenerlos en cuenta." : "Las cuentas por pagar estarán disponibles cuando se actualice el esquema de Supabase."}</span></div>}
           </section>
 
           <section className="priority-panel agenda-priority" aria-label="Próximo evento">
@@ -146,7 +228,7 @@ export function Dashboard() {
               ["Obras", counts?.works, "/works"],
               ["Contratos", counts?.contracts, "/contracts"],
               ["Eventos", counts?.events, "/events"],
-              ["Pagos", counts?.payments, "/contracts"],
+              ["Cuentas por pagar", snapshot.accountsPayableAvailable ? counts?.accountsPayable : undefined, "/"],
               ["Riders", counts?.riders, "/events"],
             ] as const).map(([label, count, href]) => <Link className="overview-count" href={href} key={label}>
               <span>{label}</span><strong>{summaryValue(count)}</strong>
@@ -168,9 +250,9 @@ export function Dashboard() {
             const due = Math.max(0, contract.amountMinor - contract.collectedMinor);
             return <article className="contract-card" key={contract.id}>
               <div className="contract-top"><span className="contract-kind">{contract.category}</span><span className="contract-status"><i />{statusLabel(contract.status)}</span></div>
-              <div className="contract-main"><div><h3>{contract.title}</h3><p>Valor total <b>{money(contract.amountMinor, contract.currency)}</b></p></div><Link className="contract-open" href="/contracts" aria-label={`Ver contratos, incluido ${contract.title}`}>↗</Link></div>
+              <div className="contract-main"><div><h3>{contract.title}</h3><p>Valor total <b>{formatMoney(contract.amountMinor, contract.currency)}</b></p></div><Link className="contract-open" href="/contracts" aria-label={`Ver contratos, incluido ${contract.title}`}>↗</Link></div>
               <div className="progress-label"><span>Progreso de cobro</span><b>{progress}%</b></div><div className="progress-track" role="progressbar" aria-label={`Cobrado ${progress} por ciento`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
-              <div className="contract-foot"><span><small>Cobrado</small><b>{money(contract.collectedMinor, contract.currency)}</b></span><span><small>Saldo pendiente</small><b>{money(due, contract.currency)}</b></span><span><small>Próxima cuota</small><b>{contract.nextPaymentDate ? formatDate(contract.nextPaymentDate) : "—"}</b></span></div>
+              <div className="contract-foot"><span><small>Cobrado</small><b>{formatMoney(contract.collectedMinor, contract.currency)}</b></span><span><small>Saldo pendiente</small><b>{formatMoney(due, contract.currency)}</b></span><span><small>Próxima cuota</small><b>{contract.nextPaymentDate ? formatDate(contract.nextPaymentDate) : "—"}</b></span></div>
             </article>;
           })}</div>}
       </>}

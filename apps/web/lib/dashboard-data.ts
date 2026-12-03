@@ -20,6 +20,18 @@ export type DashboardPayment = {
   status: "pending" | "overdue";
 };
 
+export type DashboardPayable = {
+  id: string;
+  payee: string;
+  concept: string;
+  amountMinor: number;
+  currency: string;
+  dueDate: string;
+  status: "pending" | "overdue";
+};
+
+export type DashboardCurrencyTotal = { currency: string; amountMinor: number };
+
 export type DashboardSnapshot = {
   counts: {
     people: number;
@@ -28,10 +40,15 @@ export type DashboardSnapshot = {
     events: number;
     payments: number;
     riders: number;
+    accountsPayable: number;
   };
+  accountsPayableAvailable: boolean;
   activeContracts: number;
-  outstandingByCurrency: { currency: string; amountMinor: number }[];
+  outstandingByCurrency: DashboardCurrencyTotal[];
+  accountsReceivableByCurrency: DashboardCurrencyTotal[];
+  accountsPayableByCurrency: DashboardCurrencyTotal[];
   upcomingPayments: DashboardPayment[];
+  upcomingPayables: DashboardPayable[];
   contracts: DashboardContract[];
   nextEvent: { name: string; eventDate: string; showTime: string | null; venue: string | null } | null;
 };
@@ -70,15 +87,34 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
   const sourceCounts = object(root.counts);
   const sourceContracts = root.recent_contracts;
   const sourceOutstanding = root.outstanding_by_currency;
+  const sourceReceivable = root.accounts_receivable_by_currency ?? sourceOutstanding;
+  const sourcePayable = root.accounts_payable_by_currency;
   const sourcePayments = root.upcoming_payments;
-  if (!Array.isArray(sourceContracts) || !Array.isArray(sourceOutstanding) || !Array.isArray(sourcePayments)) {
+  const sourceUpcomingPayables = root.upcoming_payables;
+  const accountsPayableAvailable = sourceCounts.accounts_payable !== undefined
+    || sourcePayable !== undefined
+    || sourceUpcomingPayables !== undefined;
+  const normalizedPayables = accountsPayableAvailable
+    ? { totals: sourcePayable, upcoming: sourceUpcomingPayables }
+    : { totals: [], upcoming: [] };
+  if (
+    !Array.isArray(sourceContracts)
+    || !Array.isArray(sourceOutstanding)
+    || !Array.isArray(sourceReceivable)
+    || !Array.isArray(normalizedPayables.totals)
+    || !Array.isArray(sourcePayments)
+    || !Array.isArray(normalizedPayables.upcoming)
+  ) {
     throw new Error("Supabase devolvió un resumen con formato inválido.");
   }
-  const outstandingByCurrency = sourceOutstanding.map((entry) => {
+  const parseCurrencyTotals = (source: unknown[]) => source.map((entry) => {
     const item = object(entry);
     if (typeof item.currency !== "string") throw new Error("Supabase devolvió una moneda inválida.");
     return { currency: item.currency, amountMinor: amount(item.amount_minor, "saldo pendiente") };
   });
+  const outstandingByCurrency = parseCurrencyTotals(sourceOutstanding);
+  const accountsReceivableByCurrency = parseCurrencyTotals(sourceReceivable);
+  const accountsPayableByCurrency = parseCurrencyTotals(normalizedPayables.totals);
 
   const contracts = sourceContracts.map((entry): DashboardContract => {
     const item = object(entry);
@@ -121,6 +157,29 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     };
   });
 
+  const upcomingPayables = normalizedPayables.upcoming.map((entry): DashboardPayable => {
+    const item = object(entry);
+    if (
+      typeof item.id !== "string"
+      || typeof item.payee !== "string"
+      || typeof item.concept !== "string"
+      || typeof item.currency !== "string"
+      || typeof item.due_date !== "string"
+      || (item.status !== "pending" && item.status !== "overdue")
+    ) {
+      throw new Error("Supabase devolvió una cuenta por pagar con datos incompletos.");
+    }
+    return {
+      id: item.id,
+      payee: item.payee,
+      concept: item.concept,
+      amountMinor: amount(item.amount_minor, "cuenta por pagar"),
+      currency: item.currency,
+      dueDate: item.due_date,
+      status: item.status,
+    };
+  });
+
   const nextEventSource = root.next_event === null ? null : object(root.next_event);
   const nextEvent = nextEventSource
     ? {
@@ -139,10 +198,15 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
       events: count(sourceCounts.events, "eventos"),
       payments: count(sourceCounts.payments, "pagos"),
       riders: count(sourceCounts.riders, "riders"),
+      accountsPayable: accountsPayableAvailable ? count(sourceCounts.accounts_payable, "cuentas por pagar") : 0,
     },
+    accountsPayableAvailable,
     activeContracts: count(root.active_contracts, "contratos activos"),
     outstandingByCurrency,
+    accountsReceivableByCurrency,
+    accountsPayableByCurrency,
     upcomingPayments,
+    upcomingPayables,
     contracts,
     nextEvent,
   };

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
+import { errorMessage } from "../lib/error-message";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 
@@ -33,10 +34,6 @@ type DocumentRecord = {
   created_at: string;
   contract_title: string | null;
 };
-
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : "No se pudo completar la operación.";
-}
 
 function safeFileName(fileName: string) {
   return fileName.normalize("NFKD")
@@ -93,7 +90,7 @@ export function ContractDocuments() {
         contract_title: contractByFile.get(file.id) ?? null,
       })));
     } catch (loadError) {
-      setError(errorText(loadError));
+      setError(errorMessage(loadError, "No se pudieron cargar los documentos."));
       setDocuments([]);
     } finally {
       setLoading(false);
@@ -165,7 +162,7 @@ export function ContractDocuments() {
         const { error: rollbackStorageError } = await supabase.storage.from(bucket).remove([storagePath]);
         if (rollbackStorageError) rollbackErrors.push(`No se pudo limpiar el archivo privado: ${rollbackStorageError.message}`);
       }
-      setError([errorText(uploadError), ...rollbackErrors].join(" "));
+      setError([errorMessage(uploadError, "No se pudo subir el documento."), ...rollbackErrors].join(" "));
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -180,7 +177,7 @@ export function ContractDocuments() {
       if (signedUrlError) throw signedUrlError;
       setSignedUrls((current) => ({ ...current, [document.id]: data.signedUrl }));
     } catch (openError) {
-      setError(errorText(openError));
+      setError(errorMessage(openError, "No se pudo abrir el documento."));
     }
   }
 
@@ -199,7 +196,7 @@ export function ContractDocuments() {
       setNotice("Documento eliminado.");
       await load();
     } catch (deleteError) {
-      setError(errorText(deleteError));
+      setError(errorMessage(deleteError, "No se pudo eliminar el documento."));
     } finally {
       setBusy(false);
     }

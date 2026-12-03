@@ -23,7 +23,10 @@ export async function proxy(request: NextRequest) {
   const claims = data?.claims;
   const isAccessPage = request.nextUrl.pathname.startsWith("/access");
   const isUsernameLoginRoute = request.nextUrl.pathname === "/api/auth/username-login";
-  if (!claims && !isAccessPage && !isUsernameLoginRoute) {
+  const isAudioSharePage = request.nextUrl.pathname === "/listen";
+  const isAudioShareRoute = request.nextUrl.pathname === "/api/audio-share/session"
+    || request.nextUrl.pathname === "/api/audio-share/audio";
+  if (!claims && !isAccessPage && !isUsernameLoginRoute && !isAudioSharePage && !isAudioShareRoute) {
     const target = request.nextUrl.clone();
     target.pathname = "/access";
     return NextResponse.redirect(target);

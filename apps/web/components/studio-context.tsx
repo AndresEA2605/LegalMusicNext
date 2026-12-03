@@ -98,7 +98,8 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
       let savedId: string | null = null;
       try {
         savedId = window.localStorage.getItem(STORAGE_KEY);
-      } catch {
+      } catch (storageError) {
+        console.error("No se pudo recuperar el estudio seleccionado del navegador.", storageError);
         savedId = null;
       }
 
@@ -121,7 +122,8 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
       if (nextId) {
         try {
           window.localStorage.setItem(STORAGE_KEY, nextId);
-        } catch {
+        } catch (storageError) {
+          console.error("No se pudo guardar el estudio seleccionado en el navegador.", storageError);
           setActiveStudioId(nextId);
         }
       }
@@ -144,7 +146,8 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
     if (studioCache) studioCache = { ...studioCache, activeStudioId: id };
     try {
       window.localStorage.setItem(STORAGE_KEY, id);
-    } catch {
+    } catch (storageError) {
+      console.error("No se pudo guardar el estudio seleccionado en el navegador.", storageError);
       setActiveStudioId(id);
     }
   }, [studios]);
@@ -171,7 +174,8 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
     }
     try {
       window.localStorage.setItem(STORAGE_KEY, data);
-    } catch {
+    } catch (storageError) {
+      console.error("No se pudo guardar el estudio seleccionado en el navegador.", storageError);
       setActiveStudioId(data);
     }
   }, [studios, userId, username, accountType]);

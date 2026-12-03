@@ -4,15 +4,19 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
+import { workErrorText } from "../lib/work-error";
 import { GuidedProgress } from "./guided-progress";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
+import { WorkAudioPanel } from "./work-audio-panel";
 
 type Work = {
   id: string;
   title: string;
   alternative_title: string | null;
   status: string;
+  allow_downloads: boolean;
+  audio_drive_url: string | null;
   work_type: string | null;
   genre: string | null;
   release_date: string | null;
@@ -32,10 +36,10 @@ type ParticipantDraft = {
   publishing_percentage: string;
   master_percentage: string;
 };
-type WorkDraft = Omit<Work, "id">;
+type WorkDraft = Omit<Work, "id" | "audio_drive_url">;
 
 const emptyWork: WorkDraft = {
-  title: "", alternative_title: "", status: "borrador", work_type: "",
+  title: "", alternative_title: "", status: "borrador", allow_downloads: false, work_type: "",
   genre: "", release_date: "", language: "", isrc: "", iswc: "",
   description: "", notes: "",
 };
@@ -55,7 +59,8 @@ function isWorkWorkflowDraft(value: unknown): value is WorkWorkflowDraft {
     || Number(value.step) < 0 || Number(value.step) >= workSteps.length) return false;
   const draft = value.draft;
   return ["title", "status", "alternative_title", "work_type", "genre", "release_date", "language", "isrc", "iswc", "description", "notes"]
-    .every((key) => isString(draft[key]));
+    .every((key) => isString(draft[key]))
+    && (draft.allow_downloads === undefined || typeof draft.allow_downloads === "boolean");
 }
 
 function isEmptyWorkDraft(value: WorkWorkflowDraft) {
@@ -63,6 +68,7 @@ function isEmptyWorkDraft(value: WorkWorkflowDraft) {
     && !value.draft.title
     && !value.draft.alternative_title
     && value.draft.status === "borrador"
+    && !value.draft.allow_downloads
     && !value.draft.work_type
     && !value.draft.genre
     && !value.draft.release_date
@@ -75,7 +81,7 @@ function isEmptyWorkDraft(value: WorkWorkflowDraft) {
 }
 
 function errorText(error: unknown) {
-  return error instanceof Error ? error.message : "No se pudo completar la operación.";
+  return workErrorText(error);
 }
 
 function percentValue(value: string) {
@@ -86,6 +92,7 @@ function percentValue(value: string) {
 
 export function WorksWorkflow() {
   const { activeStudio, userId } = useStudio();
+  const canManageWorks = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const [works, setWorks] = useState<Work[]>([]);
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [peopleLoaded, setPeopleLoaded] = useState(false);
@@ -128,7 +135,7 @@ export function WorksWorkflow() {
     try {
       const supabase = createClient();
       let request = supabase.from("works")
-        .select("id, title, alternative_title, status, work_type, genre, release_date, language, isrc, iswc, description, notes", { count: "exact" })
+        .select("id, title, alternative_title, status, allow_downloads, audio_drive_url, work_type, genre, release_date, language, isrc, iswc, description, notes", { count: "exact" })
         .eq("studio_id", activeStudio.id);
       if (search.trim()) request = request.ilike("title", `%${search.trim()}%`);
       if (statusFilter) request = request.eq("status", statusFilter);
@@ -183,7 +190,7 @@ export function WorksWorkflow() {
     setStep(0);
     setDraft({
       title: work.title, alternative_title: work.alternative_title ?? "",
-      status: work.status, work_type: work.work_type ?? "", genre: work.genre ?? "",
+      status: work.status, allow_downloads: work.allow_downloads, work_type: work.work_type ?? "", genre: work.genre ?? "",
       release_date: work.release_date ?? "", language: work.language ?? "",
       isrc: work.isrc ?? "", iswc: work.iswc ?? "",
       description: work.description ?? "", notes: work.notes ?? "",
@@ -236,6 +243,7 @@ export function WorksWorkflow() {
       title: draft.title.trim(),
       alternative_title: draft.alternative_title?.trim() || null,
       status: draft.status,
+      allow_downloads: draft.allow_downloads,
       work_type: draft.work_type?.trim() || null,
       genre: draft.genre?.trim() || null,
       release_date: draft.release_date || null,
@@ -317,6 +325,29 @@ export function WorksWorkflow() {
     }
   }
 
+  async function setWorkDownloads(work: Work, allowDownloads: boolean) {
+    if (!activeStudio || !canManageWorks || work.allow_downloads === allowDownloads) return;
+    setError(null);
+    setNotice(null);
+    const { data, error: updateError } = await createClient().from("works")
+      .update({ allow_downloads: allowDownloads })
+      .eq("studio_id", activeStudio.id)
+      .eq("id", work.id)
+      .select("id")
+      .maybeSingle();
+    if (updateError) {
+      setError(errorText(updateError));
+      return;
+    }
+    if (!data) {
+      setError("No se pudo actualizar el permiso de descarga. Revisa tu acceso al estudio.");
+      return;
+    }
+    setWorks((current) => current.map((item) => item.id === work.id ? { ...item, allow_downloads: allowDownloads } : item));
+    setSelected((current) => current?.id === work.id ? { ...current, allow_downloads: allowDownloads } : current);
+    setNotice(allowDownloads ? "Se habilitó la descarga del audio." : "Se deshabilitó la descarga del audio.");
+  }
+
   function setDraftValue<K extends keyof WorkDraft>(key: K, value: WorkDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
@@ -391,6 +422,19 @@ export function WorksWorkflow() {
             {work.release_date && <p><b>Lanzamiento:</b> {work.release_date}</p>}
             {work.language && <p><b>Idioma:</b> {work.language}</p>}
             {work.description && <p><b>Descripción:</b> {work.description}</p>}
+            <label className="download-setting"><input type="checkbox" checked={work.allow_downloads} disabled={!canManageWorks} onChange={(event) => void setWorkDownloads(work, event.target.checked)} /> Permitir descargar los audios a miembros del estudio</label>
+            <WorkAudioPanel
+              studioId={activeStudio?.id ?? ""}
+              workId={work.id}
+              canManage={canManageWorks}
+              allowDownloads={work.allow_downloads}
+              userId={userId}
+              audioDriveUrl={work.audio_drive_url}
+              onDriveUrlChange={(audioDriveUrl) => {
+                setWorks((current) => current.map((item) => item.id === work.id ? { ...item, audio_drive_url: audioDriveUrl } : item));
+                setSelected((current) => current?.id === work.id ? { ...current, audio_drive_url: audioDriveUrl } : current);
+              }}
+            />
             <div className="record-actions"><button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button><button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button></div>
           </div>}
         </article>)}</div>}

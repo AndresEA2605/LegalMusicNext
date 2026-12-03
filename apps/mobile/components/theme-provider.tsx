@@ -6,7 +6,11 @@ import type { PropsWithChildren } from "react";
 import { useColorScheme } from "react-native";
 
 const STORAGE_KEY = "legalmusic-theme-v1";
-const choices: ThemeMode[] = ["dark", "light", "system"];
+const choices = new Set<string>(["dark", "light", "system"]);
+
+function isThemeMode(value: string | null): value is ThemeMode {
+  return value !== null && choices.has(value);
+}
 
 type ThemeContextValue = { mode: ThemeMode; resolved: ResolvedTheme; colors: ThemeTokens; setMode: (mode: ThemeMode) => void };
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -18,15 +22,19 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let active = true;
     AsyncStorage.getItem(STORAGE_KEY).then((saved) => {
-      if (active && saved && choices.includes(saved as ThemeMode)) setModeState(saved as ThemeMode);
-    }).catch(() => undefined);
+      if (active && isThemeMode(saved)) setModeState(saved);
+    }).catch((storageError: unknown) => {
+      console.error("No se pudo recuperar la preferencia de tema del dispositivo.", storageError);
+    });
     return () => { active = false; };
   }, []);
 
   const resolved: ResolvedTheme = mode === "system" ? systemScheme === "light" ? "light" : "dark" : mode;
   const setMode = useCallback((nextMode: ThemeMode) => {
     setModeState(nextMode);
-    AsyncStorage.setItem(STORAGE_KEY, nextMode).catch(() => undefined);
+    AsyncStorage.setItem(STORAGE_KEY, nextMode).catch((storageError: unknown) => {
+      console.error("No se pudo guardar la preferencia de tema en el dispositivo.", storageError);
+    });
   }, []);
   const value = useMemo(() => ({ mode, resolved, colors: themes[resolved], setMode }), [mode, resolved, setMode]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

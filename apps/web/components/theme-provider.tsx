@@ -11,7 +11,11 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = "legalmusic-theme-v1";
-const modes: ThemeMode[] = ["dark", "light", "system"];
+const modes = new Set<string>(["dark", "light", "system"]);
+
+function isThemeMode(value: string | null): value is ThemeMode {
+  return value !== null && modes.has(value);
+}
 
 export function ThemeProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const [mode, setModeState] = useState<ThemeMode>("dark");
@@ -23,10 +27,10 @@ export function ThemeProvider({ children }: Readonly<{ children: React.ReactNode
     syncSystem();
     media.addEventListener("change", syncSystem);
     try {
-      const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null;
-      if (saved && modes.includes(saved)) setModeState(saved);
-    } catch {
-      // Theme selection still works for this session when storage is unavailable.
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (isThemeMode(saved)) setModeState(saved);
+    } catch (storageError) {
+      console.error("No se pudo recuperar la preferencia de tema del navegador.", storageError);
     }
     return () => media.removeEventListener("change", syncSystem);
   }, []);
@@ -41,8 +45,8 @@ export function ThemeProvider({ children }: Readonly<{ children: React.ReactNode
     setModeState(nextMode);
     try {
       localStorage.setItem(STORAGE_KEY, nextMode);
-    } catch {
-      // Keep the in-memory choice if browser storage is unavailable.
+    } catch (storageError) {
+      console.error("No se pudo guardar la preferencia de tema en el navegador.", storageError);
     }
   }, []);
 

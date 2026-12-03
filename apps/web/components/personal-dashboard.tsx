@@ -2,23 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
+import { errorMessage } from "../lib/error-message";
+import { formatDate, formatMoney } from "../lib/formatting";
 import { parsePersonalDashboard, type PersonalDashboard as PersonalDashboardData } from "../lib/personal-dashboard-data";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
-
-const money = (minor: number, currency: string) =>
-  new Intl.NumberFormat("es-CO", { style: "currency", currency, maximumFractionDigits: 0 }).format(minor / 100);
-
-function dateLabel(value: string) {
-  const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.valueOf())
-    ? value
-    : new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", year: "numeric" }).format(date);
-}
-
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : "No se pudo cargar tu resumen personal.";
-}
 
 export function PersonalDashboard() {
   const { username, refresh, error: workspaceError } = useStudio();
@@ -39,7 +27,7 @@ export function PersonalDashboard() {
     } catch (loadError) {
       if (currentRequest === requestId.current) {
         setSnapshot(null);
-        setError(errorText(loadError));
+        setError(errorMessage(loadError, "No se pudo cargar tu resumen personal."));
       }
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
@@ -87,8 +75,8 @@ export function PersonalDashboard() {
         <ul className="payment-priority-list">{snapshot.payments.map((payment, index) => <li key={`${payment.studioName}-${payment.contractTitle}-${payment.dueDate}-${index}`}>
           <div className="personal-row">
             <span className={`payment-priority-icon ${payment.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">{payment.status === "overdue" ? "!" : "◷"}</span>
-            <span className="payment-priority-copy"><b>{payment.concept}</b><small>{payment.contractTitle} · {payment.studioName} · {payment.status === "overdue" ? "Vencido" : `Vence ${dateLabel(payment.dueDate)}`}</small></span>
-            <strong>{money(payment.amountMinor, payment.currency)}</strong>
+            <span className="payment-priority-copy"><b>{payment.concept}</b><small>{payment.contractTitle} · {payment.studioName} · {payment.status === "overdue" ? "Vencido" : `Vence ${formatDate(payment.dueDate, true)}`}</small></span>
+            <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
           </div>
         </li>)}</ul>
       </section>}
@@ -110,7 +98,7 @@ export function PersonalDashboard() {
         <div className="section-heading"><div><h2>Mis contratos</h2><p>Acuerdos en los que apareces como contraparte o participante</p></div></div>
         {snapshot.contracts.length === 0 ? <p className="personal-muted">Aún no tienes contratos asociados.</p> : <div className="personal-list">{snapshot.contracts.map((contract, index) => <article className="personal-item" key={`${contract.studioId}-${contract.id}-${index}`}>
           <div><b>{contract.title}</b><small>{contract.studioName} · {contract.myRole} · {contract.status}</small></div>
-          <div className="personal-contract-meta">{contract.amountMinor !== null && contract.currency && <strong>{money(contract.amountMinor, contract.currency)}</strong>}{contract.startDate && <small>{dateLabel(contract.startDate)}{contract.endDate ? ` – ${dateLabel(contract.endDate)}` : ""}</small>}</div>
+          <div className="personal-contract-meta">{contract.amountMinor !== null && contract.currency && <strong>{formatMoney(contract.amountMinor, contract.currency)}</strong>}{contract.startDate && <small>{formatDate(contract.startDate, true)}{contract.endDate ? ` – ${formatDate(contract.endDate, true)}` : ""}</small>}</div>
         </article>)}</div>}
       </section>
 
@@ -118,7 +106,7 @@ export function PersonalDashboard() {
         <div className="section-heading"><div><h2>Mis eventos</h2><p>Fechas de eventos vinculados a tu perfil</p></div></div>
         {snapshot.events.length === 0 ? <p className="personal-muted">Aún no tienes eventos asociados.</p> : <div className="personal-list">{snapshot.events.map((event, index) => <article className="personal-item" key={`${event.studioName}-${event.name}-${event.eventDate}-${index}`}>
           <div><b>{event.name}</b><small>{event.studioName}{event.venue ? ` · ${event.venue}` : ""}</small></div>
-          <div className="personal-contract-meta"><strong>{dateLabel(event.eventDate)}</strong>{event.showTime && <small>{event.showTime.slice(0, 5)}</small>}</div>
+          <div className="personal-contract-meta"><strong>{formatDate(event.eventDate, true)}</strong>{event.showTime && <small>{event.showTime.slice(0, 5)}</small>}</div>
         </article>)}</div>}
       </section>
     </>}

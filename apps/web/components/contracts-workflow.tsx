@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "../lib/supabase/client";
+import { errorMessage } from "../lib/error-message";
+import { formatMoney } from "../lib/formatting";
 import { buildPaymentSchedule, type PaymentFrequency, type PaymentSchedule } from "../lib/contract-schedule";
+import { createContractPdf } from "../lib/contract-pdf";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 
@@ -142,22 +145,10 @@ const emptyDraft: ContractDraft = {
   first_payment_date: "",
 };
 
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : "No se pudo completar la operación.";
-}
-
 function toMinorUnits(value: string) {
   const parsed = Number(value.replace(",", "."));
   const minorUnits = Math.round(parsed * 100);
   return Number.isSafeInteger(minorUnits) ? minorUnits : null;
-}
-
-function money(minor: number, currency: string) {
-  try {
-    return new Intl.NumberFormat("es-CO", { style: "currency", currency, maximumFractionDigits: 2 }).format(minor / 100);
-  } catch {
-    return `${(minor / 100).toFixed(2)} ${currency}`;
-  }
 }
 
 function statusLabel(status: string) {
@@ -232,6 +223,7 @@ export function ContractsWorkflow() {
   const [busy, setBusy] = useState(false);
   const [statusDraft, setStatusDraft] = useState<{ contractId: string; status: string } | null>(null);
   const [statusSavingId, setStatusSavingId] = useState<string | null>(null);
+  const [sharingContractId, setSharingContractId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Contract | null>(null);
   const draftStorageKey = userId && activeStudio
     ? `legalmusic-contract-draft-v1:${userId}:${activeStudio.id}`
@@ -265,7 +257,7 @@ export function ContractsWorkflow() {
         error: null,
       };
     } catch (previewError) {
-      return { schedule: null, error: errorText(previewError) };
+      return { schedule: null, error: errorMessage(previewError, "No se pudo calcular el plan de cobro.") };
     }
   }, [draft.amount, draft.currency, draft.custom_days_input, draft.end_date, draft.first_installment, draft.first_payment_date, draft.installment, draft.payment_frequency]);
 
@@ -316,7 +308,7 @@ export function ContractsWorkflow() {
       }));
       setTotal(count ?? 0);
     } catch (loadError) {
-      setError(errorText(loadError));
+      setError(errorMessage(loadError, "No se pudieron cargar los contratos."));
       setContracts([]);
       setTotal(0);
     } finally {
@@ -339,7 +331,7 @@ export function ContractsWorkflow() {
       setPeople((data ?? []) as PersonOption[]);
       setPeopleLoaded(true);
     } catch (loadError) {
-      setError(errorText(loadError));
+      setError(errorMessage(loadError, "No se pudieron cargar las personas."));
     }
   }, [activeStudio?.id, peopleLoaded]);
 
@@ -368,7 +360,7 @@ export function ContractsWorkflow() {
           setNotice("Se recuperó el borrador que dejaste pendiente.");
         }
       } catch (restoreError) {
-        setError(`No se pudo recuperar el borrador: ${errorText(restoreError)}`);
+        setError(`No se pudo recuperar el borrador: ${errorMessage(restoreError, "error desconocido")}`);
       }
     }
     if (!restored) {
@@ -435,7 +427,7 @@ export function ContractsWorkflow() {
           }
         }
       } catch (loadError) {
-        setError(`No se pudo recuperar la estructura anterior: ${errorText(loadError)}`);
+        setError(`No se pudo recuperar la estructura anterior: ${errorMessage(loadError, "error desconocido")}`);
         return;
       }
     }
@@ -467,7 +459,7 @@ export function ContractsWorkflow() {
         window.localStorage.removeItem(draftStorageKey);
         setHasSavedDraft(false);
       } catch (discardError) {
-        setError(`No se pudo eliminar el borrador local: ${errorText(discardError)}`);
+        setError(`No se pudo eliminar el borrador local: ${errorMessage(discardError, "error desconocido")}`);
         return;
       }
     }
@@ -581,14 +573,14 @@ export function ContractsWorkflow() {
           window.localStorage.removeItem(draftStorageKey);
           setHasSavedDraft(false);
         } catch (storageError) {
-          setNotice(`Contrato guardado, pero no se pudo eliminar el borrador local: ${errorText(storageError)}`);
+          setNotice(`Contrato guardado, pero no se pudo eliminar el borrador local: ${errorMessage(storageError, "error desconocido")}`);
         }
       }
       if (structureStorageKey && !editing) {
         try {
           window.localStorage.setItem(structureStorageKey, JSON.stringify(structureFromDraft(draft)));
         } catch (storageError) {
-          setNotice(`Contrato guardado, pero no se pudo recordar la estructura: ${errorText(storageError)}`);
+          setNotice(`Contrato guardado, pero no se pudo recordar la estructura: ${errorMessage(storageError, "error desconocido")}`);
         }
       }
       setEditorOpen(false);
@@ -607,7 +599,7 @@ export function ContractsWorkflow() {
       setPage(0);
       await loadContracts();
     } catch (saveError) {
-      setError(errorText(saveError));
+      setError(errorMessage(saveError, "No se pudo guardar el contrato."));
     } finally {
       setBusy(false);
     }
@@ -625,8 +617,83 @@ export function ContractsWorkflow() {
       setNotice("Contrato eliminado.");
       await loadContracts();
     } catch (deleteError) {
-      setError(errorText(deleteError));
+      setError(errorMessage(deleteError, "No se pudo eliminar el contrato."));
     }
+  }
+
+  async function shareContractPdf(contract: Contract) {
+      if (!activeStudio || sharingContractId) return;
+      setSharingContractId(contract.id);
+      setError(null);
+      setNotice(null);
+      const fallbackWindow = typeof navigator.share === "function"
+        ? null
+        : window.open("about:blank", "_blank");
+      if (fallbackWindow) fallbackWindow.opener = null;
+      try {
+        const { data: paymentRows, error: paymentError } = await createClient().from("payments")
+          .select("concept, amount_minor, currency, due_date, status")
+          .eq("studio_id", activeStudio.id)
+          .eq("contract_id", contract.id)
+          .order("due_date", { ascending: true })
+          .limit(500);
+        if (paymentError) throw paymentError;
+        const contractType = contractTypes.find(([value]) => value === contract.contract_type)?.[1] ?? contract.contract_type;
+        const frequency = frequencies.find(([value]) => value === contract.payment_frequency)?.[1] ?? contract.payment_frequency;
+        const { blob, fileName } = createContractPdf({
+          title: contract.title,
+          contractType,
+          personName: contract.person_name,
+          amountMinor: contract.amount_minor,
+          currency: contract.currency,
+          startDate: contract.start_date,
+          endDate: contract.end_date,
+          status: statusLabel(contract.status),
+          description: contract.description,
+          paymentFrequency: frequency,
+          payments: (paymentRows ?? []).map((payment) => ({
+            concept: payment.concept,
+            amountMinor: Number(payment.amount_minor),
+            currency: payment.currency,
+            dueDate: payment.due_date,
+            status: payment.status,
+          })),
+        });
+        const file = new File([blob], fileName, { type: "application/pdf" });
+        if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: `Contrato: ${contract.title}`,
+              text: "Resumen PDF del contrato.",
+            });
+            setNotice("PDF listo para compartir. Elige WhatsApp en el menú de compartir.");
+            return;
+          } catch (shareError) {
+            if (shareError instanceof Error && shareError.name === "AbortError") {
+              fallbackWindow?.close();
+              return;
+            }
+          }
+        }
+
+        const downloadUrl = URL.createObjectURL(blob);
+        const downloadLink = document.createElement("a");
+        downloadLink.href = downloadUrl;
+        downloadLink.download = fileName;
+        downloadLink.click();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000);
+        const message = `Te comparto el resumen PDF del contrato ${contract.title}. Adjunta el archivo ${fileName} que se acaba de descargar.`;
+        const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
+        if (fallbackWindow && !fallbackWindow.closed) fallbackWindow.location.href = whatsappUrl;
+        else window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+        setNotice("Se descargó el PDF y abrimos WhatsApp. Adjunta el archivo descargado al mensaje.");
+      } catch (shareError) {
+        fallbackWindow?.close();
+        setError(errorMessage(shareError, "No se pudo compartir el PDF."));
+      } finally {
+        setSharingContractId(null);
+      }
   }
 
   async function saveContractStatus(contract: Contract) {
@@ -635,6 +702,7 @@ export function ContractsWorkflow() {
       setError("Selecciona un estado válido para el contrato.");
       return;
     }
+
     if (statusDraft.status === contract.status) return;
 
     setStatusSavingId(contract.id);
@@ -656,7 +724,7 @@ export function ContractsWorkflow() {
       setStatusDraft(null);
       setNotice("Estado del contrato actualizado.");
     } catch (statusError) {
-      setError(errorText(statusError));
+      setError(errorMessage(statusError, "No se pudo actualizar el estado del contrato."));
     } finally {
       setStatusSavingId(null);
     }
@@ -672,7 +740,7 @@ export function ContractsWorkflow() {
     ?? contracts.find((contract) => contract.id === editing?.id)?.person_name
     ?? "Sin persona vinculada";
   const frequencyLabel = frequencies.find(([value]) => value === draft.payment_frequency)?.[1] ?? "Sin frecuencia definida";
-  const formatOptionalMoney = (value: string) => value ? money(toMinorUnits(value) ?? 0, draft.currency) : "Sin definir";
+  const formatOptionalMoney = (value: string) => value ? formatMoney(toMinorUnits(value) ?? 0, draft.currency, 2) : "Sin definir";
 
   return <div className="contracts-workflow">
     <div className="welcome-row">
@@ -699,7 +767,7 @@ export function ContractsWorkflow() {
             <span className="record-avatar" aria-hidden="true">▤</span>
             <span className="record-copy"><b>{contract.title}</b><small>{contract.person_name ?? "Sin persona vinculada"} · {contractTypes.find(([value]) => value === contract.contract_type)?.[1] ?? contract.contract_type}</small></span>
             <span className={`status-pill status-${contract.status}`}>{statusLabel(contract.status)}</span>
-            <span className="contract-record-amount">{money(contract.amount_minor, contract.currency)}</span>
+            <span className="contract-record-amount">{formatMoney(contract.amount_minor, contract.currency, 2)}</span>
             <span className="record-chevron" aria-hidden="true">{selected?.id === contract.id ? "⌃" : "›"}</span>
           </button>
           {selected?.id === contract.id && <div className="record-detail">
@@ -727,6 +795,11 @@ export function ContractsWorkflow() {
               </button>
             </div>}
             <div className="record-actions"><button type="button" className="secondary-button" onClick={() => startEdit(contract)}>Editar</button><button type="button" className="danger-button" onClick={() => void deleteContract(contract)}>Eliminar</button></div>
+            <div className="record-actions">
+              <button type="button" className="secondary-button" disabled={sharingContractId !== null} onClick={() => void shareContractPdf(contract)}>
+                {sharingContractId === contract.id ? "Preparando PDF…" : "Enviar PDF por WhatsApp"}
+              </button>
+            </div>
           </div>}
         </article>)}</div>}
       {total > pageSize && <nav className="pagination" aria-label="Paginación de contratos"><button className="secondary-button" type="button" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1} de {Math.ceil(total / pageSize)}</span><button className="secondary-button" type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
@@ -816,7 +889,7 @@ export function ContractsWorkflow() {
                   {paymentPreview.error
                     ? <p className="form-error" role="status">{paymentPreview.error}</p>
                     : paymentPreview.schedule && <div className="schedule-preview"><div className="schedule-preview-heading"><b>{paymentPreview.schedule.payments.length} {paymentPreview.schedule.payments.length === 1 ? "cuota" : "cuotas"}</b><span>Total {formatOptionalMoney(draft.amount)}</span></div>
-                      {paymentPreview.schedule.payments.slice(0, 4).map((payment) => <div className="schedule-preview-row" key={`${payment.due_date}-${payment.concept}`}><span>{payment.concept} · {payment.due_date}</span><b>{money(payment.amount_minor, draft.currency)}</b></div>)}
+                      {paymentPreview.schedule.payments.slice(0, 4).map((payment) => <div className="schedule-preview-row" key={`${payment.due_date}-${payment.concept}`}><span>{payment.concept} · {payment.due_date}</span><b>{formatMoney(payment.amount_minor, draft.currency, 2)}</b></div>)}
                       {paymentPreview.schedule.payments.length > 4 && <small>y {paymentPreview.schedule.payments.length - 4} cuotas más</small>}
                       <p>Las cuotas se guardarán junto con el contrato.</p>
                     </div>}
@@ -838,7 +911,7 @@ export function ContractsWorkflow() {
                 {editing
                   ? <p>{frequencyLabel} · Las cuotas existentes se conservan sin cambios.</p>
                   : paymentPreview.schedule?.payments.length
-                  ? paymentPreview.schedule.payments.map((payment) => <p key={`${payment.concept}-${payment.due_date}`}>{payment.concept} · {payment.due_date} · {money(payment.amount_minor, draft.currency)}</p>)
+                  ? paymentPreview.schedule.payments.map((payment) => <p key={`${payment.concept}-${payment.due_date}`}>{payment.concept} · {payment.due_date} · {formatMoney(payment.amount_minor, draft.currency, 2)}</p>)
                   : <p>Sin calendario de cobro definido.</p>}
               </section>
             </div>

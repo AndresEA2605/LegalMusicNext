@@ -1,0 +1,51 @@
+import { cookies } from "next/headers";
+import { NextResponse, type NextRequest } from "next/server";
+import { findActiveAudioShare, audioShareCookieName } from "../../../../lib/audio-share-server";
+import { streamDriveAudio } from "../../../../lib/drive-audio-response";
+import { parseDriveAudioLink } from "../../../../lib/drive-audio";
+import { createAdminClient } from "../../../../lib/supabase/admin";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function unavailable() {
+  return new NextResponse("Esta vista previa no está disponible.", {
+    status: 404,
+    headers: {
+      "Cache-Control": "private, no-store",
+      "Content-Type": "text/plain; charset=utf-8",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "X-Robots-Tag": "noindex, nofollow, noarchive",
+    },
+  });
+}
+
+export async function GET(request: NextRequest) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(audioShareCookieName)?.value ?? "";
+  if (!token) return unavailable();
+
+  try {
+    const share = await findActiveAudioShare(token);
+    if (!share) return unavailable();
+
+    const supabase = createAdminClient();
+    const { data: work, error } = await supabase.from("works")
+      .select("audio_drive_url")
+      .eq("studio_id", share.studio_id)
+      .eq("id", share.work_id)
+      .maybeSingle();
+    if (error) {
+      console.error("Shared audio work lookup failed:", error.message);
+      return new NextResponse("No se pudo cargar la vista previa.", { status: 503 });
+    }
+
+    const driveLink = work?.audio_drive_url ? parseDriveAudioLink(work.audio_drive_url) : null;
+    if (!driveLink) return unavailable();
+    return await streamDriveAudio(driveLink.downloadUrl, request.headers.get("range"), "inline");
+  } catch (error) {
+    console.error("Shared audio streaming failed:", error instanceof Error ? error.message : "Unknown error");
+    return new NextResponse("No se pudo cargar la vista previa.", { status: 503 });
+  }
+}

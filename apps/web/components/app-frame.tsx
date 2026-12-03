@@ -5,5 +5,5 @@ import { WorkspaceShell } from "./workspace-shell";
 
 export function AppFrame({ children }: Readonly<{ children: React.ReactNode }>) {
   const pathname = usePathname();
-  return pathname === "/access" ? children : <WorkspaceShell>{children}</WorkspaceShell>;
+  return pathname === "/access" || pathname === "/listen" ? children : <WorkspaceShell>{children}</WorkspaceShell>;
 }

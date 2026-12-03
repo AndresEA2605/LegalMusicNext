@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "../lib/supabase/client";
+import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { downloadCalendarEvent, icsCalendarProvider } from "../lib/integrations/calendar";
 import { whatsappProvider } from "../lib/integrations/messaging";
@@ -38,10 +39,6 @@ function isEventWorkflowDraft(value: unknown): value is EventWorkflowDraft {
 
 function isEmptyEventDraft(value: EventWorkflowDraft) {
   return value.step === 0 && Object.values(value.draft).every((field) => !field);
-}
-
-function errorText(error: unknown) {
-  return error instanceof Error ? error.message : "No se pudo completar la operación.";
 }
 
 export function EventsWorkflow() {
@@ -113,7 +110,7 @@ export function EventsWorkflow() {
       }));
       setTotal(count ?? 0);
     } catch (loadError) {
-      setError(errorText(loadError));
+      setError(errorMessage(loadError, "No se pudieron cargar los eventos."));
       setEvents([]);
       setTotal(0);
     } finally {
@@ -137,7 +134,7 @@ export function EventsWorkflow() {
       setPeople((data ?? []) as PersonOption[]);
       setPeopleLoaded(true);
     } catch (loadError) {
-      setError(errorText(loadError));
+      setError(errorMessage(loadError, "No se pudieron cargar las personas."));
     }
   }, [activeStudio?.id, peopleLoaded]);
 
@@ -247,7 +244,7 @@ export function EventsWorkflow() {
       if (page > 0) setPage(0);
       else await loadEvents();
     } catch (saveError) {
-      setError(errorText(saveError));
+      setError(errorMessage(saveError, "No se pudo guardar el evento."));
     } finally {
       setBusy(false);
     }
@@ -271,7 +268,7 @@ export function EventsWorkflow() {
       if (events.length === 1 && page > 0) setPage((current) => current - 1);
       else await loadEvents();
     } catch (deleteError) {
-      setError(errorText(deleteError));
+      setError(errorMessage(deleteError, "No se pudo eliminar el evento."));
     } finally {
       setBusy(false);
     }
@@ -297,7 +294,7 @@ export function EventsWorkflow() {
       window.open(url, "_blank", "noopener,noreferrer");
       setMessageEvent(null);
     } catch (messageError) {
-      setError(errorText(messageError));
+      setError(errorMessage(messageError, "No se pudo preparar el mensaje."));
     }
   }
 

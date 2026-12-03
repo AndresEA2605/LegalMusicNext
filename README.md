@@ -25,6 +25,8 @@ La web abre en `http://localhost:3000`. En otra terminal:
 npm run dev:mobile
 ```
 
+Los enlaces compartidos de audio usan `NEXT_PUBLIC_APP_URL` si está configurada; define ahí el dominio público de la web desplegada (por ejemplo, `https://tu-dominio.com`). Si no se configura, se usa el origen actual del navegador, por lo que en desarrollo se generarán enlaces `localhost` que solo funcionan en esa máquina.
+
 Ejecuta `npm test` para las pruebas unitarias actuales y `npm run typecheck` para revisar los tipos de web y móvil. La batería de pruebas aún no sustituye pruebas de autorización con cuentas de distintos roles ni la verificación de Storage.
 
 Expo permite abrir el cliente en Android/iOS con Expo Go o iniciar su versión web desde el menú de la terminal.
