@@ -22,6 +22,7 @@ type StudioContextValue = {
   loading: boolean;
   error: string | null;
   selectStudio: (id: string) => void;
+  renameStudio: (id: string, name: string) => void;
   createStudio: (name: string) => Promise<void>;
   refresh: (force?: boolean, keepContentVisible?: boolean) => Promise<boolean>;
 };
@@ -180,10 +181,18 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
     }
   }, [studios, userId, username, accountType]);
 
+  const renameStudio = useCallback((id: string, name: string) => {
+    const nextStudios = studios.map((studio) => studio.id === id ? { ...studio, name } : studio);
+    setStudios(nextStudios);
+    if (userId && studioCache?.userId === userId) {
+      studioCache = { ...studioCache, studios: nextStudios };
+    }
+  }, [studios, userId]);
+
   const activeStudio = studios.find((studio) => studio.id === activeStudioId) ?? null;
   const value = useMemo(() => ({
-    userId, username, accountType, studios, activeStudio, loading, error, selectStudio, createStudio, refresh,
-  }), [userId, username, accountType, studios, activeStudio, loading, error, selectStudio, createStudio, refresh]);
+    userId, username, accountType, studios, activeStudio, loading, error, selectStudio, renameStudio, createStudio, refresh,
+  }), [userId, username, accountType, studios, activeStudio, loading, error, selectStudio, renameStudio, createStudio, refresh]);
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
 }

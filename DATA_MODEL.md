@@ -1,12 +1,12 @@
 # Modelo de datos y acceso
 
-La migración inicial está en [`supabase/migrations/20261203101859_initial_business_schema.sql`](supabase/migrations/20261203101859_initial_business_schema.sql). La importación heredada se define en [`supabase/migrations/20261203102850_legacy_import.sql`](supabase/migrations/20261203102850_legacy_import.sql). Las tablas de negocio son multiestudio: llevan `studio_id` y usan claves foráneas compuestas para impedir relaciones entre registros de estudios distintos.
+La migración inicial está en [`supabase/migrations/20261203101859_initial_business_schema.sql`](supabase/migrations/20261203101859_initial_business_schema.sql). El perfil de marca del estudio se amplía en [`supabase/migrations/20261203210000_studio_brand_profile.sql`](supabase/migrations/20261203210000_studio_brand_profile.sql), y la importación heredada se define en [`supabase/migrations/20261203102850_legacy_import.sql`](supabase/migrations/20261203102850_legacy_import.sql). Las tablas de negocio son multiestudio: llevan `studio_id` y usan claves foráneas compuestas para impedir relaciones entre registros de estudios distintos.
 
 ## Entidades
 
 | Grupo | Tablas | Relaciones y propósito |
 |---|---|---|
-| Acceso | `studios`, `studio_memberships`, `studio_invites`, `user_preferences` | Un usuario puede pertenecer a varios estudios. `create_studio` crea el espacio y su dueño en una transacción; las invitaciones se aceptan con la cuenta que coincide con el correo invitado. La apariencia guarda `dark`, `light` o `system`. |
+| Acceso | `studios`, `studio_memberships`, `studio_invites`, `user_preferences` | Un usuario puede pertenecer a varios estudios. `studios` guarda nombre, descripción, logo, colores, contacto y redes de marca; solo `owner` y `admin` pueden editarlo. El logo reside en el bucket público `studio-brand-assets`, limitado a imágenes JPG/PNG/WebP de 3 MB y escritura/eliminación por rol. `create_studio` crea el espacio y su dueño en una transacción; las invitaciones se aceptan con la cuenta que coincide con el correo invitado. La apariencia guarda `dark`, `light` o `system`. |
 | Personas y obras | `people`, `works`, `work_participants` | Contactos mínimos y opcionales; obra musical con códigos y metadatos; participantes con roles y porcentajes independientes para composición, letra, publishing y master. |
 | Contratos y pagos | `contracts`, `contract_works`, `payments` | Contrato relacionado opcionalmente con una persona y con varias obras. Cada cuota es un pago asociado al mismo estudio y contrato. Los pagos no se borran en cascada al eliminar un contrato. |
 | Eventos y producción | `events`, `event_works`, `riders`, `rider_microphones` | Evento asociado opcionalmente a contrato/persona, varias obras y un rider; microfonía queda como filas editables en vez de JSON suelto. |
@@ -20,7 +20,7 @@ Los importes se guardan en `bigint` como unidades menores de la moneda y llevan 
 
 | Rol | Lectura | Escritura principal |
 |---|---|---|
-| `owner` / `admin` | Todos los registros del estudio | Todos los módulos, membresías e invitaciones; eliminación de registros. |
+| `owner` / `admin` | Todos los registros del estudio | Todos los módulos, perfil de marca, membresías e invitaciones; eliminación de registros. |
 | `production` | Todos los registros del estudio | Personas, obras, contratos, eventos, riders y documentos. |
 | `finance` | Todos los registros del estudio | Pagos y documentos. |
 | `technical` | Todos los registros del estudio | Riders, su equipo y documentos. |

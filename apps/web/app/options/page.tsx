@@ -6,6 +6,7 @@ import { createClient } from "../../lib/supabase/client";
 import { useTheme } from "../../components/theme-provider";
 import { CollaboratorInvite } from "../../components/collaborator-invite";
 import { useStudio } from "../../components/studio-context";
+import { StudioBrandProfile } from "../../components/studio-brand-profile";
 
 const choices: { id: ThemeMode; label: string; description: string; icon: string }[] = [
   { id: "dark", label: "Oscuro", description: "Contraste suave para trabajar de noche.", icon: "◐" },
@@ -35,6 +36,7 @@ export default function OptionsPage() {
   return <div className="content options-content">
     <div className="welcome-row"><div><p className="eyebrow">{accountType === "collaborator" ? "PREFERENCIAS PERSONALES" : "PREFERENCIAS DEL ESTUDIO"}</p><h1>Opciones<span className="period">.</span></h1><p className="subheading">Ajusta LegalMusic a tu forma de trabajar.</p></div></div>
     <CollaboratorInvite />
+    <StudioBrandProfile />
     <section className="settings-section">
       <div className="settings-title"><span className="settings-icon" aria-hidden="true">◐</span><div><h2>Apariencia</h2><p>Elige cómo se ve LegalMusic.</p></div><span className="resolved-label">Ahora: {resolved === "dark" ? "oscuro" : "claro"}</span></div>
       <div className="theme-choices">{choices.map((choice) => <button key={choice.id} type="button" className={`theme-choice ${mode === choice.id ? "selected" : ""}`} aria-pressed={mode === choice.id} onClick={() => setMode(choice.id)}><span className="theme-preview" data-preview={choice.id}><i /><i /><i /></span><span className="theme-choice-copy"><b>{choice.icon}　{choice.label}</b><small>{choice.description}</small></span><span className="theme-check" aria-hidden="true">{mode === choice.id ? "✓" : ""}</span></button>)}</div>
