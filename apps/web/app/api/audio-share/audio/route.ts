@@ -29,6 +29,19 @@ export async function GET(request: NextRequest) {
   try {
     const share = await findActiveAudioShare(token);
     if (!share) return unavailable();
+    const download = request.nextUrl.searchParams.get("download") === "1";
+    if (download && !share.allow_downloads) {
+      return new NextResponse("La descarga no está habilitada para este enlace.", {
+        status: 403,
+        headers: {
+          "Cache-Control": "private, no-store",
+          "Content-Type": "text/plain; charset=utf-8",
+          "Referrer-Policy": "no-referrer",
+          "X-Content-Type-Options": "nosniff",
+          "X-Robots-Tag": "noindex, nofollow, noarchive",
+        },
+      });
+    }
 
     const supabase = createAdminClient();
     const { data: work, error } = await supabase.from("works")
@@ -43,7 +56,7 @@ export async function GET(request: NextRequest) {
 
     const driveLink = work?.audio_drive_url ? parseDriveAudioLink(work.audio_drive_url) : null;
     if (!driveLink) return unavailable();
-    return await streamDriveAudio(driveLink.downloadUrl, request.headers.get("range"), "inline");
+    return await streamDriveAudio(driveLink.downloadUrl, request.headers.get("range"), download ? "attachment" : "inline");
   } catch (error) {
     console.error("Shared audio streaming failed:", error instanceof Error ? error.message : "Unknown error");
     return new NextResponse("No se pudo cargar la vista previa.", { status: 503 });

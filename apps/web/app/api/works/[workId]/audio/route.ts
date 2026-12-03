@@ -25,6 +25,7 @@ export async function GET(
   const studioId = request.nextUrl.searchParams.get("studioId") ?? "";
   const fileId = request.nextUrl.searchParams.get("fileId") ?? "";
   const download = request.nextUrl.searchParams.get("download") === "1";
+  if (download) return errorResponse("La descarga se habilita individualmente desde cada enlace compartido.", 403);
 
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workId)
@@ -39,16 +40,12 @@ export async function GET(
   if (authError || !user) return errorResponse("Inicia sesión para escuchar este audio.", 401);
 
   const { data: work, error: workError } = await supabase.from("works")
-    .select("audio_drive_url, allow_downloads")
+    .select("audio_drive_url")
     .eq("studio_id", studioId)
     .eq("id", workId)
     .maybeSingle();
   if (workError) return errorResponse("No se pudo validar el acceso a la obra.", 500);
   if (!work) return errorResponse("No tienes acceso a esta obra.", 404);
-  if (download && !work.allow_downloads) {
-    return errorResponse("La descarga de esta canción no está habilitada.", 403);
-  }
-
   const driveLink = work.audio_drive_url ? parseDriveAudioLink(work.audio_drive_url) : null;
   if (!driveLink || driveLink.fileId !== fileId) {
     return errorResponse("El enlace de audio de esta obra ya no está disponible.", 404);
@@ -57,6 +54,6 @@ export async function GET(
   return streamDriveAudio(
     driveLink.downloadUrl,
     request.headers.get("range"),
-    download ? "attachment" : "inline",
+    "inline",
   );
 }

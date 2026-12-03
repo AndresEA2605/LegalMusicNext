@@ -325,29 +325,6 @@ export function WorksWorkflow() {
     }
   }
 
-  async function setWorkDownloads(work: Work, allowDownloads: boolean) {
-    if (!activeStudio || !canManageWorks || work.allow_downloads === allowDownloads) return;
-    setError(null);
-    setNotice(null);
-    const { data, error: updateError } = await createClient().from("works")
-      .update({ allow_downloads: allowDownloads })
-      .eq("studio_id", activeStudio.id)
-      .eq("id", work.id)
-      .select("id")
-      .maybeSingle();
-    if (updateError) {
-      setError(errorText(updateError));
-      return;
-    }
-    if (!data) {
-      setError("No se pudo actualizar el permiso de descarga. Revisa tu acceso al estudio.");
-      return;
-    }
-    setWorks((current) => current.map((item) => item.id === work.id ? { ...item, allow_downloads: allowDownloads } : item));
-    setSelected((current) => current?.id === work.id ? { ...current, allow_downloads: allowDownloads } : current);
-    setNotice(allowDownloads ? "Se habilitó la descarga del audio." : "Se deshabilitó la descarga del audio.");
-  }
-
   function setDraftValue<K extends keyof WorkDraft>(key: K, value: WorkDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
@@ -422,12 +399,11 @@ export function WorksWorkflow() {
             {work.release_date && <p><b>Lanzamiento:</b> {work.release_date}</p>}
             {work.language && <p><b>Idioma:</b> {work.language}</p>}
             {work.description && <p><b>Descripción:</b> {work.description}</p>}
-            <label className="download-setting"><input type="checkbox" checked={work.allow_downloads} disabled={!canManageWorks} onChange={(event) => void setWorkDownloads(work, event.target.checked)} /> Permitir descargar los audios a miembros del estudio</label>
             <WorkAudioPanel
               studioId={activeStudio?.id ?? ""}
               workId={work.id}
               canManage={canManageWorks}
-              allowDownloads={work.allow_downloads}
+              allowDownloads={false}
               userId={userId}
               audioDriveUrl={work.audio_drive_url}
               onDriveUrlChange={(audioDriveUrl) => {
@@ -472,7 +448,7 @@ export function WorksWorkflow() {
             <div className="participants-heading"><div><h3>Participantes y porcentajes</h3><p>Asigna personas y sus porcentajes por tipo de derecho.</p></div>
               <button type="button" className="secondary-button" disabled={people.length === 0 || participants.length >= people.length} onClick={addParticipant}>Agregar participante</button>
             </div>
-            {people.length === 0 ? <p className="inline-hint">Primero agrega personas al directorio. <Link href="/people">Ir a Personas ↗</Link></p>
+            {people.length === 0 ? <p className="inline-hint">Primero agrega personas al directorio. <Link href="/people">Ir a Artistas ↗</Link></p>
               : participants.length === 0 ? <p className="inline-hint">Todavía no hay participantes vinculados.</p>
               : <div className="participant-list">{participants.map((participant, index) => <div className="participant-card" key={`${participant.person_id}-${index}`}>
                 <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><label>Roles<input value={participant.roles} onChange={(event) => updateParticipant(index, { roles: event.target.value })} placeholder="Compositor, letra…" /></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => setParticipants((current) => current.filter((_, position) => position !== index))}>×</button></div>

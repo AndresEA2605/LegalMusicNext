@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
-import { createAudioShareToken, hashAudioShareToken } from "../lib/audio-share-token";
 import { isGoogleDriveFolderLink, parseDriveAudioLink } from "../lib/drive-audio";
 
 const bucket = "legalmusic-private";
@@ -28,14 +27,30 @@ type WorkAudioFile = {
   url: string;
 };
 
-type AudioShareLink = { id: string; created_at: string; revoked_at: string | null };
+type AudioShareLink = {
+  id: string;
+  created_at: string;
+  revoked_at: string | null;
+  allow_downloads: boolean;
+};
 
 const audioShareMigration = "20261203201500_work_audio_share_links.sql";
+const audioShareDownloadsMigration = "20261203203000_work_audio_share_downloads.sql";
+const audioShareRecoveryMigration = "20261203204500_recoverable_audio_share_links.sql";
 
 function shareErrorText(error: unknown) {
   const record = typeof error === "object" && error !== null ? error as Record<string, unknown> : {};
   const code = typeof record.code === "string" ? record.code : "";
   const message = errorMessage(error, "No se pudo administrar el enlace de escucha.");
+  if (message.includes("AUDIO_SHARE_ENCRYPTION_KEY")) {
+    return "Falta configurar AUDIO_SHARE_ENCRYPTION_KEY en el servidor. Configúrala y reinicia la aplicación para guardar y recuperar enlaces de forma segura.";
+  }
+  if (message.includes("token_ciphertext") || message.includes(audioShareRecoveryMigration)) {
+    return `Falta habilitar la recuperación segura de enlaces. Aplica la migración ${audioShareRecoveryMigration}.`;
+  }
+  if (message.includes("allow_downloads")) {
+    return `Falta habilitar el permiso de descarga por enlace. Aplica la migración ${audioShareDownloadsMigration}.`;
+  }
   if (code === "42P01" || code === "PGRST205" || message.includes("work_audio_share_links")) {
     return `Falta habilitar los enlaces de escucha en Supabase. Aplica la migración ${audioShareMigration}.`;
   }
@@ -253,7 +268,7 @@ export function WorkAudioPanel({
   const loadShareLinks = useCallback(async () => {
     try {
       const { data, error: queryError } = await createClient().from("work_audio_share_links")
-        .select("id, created_at, revoked_at")
+        .select("id, created_at, revoked_at, allow_downloads")
         .eq("studio_id", studioId)
         .eq("work_id", workId)
         .order("created_at", { ascending: false })
@@ -279,21 +294,52 @@ export function WorkAudioPanel({
     setShareError(null);
     setShareNotice(null);
     try {
-      const token = createAudioShareToken();
-      const tokenHash = await hashAudioShareToken(token);
-      const { data, error: insertError } = await createClient().from("work_audio_share_links")
-        .insert({ studio_id: studioId, work_id: workId, token_hash: tokenHash, created_by: userId })
-        .select("id, created_at, revoked_at")
-        .single();
-      if (insertError) throw insertError;
+      const response = await fetch("/api/audio-share/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studioId, workId }),
+        cache: "no-store",
+      });
+      const data = await response.json() as AudioShareLink & { token?: string; error?: string };
+      if (!response.ok) throw new Error(data.error || "No se pudo crear el enlace de escucha.");
+      if (!data.token) throw new Error("El servidor no devolvió el enlace de escucha.");
       setShareLinks((current) => [data, ...current]);
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
       const link = new URL("/listen", appUrl);
-      link.hash = token;
+      link.hash = data.token;
       setShareUrl({ id: data.id, url: link.toString() });
-      setShareNotice("Enlace creado. Cópialo ahora; por seguridad no se vuelve a mostrar.");
+      setShareNotice("Enlace creado. Puedes volver a mostrarlo con «Ver link» mientras siga activo.");
     } catch (createError) {
       setShareError(shareErrorText(createError));
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function viewShareLink(share: AudioShareLink) {
+    if (!canManage || shareBusy || share.revoked_at) return;
+    setShareBusy(true);
+    setShareError(null);
+    setShareNotice(null);
+    try {
+      let token: string | undefined;
+      if (shareUrl?.id === share.id) {
+        token = new URL(shareUrl.url).hash.slice(1);
+      } else {
+        const query = new URLSearchParams({ studioId, workId, shareId: share.id });
+        const response = await fetch(`/api/audio-share/links?${query}`, { cache: "no-store" });
+        const result = await response.json() as { token?: string; error?: string };
+        if (!response.ok) throw new Error(result.error || "No se pudo recuperar el enlace.");
+        token = result.token;
+      }
+      if (!token) throw new Error("No se pudo recuperar el enlace de escucha.");
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
+      const link = new URL("/listen", appUrl);
+      link.hash = token;
+      setShareUrl({ id: share.id, url: link.toString() });
+      setShareNotice("Enlace recuperado. Puedes copiarlo para volver a compartirlo.");
+    } catch (viewError) {
+      setShareError(shareErrorText(viewError));
     } finally {
       setShareBusy(false);
     }
@@ -334,6 +380,35 @@ export function WorkAudioPanel({
       setShareNotice("Enlace revocado. Ya no se puede escuchar desde ese enlace.");
     } catch (revokeError) {
       setShareError(shareErrorText(revokeError));
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function setShareDownloads(share: AudioShareLink, allowDownloads: boolean) {
+    if (!canManage || shareBusy || share.revoked_at || share.allow_downloads === allowDownloads) return;
+    setShareBusy(true);
+    setShareError(null);
+    setShareNotice(null);
+    try {
+      const { data, error: updateError } = await createClient().from("work_audio_share_links")
+        .update({ allow_downloads: allowDownloads })
+        .eq("studio_id", studioId)
+        .eq("work_id", workId)
+        .eq("id", share.id)
+        .is("revoked_at", null)
+        .select("id")
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!data) throw new Error("Este enlace ya no está activo.");
+      setShareLinks((current) => current.map((item) => item.id === share.id
+        ? { ...item, allow_downloads: allowDownloads }
+        : item));
+      setShareNotice(allowDownloads
+        ? "La descarga quedó habilitada para este enlace."
+        : "La descarga quedó deshabilitada para este enlace.");
+    } catch (updateError) {
+      setShareError(shareErrorText(updateError));
     } finally {
       setShareBusy(false);
     }
@@ -479,10 +554,22 @@ export function WorkAudioPanel({
         {shareLinks.some((share) => !share.revoked_at) && <ul className="audio-share-list" aria-label="Enlaces de escucha activos">
           {shareLinks.filter((share) => !share.revoked_at).map((share) => <li key={share.id}>
             <span>Activo · creado {new Intl.DateTimeFormat("es-CO", { dateStyle: "medium" }).format(new Date(share.created_at))}</span>
-            <button type="button" className="text-button" disabled={shareBusy} onClick={() => void revokeShareLink(share)}>Revocar</button>
+            <label className="audio-share-download-setting">
+              <input
+                type="checkbox"
+                checked={share.allow_downloads}
+                disabled={shareBusy}
+                onChange={(event) => void setShareDownloads(share, event.target.checked)}
+              />
+              Descargar
+            </label>
+            <div className="audio-share-link-actions">
+              <button type="button" className="text-button" disabled={shareBusy} onClick={() => void viewShareLink(share)}>Ver link</button>
+              <button type="button" className="text-button" disabled={shareBusy} onClick={() => void revokeShareLink(share)}>Revocar</button>
+            </div>
           </li>)}
         </ul>}
-        <small className="audio-share-note">La protección oculta la descarga en la app, pero no puede impedir que alguien grabe el audio mientras lo escucha.</small>
+        <small className="audio-share-note">El permiso de descarga se configura por enlace. Aun deshabilitado, no se puede impedir que alguien grabe el audio mientras lo escucha.</small>
       </div>}
     </article>}
     {loading ? <p className="work-audio-empty">Cargando audios…</p>

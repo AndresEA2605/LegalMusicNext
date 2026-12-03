@@ -362,7 +362,7 @@ export function PeopleWorkflow() {
 
   return <div className="content module-content">
     <div className="welcome-row">
-      <div><p className="eyebrow">DIRECTORIO DEL ESTUDIO</p><h1>Personas<span className="period">.</span></h1><p className="subheading">Clientes, artistas y equipos de trabajo.</p></div>
+      <div><p className="eyebrow">ARTISTAS Y CONTACTOS</p><h1>Artistas<span className="period">.</span></h1><p className="subheading">Artistas, clientes y equipos de trabajo.</p></div>
       <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>
     </div>
     <section className="workflow-panel">

@@ -10,6 +10,7 @@ function timeLabel(seconds: number) {
 export function SharedAudioPreview() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "invalid" | "error">("loading");
+  const [allowDownloads, setAllowDownloads] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -27,8 +28,15 @@ export function SharedAudioPreview() {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
-    }).then((response) => {
-      if (active) setStatus(response.ok ? "ready" : response.status === 404 ? "invalid" : "error");
+    }).then(async (response) => {
+      if (!active) return;
+      if (!response.ok) {
+        setStatus(response.status === 404 ? "invalid" : "error");
+        return;
+      }
+      const session = await response.json() as { allowDownloads?: boolean };
+      setAllowDownloads(session.allowDownloads === true);
+      setStatus("ready");
     }).catch(() => {
       if (active) setStatus("error");
     });
@@ -116,8 +124,11 @@ export function SharedAudioPreview() {
           />
           <span className="audio-volume-value">{Math.round(volume * 100)}%</span>
         </label>
+        {allowDownloads && <a className="secondary-button work-audio-download shared-audio-download" href="/api/audio-share/audio?download=1">Descargar canción</a>}
       </>}
-      <p className="shared-audio-footnote">La reproducción es solo para escucha; no se ofrecen opciones de descarga en esta página.</p>
+      <p className="shared-audio-footnote">{allowDownloads
+        ? "El responsable de la obra habilitó la descarga para este enlace."
+        : "Este enlace permite escuchar la canción, pero no descargarla."}</p>
     </section>
   </main>;
 }

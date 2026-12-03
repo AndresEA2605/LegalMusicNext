@@ -9,7 +9,7 @@ export async function findActiveAudioShare(token: string) {
   if (!isAudioShareToken(token)) return null;
   const supabase = createAdminClient();
   const { data, error } = await supabase.from("work_audio_share_links")
-    .select("studio_id, work_id")
+    .select("studio_id, work_id, allow_downloads")
     .eq("token_hash", await hashAudioShareToken(token))
     .is("revoked_at", null)
     .maybeSingle();

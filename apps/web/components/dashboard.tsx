@@ -130,11 +130,19 @@ export function Dashboard() {
   }
 
   return (
-    <div className="content">
+    <div className="content dashboard-content">
       <div className="welcome-row">
-        <div><p className="eyebrow">PANEL DEL ESTUDIO</p><h1>Tu estudio<span className="period">.</span></h1><p className="subheading">Resumen actualizado de la información de este estudio.</p></div>
-        <button className="secondary-button" type="button" onClick={() => void loadDashboard()} disabled={loading}>Actualizar</button>
+        <div><p className="eyebrow">PANEL DEL ESTUDIO</p><h1>Hola, {activeStudio?.name ?? "tu estudio"}<span className="period">.</span></h1><p className="subheading">Aquí tienes el estado de tus finanzas, agenda y actividad.</p></div>
+        <button className="secondary-button dashboard-refresh" type="button" onClick={() => void loadDashboard()} disabled={loading} aria-label={loading ? "Actualizando dashboard" : "Actualizar dashboard"}><span aria-hidden="true">↻</span>{loading ? "Actualizando…" : "Actualizar"}</button>
       </div>
+
+      <nav className="quick-actions" aria-label="Accesos rápidos">
+        <Link href="/contracts"><span aria-hidden="true">▤</span><b>Contratos</b><small>Acuerdos y cobros</small><i aria-hidden="true">↗</i></Link>
+        <Link href="/works"><span aria-hidden="true">♫</span><b>Obras</b><small>Catálogo musical</small><i aria-hidden="true">↗</i></Link>
+        <Link href="/people"><span aria-hidden="true">◉</span><b>Artistas</b><small>Directorio y equipo</small><i aria-hidden="true">↗</i></Link>
+        <Link href="/events"><span aria-hidden="true">▦</span><b>Eventos</b><small>Producción y fechas</small><i aria-hidden="true">↗</i></Link>
+        <Link href="/calendar"><span aria-hidden="true">◷</span><b>Calendario</b><small>Agenda mensual</small><i aria-hidden="true">↗</i></Link>
+      </nav>
 
       <section className="summary-card" aria-label="Resumen de cuentas por cobrar y por pagar" aria-busy={loading}>
         <div className="summary-heading"><span>RESUMEN FINANCIERO</span><span className="live-dot"><i /> <span>{loading ? "CARGANDO" : error ? "ERROR" : "DATOS DEL ESTUDIO"}</span></span></div>
@@ -166,7 +174,6 @@ export function Dashboard() {
         <div className="dashboard-priorities">
           <section className="priority-panel" aria-labelledby="payments-heading">
             <div className="section-heading"><div><h2 id="payments-heading">Cuentas por cobrar</h2><p>Cuotas de contratos pendientes</p></div><Link href="/contracts">Ver contratos <span>↗</span></Link></div>
-            <strong className="finance-panel-total">{receivableLabel}</strong>
             {snapshot.upcomingPayments.length > 0
               ? <ul className="payment-priority-list">{snapshot.upcomingPayments.map((payment) => <li key={payment.id}>
                 <Link href="/contracts" aria-label={`Ver contrato ${payment.title}`}>
@@ -182,7 +189,6 @@ export function Dashboard() {
             <div className="section-heading"><div><h2 id="payables-heading">Cuentas por pagar</h2><p>Compromisos pendientes del estudio</p></div>
               {canManagePayables && snapshot.accountsPayableAvailable && <button className="text-button" type="button" onClick={() => setPayableFormOpen((open) => !open)}>{payableFormOpen ? "Cancelar" : "＋ Agregar"}</button>}
             </div>
-            <strong className="finance-panel-total">{payableLabel}</strong>
             {payableFormOpen && <form className="payable-form" onSubmit={(event) => void addPayable(event)}>
               <label>Persona o proveedor<input required maxLength={180} value={payableDraft.payee} onChange={(event) => setPayableDraft((current) => ({ ...current, payee: event.target.value }))} /></label>
               <label>Concepto<input required maxLength={240} value={payableDraft.concept} onChange={(event) => setPayableDraft((current) => ({ ...current, concept: event.target.value }))} /></label>
@@ -218,13 +224,11 @@ export function Dashboard() {
           </section>
         </div>
 
-        <nav className="quick-actions" aria-label="Accesos rápidos"><Link href="/contracts"><span>▤</span>Contratos</Link><Link href="/events"><span>▦</span>Eventos</Link><Link href="/works"><span>♫</span>Obras</Link><Link href="/people"><span>◉</span>Personas</Link></nav>
-
         <section className="overview-section" aria-label="Conteo de registros del estudio">
           <div className="section-heading"><div><h2>Tu estudio en cifras</h2><p>Registros por área</p></div></div>
           <div className="overview-counts" aria-busy={loading}>
             {([
-              ["Personas", counts?.people, "/people"],
+              ["Artistas", counts?.people, "/people"],
               ["Obras", counts?.works, "/works"],
               ["Contratos", counts?.contracts, "/contracts"],
               ["Eventos", counts?.events, "/events"],

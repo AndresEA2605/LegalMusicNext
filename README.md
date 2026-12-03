@@ -27,6 +27,12 @@ npm run dev:mobile
 
 Los enlaces compartidos de audio usan `NEXT_PUBLIC_APP_URL` si está configurada; define ahí el dominio público de la web desplegada (por ejemplo, `https://tu-dominio.com`). Si no se configura, se usa el origen actual del navegador, por lo que en desarrollo se generarán enlaces `localhost` que solo funcionan en esa máquina.
 
+La descarga de audio se habilita individualmente para cada enlace compartido y está desactivada por defecto. Aplica también la migración `20261203203000_work_audio_share_downloads.sql` para guardar este permiso por enlace.
+
+Para permitir volver a mostrar enlaces compartidos, configura el secreto de servidor `AUDIO_SHARE_ENCRYPTION_KEY` con 32 bytes aleatorios codificados como 64 caracteres hexadecimales. No lo compartas ni lo pongas en una variable `NEXT_PUBLIC_*`. Los enlaces creados antes de habilitar el almacenamiento cifrado no se pueden reconstruir desde su hash: hay que revocarlos y crear enlaces nuevos.
+
+La sección **Artistas** muestra los artistas asociados a las obras de cada estudio y, en una cuenta colaboradora, únicamente las obras vinculadas a su perfil. Las métricas salen de reportes existentes asociados a esas obras. Las conexiones OAuth y la sincronización automática con Spotify, Meta, TikTok, YouTube, Apple Music y otras plataformas todavía requieren integraciones y credenciales específicas por proveedor; la interfaz las identifica como pendientes y no simula datos conectados. La migración `20261203203647_campaign_analytics.sql` prepara el almacenamiento de reportes y el acceso privado del artista.
+
 Ejecuta `npm test` para las pruebas unitarias actuales y `npm run typecheck` para revisar los tipos de web y móvil. La batería de pruebas aún no sustituye pruebas de autorización con cuentas de distintos roles ni la verificación de Storage.
 
 Expo permite abrir el cliente en Android/iOS con Expo Go o iniciar su versión web desde el menú de la terminal.

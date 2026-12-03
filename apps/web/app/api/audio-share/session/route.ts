@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     const share = await findActiveAudioShare(token);
     if (!share) return NextResponse.json({ error: "El enlace de audio no es válido o fue revocado." }, { status: 404 });
 
-    const response = NextResponse.json({ success: true }, {
+    const response = NextResponse.json({ success: true, allowDownloads: share.allow_downloads }, {
       headers: {
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
