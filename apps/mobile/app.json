@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "LegalMusic",
+    "slug": "legalmusic-next",
+    "scheme": "legalmusic",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": ["expo-router"],
+    "experiments": { "typedRoutes": true }
+  }
+}

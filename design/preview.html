@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10120f">
+  <title>LegalMusic · Dirección visual</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #10120f;
+      --panel: rgba(30, 34, 29, .72);
+      --panel-2: rgba(245, 247, 238, .72);
+      --line: rgba(255, 255, 255, .18);
+      --muted: #bec4b6;
+      --text: #f8faef;
+      --gold: #d8ff45;
+      --gold-light: #e6ff84;
+      --green: #b8da86;
+      --radius: 25px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px; min-height: 100vh; margin: 0; color: var(--text);
+      background: radial-gradient(ellipse at 50% 112%, rgba(199, 255, 47, .15), transparent 34%), #10120f;
+    }
+    button { color: inherit; font: inherit; }
+    .page { max-width: 1440px; margin: auto; padding: 46px 30px 54px; }
+    .intro { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin: 0 auto 34px; max-width: 1120px; }
+    .eyebrow { color: var(--gold-light); font-size: 11px; font-weight: 750; letter-spacing: .19em; text-transform: uppercase; }
+    h1 { margin: 9px 0 7px; font-size: clamp(27px, 4vw, 42px); letter-spacing: -.045em; }
+    .intro p { max-width: 630px; margin: 0; color: #c7bcb1; font-size: 14px; line-height: 1.65; }
+    .palette { display: flex; align-items: center; gap: 7px; white-space: nowrap; color: #c7bcb1; font-size: 11px; }
+    .swatch { width: 16px; height: 16px; border: 1px solid #ffffff33; border-radius: 50%; }
+    .swatch--black { background: #100d0b; } .swatch--gold { background: #f5ae19; } .swatch--copper { background: #9b542d; }
+    .phones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(16px, 3vw, 35px); max-width: 1050px; margin: auto; align-items: start; }
+    .screen-label { margin: 0 0 12px 5px; color: #b7aaa0; font-size: 11px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+    .phone {
+      position: relative; min-height: 625px; overflow: hidden; isolation: isolate;
+      border: 1px solid rgba(255,255,255,.27); border-radius: 35px;
+      background: linear-gradient(165deg, #6c3213 0%, #21150e 29%, #100e0d 55%, #16100b 100%);
+      box-shadow: 0 20px 60px rgba(0,0,0,.5), inset 0 0 0 5px rgba(0,0,0,.48);
+    }
+    .phone::before { content:""; position:absolute; z-index:-1; inset:0; opacity:.36; background-image: radial-gradient(#f7c36b 0.7px, transparent .9px), radial-gradient(#fff 0.5px, transparent .8px); background-size: 31px 31px, 47px 47px; background-position: 4px 9px, 17px 27px; mask-image: linear-gradient(to bottom, black, transparent 80%); }
+    .phone::after { content:""; position:absolute; z-index:-1; width:420px; height:280px; left:50%; top:-182px; transform:translateX(-50%); border-radius:50%; background:#ee8914; filter:blur(72px); opacity:.32; }
+    .status { display:flex; justify-content:space-between; padding: 17px 20px 0; font-size: 10px; font-weight: 700; }
+    .status-icons { letter-spacing: 2px; }
+    .phone-content { padding: 16px 18px 88px; }
+    .topline { display:flex; align-items:center; justify-content:space-between; min-height:34px; }
+    .brand { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:750; letter-spacing:-.02em; }
+    .brand-mark { display:grid; width:28px; height:28px; place-items:center; border:1px solid #f5ae1977; border-radius:10px; color:var(--gold-light); background:#f5ae1915; }
+    .ghost-icon { display:grid; width:34px; height:34px; place-items:center; border:1px solid var(--line); border-radius:50%; background:#ffffff08; color:#f6e7d3; }
+    .welcome { min-height:439px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; padding: 16px 1px 22px; }
+    .welcome .orb { position:absolute; z-index:-1; width:205px; height:205px; top:174px; left:50%; transform:translateX(-50%); border-radius:50%; background:radial-gradient(circle at 35% 28%, #ffe794 0 2%, #ffca48 5%, #9a4b0e 28%, #27170c 56%, transparent 70%); box-shadow:0 0 35px #f9a41d44; }
+    .welcome h2 { max-width:260px; margin:0; font-size:30px; line-height:1.08; letter-spacing:-.055em; }
+    .welcome h2 em { color:var(--gold-light); font-style:normal; }
+    .welcome p { max-width:245px; margin:12px 0 0; color:#d4c8bc; font-size:12px; line-height:1.55; }
+    .welcome-actions { display:grid; width:100%; gap:10px; margin-top:31px; }
+    .button { min-height:45px; border:1px solid var(--line); border-radius:999px; background:#ffffff08; font-size:12px; font-weight:650; }
+    .button--gold { border-color:#ffd56a; color:#211508; background:linear-gradient(105deg,#ffe080,#f6ab17 58%,#d17a0d); box-shadow:0 0 23px #f5ae1944; }
+    .center-note { align-self:center; margin-top:14px!important; font-size:10px!important; }
+    .greeting { margin:25px 0 17px; }
+    .greeting small { color:#d6c8ba; font-size:11px; }
+    .greeting h2 { margin:4px 0 3px; font-size:25px; letter-spacing:-.05em; }
+    .greeting h2 span { color:var(--gold-light); }
+    .greeting p { margin:0; color:var(--muted); font-size:11px; }
+    .summary { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+    .metric { padding:13px 12px; border:1px solid #ffffff18; border-radius:17px; background:linear-gradient(145deg,#ffffff0c,#ffffff04); backdrop-filter:blur(12px); }
+    .metric-label { display:block; color:#c5b7aa; font-size:10px; }
+    .metric strong { display:block; margin-top:8px; font-size:21px; letter-spacing:-.04em; }
+    .metric small { color:#d0bfaa; font-size:9px; }
+    .metric .gold { color:var(--gold-light); }
+    .section-head { display:flex; align-items:center; justify-content:space-between; margin:20px 1px 9px; }
+    .section-head h3 { margin:0; font-size:13px; }
+    .text-action { border:0; background:none; color:var(--gold-light); font-size:10px; }
+    .event { display:flex; gap:11px; align-items:center; padding:11px; border:1px solid #ffffff17; border-radius:16px; background:#1b1714d9; }
+    .date-tile { display:grid; width:42px; height:45px; align-content:center; justify-items:center; border-radius:12px; background:#f5ae1919; color:var(--gold-light); }
+    .date-tile b { font-size:15px; line-height:1; } .date-tile small { margin-top:4px; font-size:8px; }
+    .event-copy { min-width:0; flex:1; } .event-copy b { display:block; overflow:hidden; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+    .event-copy small { display:block; margin-top:4px; color:#c2b5a8; font-size:9px; }
+    .tag { padding:5px 8px; border-radius:999px; color:#f9d58a; background:#f5ae191a; font-size:8px; }
+    .task-card { margin-top:9px; padding:12px; border:1px solid #e9a92e42; border-radius:17px; background:linear-gradient(120deg,#49301bdb,#1b1714e8 78%); }
+    .task-top { display:flex; align-items:center; gap:9px; }
+    .task-check { display:grid; width:21px; height:21px; flex:none; place-items:center; border-radius:50%; color:#201608; background:var(--gold); font-size:12px; }
+    .task-top b { font-size:10px; }
+    .task-card p { margin:8px 0 0 30px; color:#c9bba9; font-size:9px; }
+    .progress { height:4px; margin:11px 0 0 30px; overflow:hidden; border-radius:99px; background:#ffffff20; }
+    .progress span { display:block; width:68%; height:100%; border-radius:inherit; background:linear-gradient(90deg,#f3a816,#ffe286); }
+    .new-title { margin:26px 0 3px; text-align:center; font-size:21px; letter-spacing:-.04em; }
+    .new-subtitle { margin:0; text-align:center; color:#c8b9aa; font-size:10px; }
+    .form { display:grid; gap:12px; margin-top:25px; }
+    .field label { display:block; margin:0 0 6px 3px; color:#e2d5c7; font-size:10px; font-weight:600; }
+    .input { display:flex; align-items:center; justify-content:space-between; min-height:43px; padding:0 12px; border:1px solid #ffffff20; border-radius:13px; color:#e5d9cc; background:#ffffff09; font-size:10px; }
+    .input .placeholder { color:#9e9184; }
+    .two-cols { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+    .progress-steps { display:flex; gap:5px; margin:18px 2px; }
+    .progress-steps i { height:3px; flex:1; border-radius:9px; background:#ffffff25; }
+    .progress-steps i.active { background:var(--gold); }
+    .hint { margin:0; color:#ad9e90; font-size:9px; line-height:1.5; }
+    .wizard-panel { display:grid; gap:11px; }
+    .wizard-panel[hidden] { display:none; }
+    .quick-start { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-bottom:1px; }
+    .quick-start button { min-height:33px; border:1px solid #f5ae1940; border-radius:11px; color:#ffdb8b; background:#f5ae1910; font-size:9px; }
+    .wizard-actions { display:flex; align-items:center; gap:8px; margin-top:4px; }
+    .wizard-actions .button { flex:1; }
+    .button--back { max-width:82px; }
+    .review-card { padding:12px; border:1px solid #ffffff1c; border-radius:15px; background:#ffffff08; }
+    .review-row { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-bottom:1px solid #ffffff12; font-size:9px; }
+    .review-row:last-child { border-bottom:0; }
+    .review-row span { color:#bcae9f; }
+    .review-row strong { text-align:right; }
+    .repeat-option { display:flex; align-items:flex-start; gap:8px; color:#e7d9ca; font-size:9px; line-height:1.4; }
+    .repeat-option input { accent-color:var(--gold); }
+    .toast { position:absolute; z-index:2; right:15px; bottom:82px; left:15px; padding:11px 13px; border:1px solid #f5ae1966; border-radius:13px; color:#ffe5ad; background:#302316; font-size:10px; box-shadow:0 8px 25px #0009; }
+    .toast[hidden] { display:none; }
+    .nav { position:absolute; right:18px; bottom:17px; left:18px; display:flex; align-items:center; justify-content:space-around; min-height:57px; border:1px solid #ffffff20; border-radius:21px; background:rgba(24,21,19,.92); box-shadow:0 8px 22px #0008; backdrop-filter:blur(16px); }
+    .nav-item { display:grid; justify-items:center; gap:4px; color:#b6a99c; font-size:8px; }
+    .nav-item span:first-child { font-size:15px; }
+    .nav-item.active { color:var(--gold-light); }
+    .nav-item.active span:first-child { text-shadow:0 0 14px #f5ae19; }
+    .phone--form .phone-content { padding-top:13px; }
+    .floating-orb { position:absolute; z-index:-1; top:120px; left:50%; width:230px; height:230px; transform:translateX(-50%); border:1px solid #ffc33e66; border-radius:50%; background:radial-gradient(circle at 34% 27%,#ffe9a8,#e99415 8%,#8e4211 27%,#2a1b11 55%,#17120f 68%); box-shadow:0 0 45px #f5ae193a,inset 0 0 30px #ffc84b33; }
+    .floating-orb::after { content:""; position:absolute; inset:12px; border:1px solid #ffd25d55; border-radius:50%; }
+    .phone--form .new-title { position:relative; margin-top:201px; }
+    .phone--form .form { margin-top:17px; }
+    /* Nouvelle direction: verre dépoli, contours nets et accent citron vert. */
+    .swatch--gold { background:#d8ff45; } .swatch--copper { background:#f2f4eb; }
+    .phone:not(.phone--form) { background:linear-gradient(155deg,#293027 0%,#111510 43%,#0c0f0d 100%); }
+    .phone:not(.phone--form)::before { opacity:.2; background-image:radial-gradient(#d8ff45 .7px,transparent .9px),radial-gradient(#fff .5px,transparent .8px); }
+    .phone:not(.phone--form)::after { background:#cfff37; opacity:.16; }
+    .phone--form { color:#171b14; border-color:#ffffff; background:linear-gradient(145deg,#f5f7ef 0%,#e9eddf 100%); box-shadow:0 20px 60px #0008,inset 0 0 0 5px #ffffff70; }
+    .phone--form::before { opacity:.12; background-image:radial-gradient(#71805d .55px,transparent .8px),radial-gradient(#fff 1px,transparent 1.4px); mask-image:linear-gradient(to bottom,#000,transparent 85%); }
+    .phone--form::after { background:#d8ff45; opacity:.34; }
+    .phone--form .status, .phone--form .brand, .phone--form .new-title { color:#171b14; }
+    .phone--form .ghost-icon { color:#1a1e16; border-color:#10151020; background:#ffffff8c; box-shadow:0 3px 12px #3331; }
+    .phone--form .brand-mark { color:#202617; border-color:#afcb5866; background:#d8ff4555; }
+    .phone--form .new-subtitle, .phone--form .field label { color:#565d50; }
+    .phone--form .hint { color:#68705f; }
+    .phone--form .input { color:#252a20; border-color:#424a371f; background:#ffffffa8; box-shadow:inset 0 1px #ffffff; backdrop-filter:blur(14px) saturate(140%); }
+    .phone--form .input .placeholder { color:#878d80; }
+    .phone--form .quick-start button { color:#30391c; border-color:#93ad345c; background:#d8ff454d; backdrop-filter:blur(12px); }
+    .phone--form .review-card { border-color:#49533725; background:#ffffffa3; box-shadow:0 8px 24px #3039230b,inset 0 1px #fff; backdrop-filter:blur(16px) saturate(145%); }
+    .phone--form .review-row { border-color:#30392314; }
+    .phone--form .review-row span, .phone--form .repeat-option { color:#545c4d; }
+    .button, .quick-start button, .ghost-icon, .text-action, .nav-item { cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .16s ease,background-color .16s ease,border-color .16s ease,box-shadow .16s ease; }
+    .button--gold { color:#171b12; border-color:#f0ffa7; background:linear-gradient(110deg,#e8ff86,#d8ff45 60%,#bce92d); box-shadow:0 5px 18px #cfff3738,inset 0 1px #ffffffb8; }
+    .button:not(.button--gold) { background:#ffffff0d; backdrop-filter:blur(14px); }
+    .phone--form .button:not(.button--gold) { color:#22271b; border-color:#343c2926; background:#ffffff8a; }
+    .button:hover, .quick-start button:hover, .ghost-icon:hover { transform:translateY(-1px); border-color:#d8ff45aa; box-shadow:0 7px 20px #0003; }
+    .button:active, .quick-start button:active, .ghost-icon:active { transform:scale(.97); }
+    button:focus-visible, [role="button"]:focus-visible { outline:2px solid #d8ff45; outline-offset:3px; }
+    .phone--form button:focus-visible { outline-color:#536d12; }
+    .phone--form .wizard-actions .button--gold { color:#171b12; }
+    .metric, .event, .task-card, .nav { border:1px solid #ffffff24; backdrop-filter:blur(18px) saturate(150%); box-shadow:inset 0 1px #ffffff0b,0 10px 24px #0002; }
+    .metric { background:linear-gradient(140deg,#ffffff12,#ffffff05); }
+    .metric-label, .metric small { color:#c7cfbb; }
+    .event { background:#e9f0da0e; }
+    .task-card { border-color:#d8ff4570; background:linear-gradient(115deg,#d8ff4528,#ffffff08 76%); }
+    .task-card p { color:#c6cbbb; }
+    .tag { color:#e6ff84; border:1px solid #d8ff4540; background:#d8ff4518; }
+    .date-tile { color:#e6ff84; border:1px solid #d8ff4538; background:#d8ff4518; }
+    .nav { background:#151a16c9; }
+    .phone--form .toast { color:#242a18; border-color:#879f3d63; background:#f8faeff0; backdrop-filter:blur(18px); }
+    .welcome .orb { background:radial-gradient(circle at 35% 28%,#f5ffbd 0 2%,#d8ff45 7%,#829e22 28%,#263018 56%,transparent 70%); box-shadow:0 0 38px #d8ff4550; }
+    .floating-orb { border-color:#d8ff4580; background:radial-gradient(circle at 34% 27%,#f5ffbd,#d8ff45 9%,#789522 29%,#303a20 55%,#dce8c4 70%); box-shadow:0 0 45px #b8e92f40,inset 0 0 30px #f1ffad66; }
+    .floating-orb::after { border-color:#efffa477; }
+    .metric .gold, .greeting h2 span, .text-action { color:var(--gold-light); }
+    .progress span { background:linear-gradient(90deg,#bde72e,#efff99); }
+    .task-check { color:#171b12; background:var(--gold); box-shadow:0 0 16px #d8ff4540; }
+    .phone--form .wizard-actions .button--gold { box-shadow:0 5px 18px #97b93938,inset 0 1px #ffffffc9; }
+    .phone--form .button:hover, .phone--form .quick-start button:hover { border-color:#879f3d99; box-shadow:0 7px 18px #30392320; }
+    .nav-item { border:0; padding:7px 8px; border-radius:14px; background:transparent; }
+    .nav-item.active { background:#d8ff4512; }
+    .quick-menu { position:absolute; z-index:4; top:91px; right:18px; display:grid; width:180px; padding:7px; border:1px solid #ffffff30; border-radius:18px; background:#171c17ed; color:#f0f4e8; box-shadow:0 15px 40px #0006,inset 0 1px #ffffff16; backdrop-filter:blur(24px) saturate(160%); }
+    .quick-menu[hidden] { display:none; }
+    .quick-menu button { display:flex; justify-content:space-between; align-items:center; min-height:38px; padding:0 10px; border:0; border-radius:11px; color:#e7ecdd; background:transparent; text-align:left; font-size:10px; }
+    .quick-menu button:hover, .quick-menu button:focus-visible { background:#d8ff4580; }
+    .quick-menu button span { color:#d8ff45; font-size:16px; }
+    .dashboard-toast { color:#222719; border-color:#d8ff4575; background:#f1f5e8ed; backdrop-filter:blur(22px) saturate(160%); }
+    .theme-panel { position:absolute; z-index:5; top:91px; right:14px; width:246px; padding:13px; border:1px solid #ffffffb8; border-radius:20px; color:#171b14; background:#f1f4e9ed; box-shadow:0 18px 46px #0007,inset 0 1px #fff; backdrop-filter:blur(26px) saturate(165%); }
+    .theme-panel[hidden] { display:none; }
+    .theme-panel h3 { margin:0; font-size:13px; }
+    .theme-panel p { margin:5px 0 11px; color:#646b5d; font-size:9px; }
+    .theme-options { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+    .theme-choice { min-height:52px; padding:6px 3px; border:1px solid #60694b30; border-radius:12px; color:#343a2b; background:#ffffff99; font-size:8px; }
+    .theme-choice span { display:block; margin-bottom:5px; font-size:13px; }
+    .theme-choice[aria-pressed="true"] { border-color:#829d2c; background:#d8ff4580; box-shadow:inset 0 0 0 1px #a1bd4650; }
+    .theme-help { display:block; margin-top:9px; color:#737b68; font-size:8px; line-height:1.4; }
+    .phone--form .progress-steps { gap:3px; margin:14px 2px; }
+    .phone--form .progress-steps i { border-radius:5px; }
+    .phone--form .new-title { margin-top:154px; }
+    .phone--form .form { margin-top:12px; }
+    body.theme-light { color:#171b14; background:radial-gradient(ellipse at 50% 112%,#d8ff4540,transparent 34%),#edf0e7; }
+    body.theme-light .intro p, body.theme-light .palette, body.theme-light .screen-label, body.theme-light .footer-note { color:#596151; }
+    body.theme-light .phone:not(.phone--form) { color:#171b14; border-color:#ffffff; background:linear-gradient(155deg,#f5f7ef,#e2e8d9 100%); box-shadow:0 20px 55px #29301e30,inset 0 0 0 5px #ffffff88; }
+    body.theme-light .phone:not(.phone--form)::before { opacity:.10; }
+    body.theme-light .phone:not(.phone--form)::after { opacity:.21; }
+    body.theme-light .phone:not(.phone--form) .ghost-icon { color:#242a1c; border-color:#2a321d22; background:#ffffff9c; }
+    body.theme-light .phone:not(.phone--form) .welcome p, body.theme-light .phone:not(.phone--form) .greeting small, body.theme-light .phone:not(.phone--form) .greeting p, body.theme-light .phone:not(.phone--form) .metric-label, body.theme-light .phone:not(.phone--form) .metric small, body.theme-light .phone:not(.phone--form) .event-copy small, body.theme-light .phone:not(.phone--form) .task-card p { color:#596151; }
+    body.theme-light .phone:not(.phone--form) .metric, body.theme-light .phone:not(.phone--form) .event, body.theme-light .phone:not(.phone--form) .task-card { border-color:#3e492321; background:#ffffff8a; box-shadow:inset 0 1px #fff,0 8px 20px #34402210; }
+    body.theme-light .phone:not(.phone--form) .nav { border-color:#3e492324; background:#ffffffc9; }
+    body.theme-light .phone:not(.phone--form) .nav-item { color:#606754; }
+    body.theme-light .phone:not(.phone--form) .nav-item.active { color:#354711; background:#d8ff4580; }
+    body.theme-light .phone:not(.phone--form) .quick-menu, body.theme-light .phone:not(.phone--form) .theme-panel { background:#f8faeff2; }
+    body.theme-light .phone:not(.phone--form) .dashboard-toast { color:#222719; background:#f8faeff2; }
+    body.theme-light .phone:not(.phone--form) .quick-menu { color:#171b14; border-color:#3e492321; }
+    body.theme-light .phone:not(.phone--form) .quick-menu button { color:#262b20; }
+    .phone--dashboard { height:625px; min-height:0; }
+    .phone--dashboard .phone-content { height:calc(100% - 30px); overflow-y:auto; padding:13px 15px 92px; scrollbar-width:none; }
+    .phone--dashboard .phone-content::-webkit-scrollbar { display:none; }
+    .phone--dashboard .topline { min-height:36px; }
+    .phone--dashboard .brand { font-size:12px; }
+    .phone--dashboard .ghost-icon { width:32px; height:32px; }
+    .dashboard-heading { margin:14px 2px 11px; }
+    .dashboard-heading small { color:#aeb8a1; font-size:8px; font-weight:750; letter-spacing:.17em; }
+    .dashboard-heading h2 { margin:3px 0 0; font-size:23px; letter-spacing:-.055em; }
+    .portfolio-summary { margin:0 1px 2px; padding:10px 12px; border:1px solid #ffffff2c; border-radius:20px; background:linear-gradient(135deg,#ffffff12,#ffffff06); box-shadow:inset 0 1px #ffffff12,0 8px 20px #0002; backdrop-filter:blur(18px) saturate(145%); }
+    .portfolio-summary-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:7px; color:#aeb8a1; font-size:7px; font-weight:800; letter-spacing:.14em; }
+    .portfolio-summary-live { display:flex; align-items:center; gap:4px; font-size:6px; letter-spacing:.08em; }
+    .portfolio-summary-live i { width:5px; height:5px; border-radius:50%; background:#d8ff45; box-shadow:0 0 8px #d8ff45; }
+    .portfolio-summary-metrics { display:flex; align-items:center; gap:11px; }
+    .portfolio-summary-metrics > div { display:grid; gap:1px; min-width:0; }
+    .portfolio-summary-metrics small { color:#b9c2ae; font-size:7px; }
+    .portfolio-summary-metrics strong { font-size:18px; line-height:1.05; letter-spacing:-.045em; }
+    .portfolio-summary-metrics .portfolio-due { flex:1; }
+    .portfolio-summary-metrics .portfolio-due strong { color:#e6ff84; }
+    .portfolio-divider { width:1px; height:29px; background:#ffffff2a; }
+    .portfolio-summary-metrics .round-control { width:29px; height:29px; }
+    .dashboard-carousel { touch-action:pan-y; user-select:none; outline:none; }
+    .dashboard-carousel:focus-visible { border-radius:25px; outline:2px solid #d8ff45; outline-offset:4px; }
+    .carousel-window { overflow:hidden; border-radius:25px; }
+    .carousel-track { display:flex; width:300%; transform:translateX(0); transition:transform .35s cubic-bezier(.2,.8,.2,1); will-change:transform; }
+    .carousel-slide { flex:0 0 33.333333%; min-width:0; padding:1px; }
+    .carousel-card { position:relative; display:flex; min-height:160px; flex-direction:column; justify-content:space-between; overflow:hidden; padding:15px 16px 13px; border:1px solid #ffffff35; border-radius:24px; box-shadow:inset 0 1px #ffffff55,0 13px 28px #0003; }
+    .carousel-card::after { content:""; position:absolute; top:-47px; right:-42px; width:150px; height:150px; border:1px solid currentColor; border-radius:50%; opacity:.1; box-shadow:0 0 0 13px #ffffff08,0 0 0 28px #ffffff06; pointer-events:none; }
+    .carousel-card--lime { color:#161b12; border-color:#f2ffad; background:linear-gradient(145deg,#e5ff79,#d4f83f 70%,#c5ec35); }
+    .carousel-card--dark { color:#f5f8ee; border-color:#ffffff2b; background:linear-gradient(145deg,#252b24,#111512 78%); }
+    .carousel-card--light { color:#192016; border-color:#ffffffd6; background:linear-gradient(145deg,#f4f6ed,#e0e8d5); }
+    .carousel-top, .carousel-foot { position:relative; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .carousel-top { font-size:8px; font-weight:750; letter-spacing:.13em; opacity:.76; }
+    .carousel-copy { position:relative; z-index:1; display:grid; gap:1px; }
+    .carousel-label { font-size:11px; font-weight:650; opacity:.8; }
+    .carousel-copy strong { font-size:45px; line-height:1; letter-spacing:-.075em; }
+    .carousel-card--dark .carousel-copy strong { color:#e7ff7a; }
+    .carousel-foot { font-size:9px; font-weight:600; }
+    .carousel-symbol { display:grid; width:31px; height:31px; place-items:center; border:1px solid currentColor; border-radius:50%; background:#ffffff24; font-size:14px; }
+    .mini-progress { position:absolute; right:58px; bottom:27px; left:16px; height:3px; overflow:hidden; border-radius:99px; background:#ffffff25; }
+    .mini-progress i { display:block; width:62%; height:100%; border-radius:inherit; background:#e4ff75; }
+    .carousel-controls { display:flex; align-items:center; justify-content:space-between; padding:9px 2px 0; }
+    .round-control { display:grid; width:34px; height:34px; flex:none; place-items:center; border:1px solid #ffffff35; border-radius:50%; color:inherit; background:#ffffff0c; box-shadow:inset 0 1px #ffffff12; cursor:pointer; transition:transform .16s ease,background .16s ease,border-color .16s ease; }
+    .round-control:hover { transform:translateY(-1px); border-color:#d8ff45a0; background:#d8ff4517; }
+    .round-control:active { transform:scale(.93); }
+    .carousel-dots { display:flex; align-items:center; justify-content:center; gap:6px; }
+    .carousel-dot { width:7px; height:7px; padding:0; border:0; border-radius:99px; background:#ffffff45; cursor:pointer; transition:width .22s ease,background .22s ease; }
+    .carousel-dot.active { width:23px; background:#d8ff45; box-shadow:0 0 12px #d8ff4555; }
+    .agenda-card { margin-top:13px; padding:11px; border:1px solid #ffffff25; border-radius:21px; background:linear-gradient(140deg,#ffffff10,#ffffff05); box-shadow:inset 0 1px #ffffff10,0 9px 20px #0002; backdrop-filter:blur(18px) saturate(145%); }
+    .agenda-head { display:flex; align-items:center; gap:9px; margin-bottom:9px; }
+    .agenda-icon { display:grid; width:30px; height:30px; flex:none; place-items:center; border:1px solid #d8ff4545; border-radius:50%; color:#e6ff84; background:#d8ff4513; }
+    .agenda-head div { display:grid; flex:1; gap:2px; }
+    .agenda-head small { color:#aeb8a1; font-size:7px; font-weight:750; letter-spacing:.15em; }
+    .agenda-head strong { font-size:11px; }
+    .agenda-expand { width:29px; height:29px; font-size:13px; }
+    .agenda-expand.is-expanded { transform:rotate(180deg); }
+    .agenda-event { display:flex; width:100%; align-items:center; gap:9px; padding:8px; border:1px solid #ffffff1e; border-radius:15px; color:inherit; background:#ffffff08; text-align:left; cursor:pointer; transition:background .16s ease,border-color .16s ease; }
+    .agenda-event:hover, .agenda-event[aria-expanded="true"] { border-color:#d8ff455c; background:#d8ff450e; }
+    .agenda-date { display:grid; width:37px; height:38px; flex:none; align-content:center; justify-items:center; border:1px solid #d8ff4540; border-radius:12px; color:#e6ff84; background:#d8ff4512; }
+    .agenda-date b { font-size:14px; line-height:1; }
+    .agenda-date small { margin-top:3px; font-size:7px; }
+    .agenda-event-copy { display:grid; flex:1; gap:3px; min-width:0; }
+    .agenda-event-copy strong { overflow:hidden; font-size:9px; text-overflow:ellipsis; white-space:nowrap; }
+    .agenda-event-copy small { color:#b7c0ad; font-size:8px; }
+    .agenda-arrow { display:grid; width:25px; height:25px; flex:none; place-items:center; border:1px solid #ffffff25; border-radius:50%; font-size:12px; }
+    .agenda-more { display:flex; justify-content:space-between; gap:8px; padding:10px 5px 2px; color:#c7cfbb; font-size:8px; }
+    .agenda-more[hidden] { display:none; }
+    .agenda-status { display:flex; align-items:center; gap:5px; }
+    .agenda-status i { width:6px; height:6px; border-radius:50%; background:#d8ff45; box-shadow:0 0 8px #d8ff45; }
+    .quick-actions { margin-top:13px; }
+    .quick-actions-head { display:flex; align-items:center; justify-content:space-between; margin:0 2px 8px; }
+    .quick-actions-head strong { font-size:11px; }
+    .quick-actions-head span { color:#aeb8a1; font-size:7px; font-weight:750; letter-spacing:.15em; }
+    .action-row { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
+    .action-button { display:grid; justify-items:center; gap:5px; padding:3px 1px 5px; border:0; border-radius:15px; color:#cfd5c5; background:transparent; font-size:8px; cursor:pointer; transition:transform .16s ease,color .16s ease; }
+    .action-orb { display:grid; width:41px; height:41px; place-items:center; border:1px solid #ffffff30; border-radius:50%; color:#f4f7ed; background:#ffffff0d; box-shadow:inset 0 1px #ffffff14,0 5px 12px #0002; font-size:15px; transition:transform .16s ease,background .16s ease,color .16s ease; }
+    .action-button:hover { color:#f5f8ee; transform:translateY(-2px); }
+    .action-button:hover .action-orb { color:#171b12; border-color:#efffa7; background:#d8ff45; }
+    .action-button:active .action-orb { transform:scale(.9); }
+    .nav--icons { min-height:53px; }
+    .nav--icons .nav-item { display:grid; width:39px; height:39px; place-items:center; padding:0; border-radius:50%; color:#aeb8a1; }
+    .nav--icons .nav-item span:first-child { display:grid; width:33px; height:33px; place-items:center; border:1px solid transparent; border-radius:50%; font-size:15px; }
+    .nav--icons .nav-item.active span:first-child { border-color:#d8ff45; outline:1px dashed #d8ff45; outline-offset:2px; color:#e6ff84; background:#d8ff4516; box-shadow:0 0 18px #d8ff4522; }
+    .phone--dashboard .dashboard-toast { bottom:78px; }
+    .contract-stack { margin-top:11px; }
+    .stack-heading { display:flex; align-items:center; justify-content:space-between; margin:0 3px 8px; }
+    .stack-heading strong { font-size:12px; letter-spacing:-.02em; }
+    .stack-heading span { color:#adb7a0; font-size:8px; font-weight:750; letter-spacing:.12em; }
+    .contract-deck { position:relative; height:190px; touch-action:pan-y; user-select:none; outline:none; cursor:grab; }
+    .contract-deck:active { cursor:grabbing; }
+    .contract-deck:focus-visible { border-radius:25px; outline:2px solid #d8ff45; outline-offset:4px; }
+    .contract-card { position:absolute; inset:0 1px auto; z-index:1; display:grid; height:174px; grid-template-rows:auto auto auto auto auto; gap:5px; overflow:hidden; padding:11px 13px 9px; border:1px solid #ffffff3a; border-radius:23px; box-shadow:inset 0 1px #ffffff59,0 14px 28px #0004; transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .2s ease,filter .2s ease; }
+    .contract-card::after { content:""; position:absolute; z-index:0; top:-70px; right:-38px; width:145px; height:145px; border:1px solid currentColor; border-radius:50%; opacity:.11; box-shadow:0 0 0 13px #ffffff08,0 0 0 27px #ffffff06; pointer-events:none; }
+    .contract-card.is-front { z-index:3; transform:translate3d(0,0,0) scale(1); opacity:1; filter:none; }
+    .contract-card.is-stack-1 { z-index:2; transform:translate3d(0,8px,0) scale(.97); opacity:.9; pointer-events:none; }
+    .contract-card.is-stack-2 { z-index:1; transform:translate3d(0,15px,0) scale(.94); opacity:.68; pointer-events:none; }
+    .contract-card.is-swipe-left { transform:translate3d(-115%,3px,0) rotate(-8deg); opacity:0; }
+    .contract-card.is-swipe-right { transform:translate3d(115%,3px,0) rotate(8deg); opacity:0; }
+    .contract-card--lime { color:#182010; border-color:#f1ffad; background:linear-gradient(145deg,#e5ff79,#d4f83f 70%,#c5ec35); }
+    .contract-card--dark { color:#f4f7ec; border-color:#ffffff32; background:linear-gradient(145deg,#252b24,#111512 78%); }
+    .contract-card--light { color:#f4f7ec; border-color:#ffffff32; background:linear-gradient(145deg,#252b24,#111512 78%); }
+    .contract-card--lime .contract-progress-track { background:#1820102b; }
+    .contract-card--lime .contract-progress-track i { background:#405b16; }
+    .contract-card--light .contract-progress-track { background:#ffffff30; }
+    .contract-card--light .contract-progress-track i { background:#d8ff45; }
+    .contract-card-top, .contract-value, .contract-progress-label, .contract-card-bottom { position:relative; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .contract-card-top { font-size:7px; font-weight:800; letter-spacing:.13em; opacity:.76; }
+    .contract-status { padding:4px 7px; border:1px solid currentColor; border-radius:99px; font-size:6px; letter-spacing:.08em; opacity:.78; }
+    .contract-name { position:relative; z-index:1; display:grid; gap:1px; min-width:0; }
+    .contract-name strong { overflow:hidden; font-size:12px; letter-spacing:-.025em; text-overflow:ellipsis; white-space:nowrap; }
+    .contract-name small { font-size:8px; opacity:.72; }
+    .contract-value { position:relative; z-index:1; margin-top:1px; }
+    .contract-value span { font-size:8px; opacity:.72; }
+    .contract-value strong { font-size:15px; letter-spacing:-.035em; }
+    .contract-progress { position:relative; z-index:1; display:grid; gap:4px; }
+    .contract-progress-track { height:4px; overflow:hidden; border-radius:99px; background:#1820102b; }
+    .contract-card--dark .contract-progress-track { background:#ffffff30; }
+    .contract-progress-track i { display:block; height:100%; border-radius:inherit; background:#33451b; }
+    .contract-card--dark .contract-progress-track i { background:#d8ff45; }
+    .contract-progress-label { font-size:7px; opacity:.83; }
+    .contract-card-bottom { position:relative; z-index:1; margin-top:1px; font-size:8px; }
+    .contract-card-bottom b { margin-left:3px; }
+    .contract-open { display:grid; width:24px; height:24px; place-items:center; border:1px solid currentColor; border-radius:50%; color:inherit; background:#ffffff22; cursor:pointer; transition:transform .16s ease,background .16s ease; }
+    .contract-open:hover { transform:translate(2px,-2px); background:#ffffff54; }
+    .contract-open:active { transform:scale(.91); }
+    .contract-deck-controls { display:flex; align-items:center; justify-content:space-between; padding:8px 3px 0; }
+    .contract-deck-controls .round-control { width:31px; height:31px; }
+    .contract-deck-controls .carousel-dots { gap:5px; }
+    .contract-deck-controls .carousel-dot { width:6px; height:6px; }
+    .contract-deck-controls .carousel-dot.active { width:19px; }
+    .contract-card--dark .contract-card-top, .contract-card--dark .contract-progress-label { color:#dce5d1; }
+    body.theme-light .phone--dashboard .stack-heading span { color:#68715e; }
+    body.theme-light .phone--dashboard .contract-card--dark { color:#192016; border-color:#ffffffdb; background:linear-gradient(145deg,#f4f6ed,#e0e8d5); }
+    body.theme-light .phone--dashboard .contract-card--dark .contract-progress-track { background:#1820102b; }
+    body.theme-light .phone--dashboard .contract-card--dark .contract-progress-track i { background:#536d1a; }
+    body.theme-light .phone--dashboard .contract-card--light { color:#192016; border-color:#ffffffdb; background:linear-gradient(145deg,#f4f6ed,#e0e8d5); }
+    body.theme-light .phone--dashboard .contract-card--light .contract-progress-track { background:#1820102b; }
+    body.theme-light .phone--dashboard .contract-card--light .contract-progress-track i { background:#536d1a; }
+    body.theme-light .phone--dashboard .contract-deck-controls .round-control { border-color:#3e492330; color:#27301e; background:#ffffffa3; }
+    body.theme-light .phone--dashboard .dashboard-heading small, body.theme-light .phone--dashboard .agenda-head small, body.theme-light .phone--dashboard .quick-actions-head span { color:#68715e; }
+    body.theme-light .phone--dashboard .carousel-card--dark { color:#192016; border-color:#ffffffd6; background:linear-gradient(145deg,#f4f6ed,#e0e8d5); }
+    body.theme-light .phone--dashboard .carousel-card--dark .carousel-copy strong { color:#4a6118; }
+    body.theme-light .phone--dashboard .agenda-card { border-color:#3e492321; background:#ffffff9c; box-shadow:inset 0 1px #fff,0 9px 20px #34402210; }
+    body.theme-light .phone--dashboard .agenda-event { border-color:#3e492321; background:#ffffffa8; }
+    body.theme-light .phone--dashboard .agenda-event-copy small, body.theme-light .phone--dashboard .agenda-more { color:#596151; }
+    body.theme-light .phone--dashboard .agenda-arrow, body.theme-light .phone--dashboard .round-control { border-color:#3e492330; color:#27301e; background:#ffffffa3; }
+    body.theme-light .phone--dashboard .agenda-icon { color:#394b17; }
+    body.theme-light .phone--dashboard .portfolio-summary { border-color:#3e492326; background:#ffffffa8; box-shadow:inset 0 1px #fff,0 8px 20px #34402210; }
+    body.theme-light .phone--dashboard .portfolio-summary-top, body.theme-light .phone--dashboard .portfolio-summary-metrics small { color:#68715e; }
+    body.theme-light .phone--dashboard .portfolio-summary-metrics .portfolio-due strong { color:#4a6118; }
+    body.theme-light .phone--dashboard .portfolio-divider { background:#3e492330; }
+    body.theme-light .phone--dashboard .agenda-date { color:#394b17; }
+    body.theme-light .phone--dashboard .action-button { color:#4b5343; }
+    body.theme-light .phone--dashboard .action-orb { color:#29301f; border-color:#3e492328; background:#ffffffbd; }
+    body.theme-light .phone--dashboard .nav--icons .nav-item.active span:first-child { color:#354711; }
+    .top-actions { display:flex; align-items:center; gap:4px; }
+    .phone--form { color:#f8faef; border-color:#ffffff35; background:linear-gradient(155deg,#283027 0%,#111611 52%,#0d100e 100%); }
+    .phone--form::before { opacity:.19; background-image:radial-gradient(#d8ff45 .6px,transparent .9px),radial-gradient(#fff .7px,transparent 1px); }
+    .phone--form::after { opacity:.18; }
+    .phone--form .status, .phone--form .brand, .phone--form .new-title { color:#f8faef; }
+    .phone--form .ghost-icon { color:#f3f6e9; border-color:#ffffff25; background:#ffffff10; box-shadow:inset 0 1px #ffffff14; }
+    .phone--form .brand-mark { color:#e6ff84; border-color:#d8ff4550; background:#d8ff4514; }
+    .phone--form .new-subtitle, .phone--form .field label { color:#c5cbbb; }
+    .phone--form .hint { color:#aab39e; }
+    .phone--form .input { color:#f4f7eb; border-color:#ffffff2b; background:#ffffff0e; box-shadow:inset 0 1px #ffffff12; backdrop-filter:blur(15px) saturate(145%); }
+    .phone--form .input .placeholder { color:#abb39e; }
+    .phone--form .quick-start button { color:#e6ff84; border-color:#d8ff4550; background:#d8ff4514; backdrop-filter:blur(14px); }
+    .phone--form .review-card { border-color:#ffffff25; background:#ffffff0c; box-shadow:0 8px 24px #0002,inset 0 1px #ffffff12; backdrop-filter:blur(17px) saturate(150%); }
+    .phone--form .review-row { border-color:#ffffff1a; }
+    .phone--form .review-row span, .phone--form .repeat-option { color:#c4cbb8; }
+    .phone--form .review-row { display:grid; grid-template-columns:58px minmax(0,1fr) auto; align-items:center; gap:4px; padding:5px 0; font-size:8px; }
+    .review-edit { padding:4px 5px; border:0; border-radius:7px; color:#e6ff84; background:#d8ff4512; font-size:8px; }
+    .confirm-question { margin:11px 0 3px; color:#f8faef; font-size:12px; line-height:1.35; }
+    .phone--form .toast { color:#f5f8ec; border-color:#d8ff4575; background:#1c2418ed; backdrop-filter:blur(20px); }
+    .phone--form .wizard-actions .button:not(.button--gold) { color:#eef2e4; border-color:#ffffff30; background:#ffffff0c; }
+    .phone--form .floating-orb { background:radial-gradient(circle at 34% 27%,#f5ffbd,#d8ff45 9%,#789522 29%,#303a20 55%,#111510 70%); }
+    body.theme-light { color-scheme:light; }
+    body.theme-light .phone--form { color:#171b14; border-color:#ffffff; background:linear-gradient(145deg,#f5f7ef 0%,#e9eddf 100%); box-shadow:0 20px 60px #0008,inset 0 0 0 5px #ffffff70; }
+    body.theme-light .phone--form::before { opacity:.12; background-image:radial-gradient(#71805d .55px,transparent .8px),radial-gradient(#fff 1px,transparent 1.4px); }
+    body.theme-light .phone--form::after { opacity:.34; }
+    body.theme-light .phone--form .status, body.theme-light .phone--form .brand, body.theme-light .phone--form .new-title, body.theme-light .phone--form .confirm-question { color:#171b14; }
+    body.theme-light .phone--form .ghost-icon { color:#1a1e16; border-color:#10151020; background:#ffffff8c; }
+    body.theme-light .phone--form .brand-mark { color:#202617; border-color:#afcb5866; background:#d8ff4555; }
+    body.theme-light .phone--form .new-subtitle, body.theme-light .phone--form .field label { color:#565d50; }
+    body.theme-light .phone--form .hint { color:#68705f; }
+    body.theme-light .phone--form .input { color:#252a20; border-color:#424a371f; background:#ffffffa8; box-shadow:inset 0 1px #ffffff; }
+    body.theme-light .phone--form .input .placeholder { color:#878d80; }
+    body.theme-light .phone--form .quick-start button { color:#30391c; border-color:#93ad345c; background:#d8ff454d; }
+    body.theme-light .phone--form .review-card { border-color:#49533725; background:#ffffffa3; box-shadow:0 8px 24px #3039230b,inset 0 1px #fff; }
+    body.theme-light .phone--form .review-row { border-color:#30392314; }
+    body.theme-light .phone--form .review-row span, body.theme-light .phone--form .repeat-option { color:#545c4d; }
+    body.theme-light .phone--form .review-edit { color:#344513; background:#d8ff4550; }
+    body.theme-light .phone--form .wizard-actions .button:not(.button--gold) { color:#22271b; border-color:#343c2926; background:#ffffff8a; }
+    body.theme-light .phone--form .toast { color:#242a18; border-color:#879f3d63; background:#f8faeff0; }
+    body.theme-light .phone--form .floating-orb { background:radial-gradient(circle at 34% 27%,#f5ffbd,#d8ff45 9%,#789522 29%,#303a20 55%,#dce8c4 70%); }
+    .theme-panel { color:#f0f4e8; border-color:#ffffff2d; background:#171c17ed; }
+    .theme-panel p, .theme-help { color:#b8c0ad; }
+    .theme-choice { color:#e6ebdc; border-color:#ffffff22; background:#ffffff0a; }
+    .theme-choice[aria-pressed="true"] { color:#202518; }
+    body.theme-light .theme-panel { color:#171b14; border-color:#ffffffb8; background:#f1f4e9ed; }
+    body.theme-light .theme-panel p, body.theme-light .theme-help { color:#646b5d; }
+    body.theme-light .theme-choice { color:#343a2b; border-color:#60694b30; background:#ffffff99; }
+    .phone--form .phone-content { padding-bottom:24px; }
+    .phone--form .new-title { margin-top:118px; }
+    .phone--form .progress-steps { gap:2px; margin:12px 2px; }
+    .review-edit, .theme-choice, .quick-menu button { cursor:pointer; transition:transform .16s ease,background-color .16s ease,border-color .16s ease; }
+    .review-edit:hover, .theme-choice:hover { transform:translateY(-1px); border-color:#d8ff45a0; }
+    .review-edit:active, .theme-choice:active, .quick-menu button:active { transform:scale(.97); }
+    .phone--form .review-card { padding:8px 10px; }
+    .phone--form .review-row { min-height:22px; }
+    body.theme-light .phone:not(.phone--form) .eyebrow { color:#4a6118; }
+    body.theme-light .phone:not(.phone--form) .welcome h2 em, body.theme-light .phone:not(.phone--form) .greeting h2 span, body.theme-light .phone:not(.phone--form) .metric .gold, body.theme-light .phone:not(.phone--form) .text-action { color:#4a6118; }
+    body.theme-light .phone:not(.phone--form) .tag, body.theme-light .phone:not(.phone--form) .date-tile { color:#394b17; }
+    body.theme-light .phone:not(.phone--form) .date-tile { border-color:#829d2c50; background:#d8ff454d; }
+    .footer-note { margin:22px auto 0; max-width:1050px; color:#8e8176; text-align:center; font-size:10px; line-height:1.6; }
+    @media (max-width: 760px) {
+      .page { padding:28px 17px 40px; }
+      .intro { display:block; margin-bottom:23px; }
+      .palette { margin-top:13px; }
+      .phones { display:flex; overflow-x:auto; gap:18px; margin:0 -17px; padding:0 17px 22px; scroll-snap-type:x mandatory; }
+      .screen { min-width:min(80vw, 320px); scroll-snap-align:center; }
+      .phone { min-height:615px; }
+      .phone--dashboard { height:615px; }
+      .footer-note { text-align:left; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .phone { animation: rise .65s both; }
+      .screen:nth-child(2) .phone { animation-delay:.1s; }
+      .screen:nth-child(3) .phone { animation-delay:.2s; }
+      @keyframes rise { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration:.01ms!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
+    }
+  </style>
+</head>
+<body data-theme="dark">
+  <main class="page">
+    <header class="intro">
+      <div>
+        <div class="eyebrow">Direcci&oacute;n visual &middot; exploraci&oacute;n 02</div>
+        <h1>LegalMusic, con energía de escenario.</h1>
+        <p>Una interfaz oscura y clara que organiza contratos, m&uacute;sica y agenda. El lima se&ntilde;ala acciones; los paneles transl&uacute;cidos y sus bordes muestran qu&eacute; se puede tocar sin ocultar los datos.</p>
+      </div>
+      <div class="palette" aria-label="Paleta de color"><span class="swatch swatch--black"></span><span class="swatch swatch--gold"></span><span class="swatch swatch--copper"></span><span>Carb&oacute;n &middot; lima &middot; marfil</span></div>
+    </header>
+    <section class="phones" aria-label="Propuesta de pantallas móviles">
+      <article class="screen">
+        <h2 class="screen-label">01 · Bienvenida</h2>
+        <div class="phone">
+          <div class="status"><span>9:41</span><span class="status-icons">◔ ▮ ▰</span></div>
+          <div class="phone-content">
+            <div class="topline"><div class="brand"><span class="brand-mark">♫</span> LegalMusic</div><button class="ghost-icon" aria-label="Más opciones">···</button></div>
+            <div class="welcome">
+              <div class="orb"></div>
+              <div class="eyebrow">Tu estudio, en orden</div>
+              <h2><em>Más música.</em><br>Menos caos.</h2>
+              <p>Contratos, eventos y pagos conectados en un solo espacio.</p>
+              <div class="welcome-actions"><button class="button button--gold">Crear mi espacio</button><button class="button">Ya tengo una cuenta</button></div>
+              <p class="center-note">Diseñado para el ritmo de tu equipo</p>
+            </div>
+          </div>
+        </div>
+      </article>
+      <article class="screen">
+        <h2 class="screen-label">02 &middot; Inicio</h2>
+        <div class="phone phone--dashboard">
+          <div class="status"><span>9:41</span><span class="status-icons">&#9681; &#9646; &#9644;</span></div>
+          <div class="phone-content">
+            <div class="topline"><div class="brand"><span class="brand-mark">&#9835;</span> LegalMusic</div><div class="top-actions"><button class="ghost-icon quick-create-trigger" type="button" aria-label="Crear r&aacute;pido" aria-expanded="false">+</button><button class="ghost-icon theme-trigger" type="button" aria-label="Opciones de apariencia" aria-expanded="false">&#9881;</button><button class="ghost-icon" type="button" aria-label="Notificaciones">&#9827;</button></div></div>
+            <div class="quick-menu" id="quickMenu" hidden><button type="button" data-quick="Nuevo contrato">Contrato <span>+</span></button><button type="button" data-quick="Nuevo evento">Evento <span>+</span></button><button type="button" data-quick="Registrar pago">Pago <span>+</span></button></div>
+            <section class="theme-panel" id="themePanel" aria-label="Apariencia" hidden><h3>Apariencia</h3><p>Elige c&oacute;mo ver LegalMusic</p><div class="theme-options"><button class="theme-choice" type="button" data-theme-choice="system" aria-pressed="false"><span>&#9681;</span>Sistema</button><button class="theme-choice" type="button" data-theme-choice="light" aria-pressed="false"><span>&#9788;</span>Claro</button><button class="theme-choice" type="button" data-theme-choice="dark" aria-pressed="true"><span>&#9790;</span>Oscuro</button></div><small class="theme-help">Sistema sigue la preferencia de tu dispositivo.</small></section>
+            <div class="dashboard-heading"><small>VISTA GENERAL</small><h2>Tu estudio</h2></div>
+            <section class="portfolio-summary" aria-label="Resumen de contratos activos y saldo por cobrar">
+              <div class="portfolio-summary-top"><span>RESUMEN</span><span class="portfolio-summary-live"><i></i> ACTUALIZADO</span></div>
+              <div class="portfolio-summary-metrics"><div><small>Contratos activos</small><strong>08</strong></div><span class="portfolio-divider"></span><div class="portfolio-due"><small>Falta por cobrar</small><strong>$4,8 M</strong></div><button class="round-control" id="summaryBrowse" type="button" aria-label="Ver contratos">&#8599;</button></div>
+            </section>
+            <section class="contract-stack" aria-label="Contratos del estudio">
+              <div class="stack-heading"><strong>Contratos</strong><span id="contractCounter">01 / 03</span></div>
+              <div class="contract-deck" id="contractDeck" tabindex="0" role="region" aria-label="Contrato 1 de 3">
+                <article class="contract-card contract-card--lime is-front" data-contract-card="0" aria-hidden="false">
+                  <div class="contract-card-top"><span>PRODUCCI&Oacute;N MUSICAL</span><span class="contract-status">EN CURSO</span></div>
+                  <div class="contract-name"><strong>Grabaci&oacute;n y mezcla</strong><small>Proyecto Aurora</small></div>
+                  <div class="contract-value"><span>Valor del contrato</span><strong>$3.200.000</strong></div>
+                  <div class="contract-progress"><div class="contract-progress-track" role="progressbar" aria-label="Cobrado 50 por ciento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i style="width:50%"></i></div><div class="contract-progress-label"><span>Cobrado <b>$1.600.000</b></span><span>Saldo <b>$1.600.000</b></span></div></div>
+                  <div class="contract-card-bottom"><span>Pr&oacute;xima cuota <b>24 ene</b></span><button class="contract-open" type="button" data-open-contract="Grabaci&oacute;n y mezcla" aria-label="Abrir contrato">&#8599;</button></div>
+                </article>
+                <article class="contract-card contract-card--dark" data-contract-card="1" aria-hidden="true">
+                  <div class="contract-card-top"><span>GRABACI&Oacute;N</span><span class="contract-status">FIRMADO</span></div>
+                  <div class="contract-name"><strong>Producci&oacute;n de EP</strong><small>Proyecto Lumen</small></div>
+                  <div class="contract-value"><span>Valor del contrato</span><strong>$8.500.000</strong></div>
+                  <div class="contract-progress"><div class="contract-progress-track" role="progressbar" aria-label="Cobrado 30 por ciento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="30"><i style="width:30%"></i></div><div class="contract-progress-label"><span>Cobrado <b>$2.550.000</b></span><span>Saldo <b>$5.950.000</b></span></div></div>
+                  <div class="contract-card-bottom"><span>Pr&oacute;xima cuota <b>01 feb</b></span><button class="contract-open" type="button" data-open-contract="Producci&oacute;n de EP" aria-label="Abrir contrato">&#8599;</button></div>
+                </article>
+                <article class="contract-card contract-card--light" data-contract-card="2" aria-hidden="true">
+                  <div class="contract-card-top"><span>EVENTO</span><span class="contract-status">FIRMADO</span></div>
+                  <div class="contract-name"><strong>Sonido en vivo</strong><small>Festival Sonoro</small></div>
+                  <div class="contract-value"><span>Valor del contrato</span><strong>$25.000.000</strong></div>
+                  <div class="contract-progress"><div class="contract-progress-track" role="progressbar" aria-label="Cobrado 50 por ciento" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i style="width:50%"></i></div><div class="contract-progress-label"><span>Cobrado <b>$12.500.000</b></span><span>Saldo <b>$12.500.000</b></span></div></div>
+                  <div class="contract-card-bottom"><span>Pr&oacute;xima cuota <b>15 feb</b></span><button class="contract-open" type="button" data-open-contract="Sonido en vivo" aria-label="Abrir contrato">&#8599;</button></div>
+                </article>
+              </div>
+              <div class="contract-deck-controls"><button class="round-control" type="button" data-contract-prev aria-label="Contrato anterior">&#8592;</button><div class="carousel-dots" role="group" aria-label="Elegir contrato"><button class="carousel-dot active" type="button" data-contract-page="0" aria-label="Contrato 1" aria-pressed="true"></button><button class="carousel-dot" type="button" data-contract-page="1" aria-label="Contrato 2" aria-pressed="false"></button><button class="carousel-dot" type="button" data-contract-page="2" aria-label="Contrato 3" aria-pressed="false"></button></div><button class="round-control" type="button" data-contract-next aria-label="Contrato siguiente">&#8594;</button></div>
+            </section>
+            <section class="agenda-card">
+              <div class="agenda-head"><span class="agenda-icon">&#9719;</span><div><small>PR&Oacute;XIMO</small><strong>Agenda</strong></div><button class="round-control agenda-expand" id="agendaExpand" type="button" aria-label="Mostrar detalles de agenda" aria-expanded="false">&#8964;</button></div>
+              <button class="agenda-event" id="agendaEvent" type="button" aria-expanded="false"><span class="agenda-date"><b>24</b><small>ENE</small></span><span class="agenda-event-copy"><strong>Sesi&oacute;n de grabaci&oacute;n</strong><small>10:00 &middot; Estudio A</small></span><span class="agenda-arrow">&#8599;</span></button>
+              <div class="agenda-more" id="agendaMore" hidden><span>Preparaci&oacute;n t&eacute;cnica</span><span class="agenda-status"><i></i> Confirmado</span></div>
+            </section>
+            <section class="quick-actions"><div class="quick-actions-head"><strong>Crear</strong><span>ACCESO R&Aacute;PIDO</span></div><div class="action-row"><button class="action-button" type="button" data-quick="Nuevo contrato"><span class="action-orb">&#9638;</span><span>Contrato</span></button><button class="action-button" type="button" data-quick="Nuevo evento"><span class="action-orb">&#9719;</span><span>Evento</span></button><button class="action-button" type="button" data-quick="Registrar pago"><span class="action-orb">&#36;</span><span>Pago</span></button><button class="action-button" type="button" data-quick="Nueva obra"><span class="action-orb">&#9835;</span><span>Obra</span></button></div></section>
+          </div>
+          <nav class="nav nav--icons" aria-label="Navegaci&oacute;n principal"><button class="nav-item active" type="button" data-nav="Inicio" aria-label="Inicio"><span>&#8962;</span></button><button class="nav-item" type="button" data-nav="Obras" aria-label="Obras"><span>&#9835;</span></button><button class="nav-item" type="button" data-nav="Contratos" aria-label="Contratos"><span>&#9638;</span></button><button class="nav-item" type="button" data-nav="Agenda" aria-label="Agenda"><span>&#9719;</span></button><button class="nav-item" type="button" data-nav="M&aacute;s" aria-label="M&aacute;s"><span>&#9673;</span></button></nav>
+          <div class="toast dashboard-toast" id="dashboardToast" role="status" hidden></div>
+        </div>
+      </article>
+      <article class="screen">
+        <h2 class="screen-label">03 · Nuevo contrato</h2>
+        <div class="phone phone--form">
+          <div class="status"><span>9:41</span><span class="status-icons">◔ ▮ ▰</span></div>
+          <div class="floating-orb"></div>
+          <div class="phone-content">
+            <div class="topline"><button class="ghost-icon" aria-label="Volver">‹</button><div class="brand">Nuevo contrato</div><button class="ghost-icon" aria-label="Ayuda">?</button></div>
+            <h2 class="new-title" id="wizardTitle">Nombre del proyecto</h2>
+            <p class="new-subtitle" id="wizardSubtitle" aria-live="polite">Paso 1 de 9 &middot; Una pregunta a la vez</p>
+            <div class="progress-steps" id="contractProgress" role="progressbar" aria-valuemin="1" aria-valuemax="9" aria-valuenow="1" aria-label="Paso 1 de 9"><i class="active"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="form">
+              <section class="wizard-panel" data-step="1"><div class="quick-start"><button type="button" data-fill="template">&#10022; Usar plantilla</button><button type="button" data-fill="repeat">&#8635; Repetir anterior</button></div><div class="field"><label for="project">&iquest;C&oacute;mo se llama el proyecto?</label><div class="input" id="project"><span>Proyecto Aurora</span><span>&#9835;</span></div></div><p class="hint">Un nombre para reconocer el contrato en tu estudio.</p></section>
+              <section class="wizard-panel" data-step="2" hidden><div class="field"><label for="client">&iquest;Qui&eacute;n es la contraparte?</label><div class="input" id="client"><span class="placeholder">Elegir persona guardada</span><span>&#8964;</span></div></div><p class="hint">Elige una persona existente para no volver a escribir sus datos.</p></section>
+              <section class="wizard-panel" data-step="3" hidden><div class="field"><label for="type">&iquest;Qu&eacute; tipo de contrato necesitas?</label><div class="input" id="type"><span>Producci&oacute;n musical</span><span>&#8964;</span></div></div><p class="hint">Puedes usar este tipo como valor sugerido la pr&oacute;xima vez.</p></section>
+              <section class="wizard-panel" data-step="4" hidden><div class="field"><label for="scope">&iquest;Qu&eacute; trabajo incluye?</label><div class="input" id="scope"><span>Producci&oacute;n y mezcla de 4 temas</span><span>&#9998;</span></div></div><p class="hint">Escribe solo lo esencial. Las cl&aacute;usulas y archivos se agregan despu&eacute;s.</p></section>
+              <section class="wizard-panel" data-step="5" hidden><div class="field"><label for="start">&iquest;Cu&aacute;ndo empieza?</label><div class="input" id="start"><span>05 feb 2026</span><span>&#9638;</span></div></div><p class="hint">La fecha de inicio se puede ajustar antes de confirmar.</p></section>
+              <section class="wizard-panel" data-step="6" hidden><div class="field"><label for="end">&iquest;Cu&aacute;l es la fecha de entrega?</label><div class="input" id="end"><span>05 abr 2026</span><span>&#9638;</span></div></div><p class="hint">Debe ser igual o posterior a la fecha de inicio.</p></section>
+              <section class="wizard-panel" data-step="7" hidden><div class="field"><label for="amount">&iquest;Cu&aacute;l es el valor total?</label><div class="input" id="amount"><span>$ 3.200.000</span><span>COP</span></div></div><p class="hint">El saldo y los porcentajes se calcular&aacute;n con este valor.</p></section>
+              <section class="wizard-panel" data-step="8" hidden><div class="field"><label for="schedule">&iquest;C&oacute;mo prefieres cobrar?</label><div class="input" id="schedule"><span>2 cuotas mensuales</span><span>&#8964;</span></div></div><div class="review-card"><div class="review-row"><span>Cuota estimada</span><strong>$ 1.600.000 COP</strong></div></div><p class="hint">La app propone las cuotas; podr&aacute;s revisar sus fechas en el resumen.</p></section>
+              <section class="wizard-panel" data-step="9" hidden><div class="review-card"><div class="review-row"><span>Proyecto</span><strong>Proyecto Aurora</strong><button class="review-edit" type="button" data-edit-step="1">Editar</button></div><div class="review-row"><span>Contraparte</span><strong>Persona seleccionada</strong><button class="review-edit" type="button" data-edit-step="2">Editar</button></div><div class="review-row"><span>Tipo</span><strong>Producci&oacute;n musical</strong><button class="review-edit" type="button" data-edit-step="3">Editar</button></div><div class="review-row"><span>Alcance</span><strong>4 temas</strong><button class="review-edit" type="button" data-edit-step="4">Editar</button></div><div class="review-row"><span>Inicio</span><strong>05 feb</strong><button class="review-edit" type="button" data-edit-step="5">Editar</button></div><div class="review-row"><span>Entrega</span><strong>05 abr</strong><button class="review-edit" type="button" data-edit-step="6">Editar</button></div><div class="review-row"><span>Valor</span><strong>$ 3.200.000</strong><button class="review-edit" type="button" data-edit-step="7">Editar</button></div><div class="review-row"><span>Cobro</span><strong>2 cuotas</strong><button class="review-edit" type="button" data-edit-step="8">Editar</button></div></div><h3 class="confirm-question">&iquest;Est&aacute;s seguro de crear este contrato?</h3><label class="repeat-option"><input type="checkbox" id="repeatAfterSave"><span>Al terminar, crear otro parecido<br><span class="hint">Se conserva la estructura; revisar&aacute;s los datos del nuevo proyecto.</span></span></label></section>
+              <div class="wizard-actions"><button class="button button--back" id="wizardBack" type="button" hidden>Volver</button><button class="button button--gold" id="wizardNext" type="button">Continuar →</button></div>
+            </div>
+            <div class="toast" id="wizardToast" role="status" hidden></div>
+          </div>
+        </div>
+      </article>
+    </section>
+    <p class="footer-note">Al abrir Inicio, la tarjeta Resumen muestra contratos activos y saldo total por cobrar. Debajo, cada tarjeta de contrato muestra valor, estado, cobrado, saldo y pr&oacute;xima cuota. Desliza para ver otro contrato; usa flechas y puntos si lo prefieres.</p>
+  </main>
+  <script>
+    (() => {
+      const panels = [...document.querySelectorAll('.wizard-panel')];
+      const bars = [...document.querySelectorAll('.progress-steps i')];
+      const progress = document.getElementById('contractProgress');
+      const title = document.getElementById('wizardTitle');
+      const subtitle = document.getElementById('wizardSubtitle');
+      const back = document.getElementById('wizardBack');
+      const next = document.getElementById('wizardNext');
+      const toast = document.getElementById('wizardToast');
+      const titles = ['Nombre del proyecto', 'Contraparte', 'Tipo de contrato', 'Alcance del trabajo', 'Fecha de inicio', 'Vigencia del contrato', 'Valor total', 'Plan de cobro', 'Resumen y confirmaci\u00f3n'];
+      const steps = ['Identifica el proyecto', 'Elige una persona', 'Define el servicio', 'Describe lo esencial', 'Define el inicio', 'Define el plazo', 'Indica el valor', 'Frecuencia y primer vencimiento', 'Revisa y confirma'];
+      let current = 1;
+      const renderStep = () => {
+        panels.forEach((panel, index) => { panel.hidden = index + 1 !== current; });
+        bars.forEach((bar, index) => bar.classList.toggle('active', index < current));
+        progress.setAttribute('aria-valuenow', String(current));
+        progress.setAttribute('aria-label', `Paso ${current} de ${panels.length}`);
+        title.textContent = titles[current - 1];
+        subtitle.textContent = `Paso ${current} de ${panels.length} · ${steps[current - 1]}`;
+        back.hidden = current === 1;
+        next.textContent = current === panels.length ? 'S\u00ed, crear contrato' : 'Continuar';
+        toast.hidden = true;
+      };
+      next.addEventListener('click', () => {
+        if (current < panels.length) { current += 1; renderStep(); return; }
+        const repeat = document.getElementById('repeatAfterSave').checked;
+        toast.textContent = repeat ? 'Contrato guardado. El siguiente empieza con este mismo plan.' : 'Contrato guardado. Puedes continuar con otra tarea.';
+        toast.hidden = false;
+      });
+      back.addEventListener('click', () => { if (current > 1) { current -= 1; renderStep(); } });
+      document.querySelectorAll('[data-edit-step]').forEach(button => button.addEventListener('click', () => { current = Number(button.dataset.editStep); renderStep(); }));
+      document.querySelectorAll('[data-fill]').forEach(button => button.addEventListener('click', () => {
+        toast.textContent = button.dataset.fill === 'template' ? 'Plantilla aplicada: solo completa lo que falta.' : 'Datos habituales listos. Puedes cambiarlos antes de guardar.';
+        toast.hidden = false;
+      }));
+      const quickMenu = document.getElementById('quickMenu');
+      const quickTrigger = document.querySelector('.quick-create-trigger');
+      const dashboardToast = document.getElementById('dashboardToast');
+      const themePanel = document.getElementById('themePanel');
+      const themeTrigger = document.querySelector('.theme-trigger');
+      const themeChoices = [...document.querySelectorAll('[data-theme-choice]')];
+      const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
+      let selectedTheme = 'dark';
+      try { selectedTheme = localStorage.getItem('legalmusic-preview-theme') || 'dark'; } catch (error) {}
+      const applyTheme = theme => {
+        selectedTheme = theme;
+        const resolved = theme === 'system' ? (systemTheme.matches ? 'light' : 'dark') : theme;
+        document.body.dataset.theme = theme;
+        document.body.classList.toggle('theme-light', resolved === 'light');
+        themeChoices.forEach(choice => choice.setAttribute('aria-pressed', String(choice.dataset.themeChoice === theme)));
+        try { localStorage.setItem('legalmusic-preview-theme', theme); } catch (error) {}
+      };
+      applyTheme(selectedTheme);
+      themeTrigger.addEventListener('click', () => {
+        quickMenu.hidden = true;
+        quickTrigger.setAttribute('aria-expanded', 'false');
+        themePanel.hidden = !themePanel.hidden;
+        themeTrigger.setAttribute('aria-expanded', String(!themePanel.hidden));
+      });
+      themeChoices.forEach(choice => choice.addEventListener('click', () => {
+        applyTheme(choice.dataset.themeChoice);
+        themePanel.hidden = true;
+        themeTrigger.setAttribute('aria-expanded', 'false');
+        showDashboardToast(`Apariencia: ${choice.textContent.trim()}`);
+      }));
+      systemTheme.addEventListener('change', () => {
+        if (selectedTheme === 'system') applyTheme('system');
+      });
+      const showDashboardToast = message => {
+        dashboardToast.textContent = message;
+        dashboardToast.hidden = false;
+        window.clearTimeout(showDashboardToast.timer);
+        showDashboardToast.timer = window.setTimeout(() => { dashboardToast.hidden = true; }, 2200);
+      };
+      const contractDeck = document.getElementById('contractDeck');
+      const contractCards = [...document.querySelectorAll('[data-contract-card]')];
+      const contractDots = [...document.querySelectorAll('[data-contract-page]')];
+      const contractCounter = document.getElementById('contractCounter');
+      let contractIndex = 0;
+      let contractSwipeStart = null;
+      let contractTransitioning = false;
+      const renderContractDeck = () => {
+        contractCards.forEach((card, index) => {
+          card.classList.remove('is-front', 'is-stack-1', 'is-stack-2', 'is-swipe-left', 'is-swipe-right');
+          card.style.removeProperty('transform');
+          const layer = (index - contractIndex + contractCards.length) % contractCards.length;
+          card.classList.add(layer === 0 ? 'is-front' : layer === 1 ? 'is-stack-1' : 'is-stack-2');
+          card.setAttribute('aria-hidden', String(layer !== 0));
+          card.querySelector('.contract-open').tabIndex = layer === 0 ? 0 : -1;
+        });
+        contractDots.forEach((dot, index) => {
+          dot.classList.toggle('active', index === contractIndex);
+          dot.setAttribute('aria-pressed', String(index === contractIndex));
+        });
+        contractCounter.textContent = `${String(contractIndex + 1).padStart(2, '0')} / ${String(contractCards.length).padStart(2, '0')}`;
+        contractDeck.setAttribute('aria-label', `Contrato ${contractIndex + 1} de ${contractCards.length}`);
+      };
+      const moveContractDeck = (nextIndex, direction = 0) => {
+        if (contractTransitioning) return;
+        const leavingCard = contractCards[contractIndex];
+        if (direction) {
+          contractTransitioning = true;
+          leavingCard.classList.remove('is-front');
+          leavingCard.classList.add(direction < 0 ? 'is-swipe-left' : 'is-swipe-right');
+          window.setTimeout(() => {
+            contractIndex = (nextIndex + contractCards.length) % contractCards.length;
+            renderContractDeck();
+            contractTransitioning = false;
+          }, 150);
+          return;
+        }
+        contractIndex = (nextIndex + contractCards.length) % contractCards.length;
+        renderContractDeck();
+      };
+      document.querySelector('[data-contract-prev]').addEventListener('click', () => moveContractDeck(contractIndex - 1, 1));
+      document.querySelector('[data-contract-next]').addEventListener('click', () => moveContractDeck(contractIndex + 1, -1));
+      contractDots.forEach(dot => dot.addEventListener('click', () => moveContractDeck(Number(dot.dataset.contractPage))));
+      contractDeck.addEventListener('keydown', event => {
+        if (event.key === 'ArrowRight') { event.preventDefault(); moveContractDeck(contractIndex + 1, -1); }
+        if (event.key === 'ArrowLeft') { event.preventDefault(); moveContractDeck(contractIndex - 1, 1); }
+      });
+      contractDeck.addEventListener('pointerdown', event => {
+        if (contractTransitioning || event.target.closest('button')) return;
+        contractSwipeStart = event.clientX;
+        contractDeck.setPointerCapture(event.pointerId);
+      });
+      contractDeck.addEventListener('pointermove', event => {
+        if (contractSwipeStart === null) return;
+        const distance = event.clientX - contractSwipeStart;
+        if (Math.abs(distance) < 95) contractCards[contractIndex].style.transform = `translate3d(${distance}px,0,0) rotate(${distance / 35}deg)`;
+      });
+      contractDeck.addEventListener('pointerup', event => {
+        if (contractSwipeStart === null) return;
+        const distance = event.clientX - contractSwipeStart;
+        contractCards[contractIndex].style.removeProperty('transform');
+        if (Math.abs(distance) > 48) moveContractDeck(contractIndex + (distance < 0 ? 1 : -1), distance < 0 ? -1 : 1);
+        contractSwipeStart = null;
+      });
+      contractDeck.addEventListener('pointercancel', () => {
+        contractSwipeStart = null;
+        contractCards[contractIndex].style.removeProperty('transform');
+      });
+      contractCards.forEach(card => {
+        card.addEventListener('click', event => {
+          if (event.target.closest('button') || card.getAttribute('aria-hidden') === 'true') return;
+          showDashboardToast(`Abrir contrato: ${card.querySelector('.contract-name strong').textContent}`);
+        });
+      });
+      document.querySelectorAll('[data-open-contract]').forEach(button => button.addEventListener('click', () => {
+        showDashboardToast(`Abrir contrato: ${button.dataset.openContract}`);
+      }));
+      renderContractDeck();
+      document.getElementById('summaryBrowse').addEventListener('click', () => {
+        contractDeck.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        contractDeck.focus({ preventScroll: true });
+        showDashboardToast('Contratos activos');
+      });
+      const agendaMore = document.getElementById('agendaMore');
+      const agendaExpand = document.getElementById('agendaExpand');
+      const agendaEvent = document.getElementById('agendaEvent');
+      const toggleAgenda = () => {
+        const expanded = agendaMore.hidden;
+        agendaMore.hidden = !expanded;
+        agendaExpand.classList.toggle('is-expanded', expanded);
+        agendaExpand.setAttribute('aria-expanded', String(expanded));
+        agendaEvent.setAttribute('aria-expanded', String(expanded));
+        agendaExpand.setAttribute('aria-label', expanded ? 'Ocultar detalles de agenda' : 'Mostrar detalles de agenda');
+      };
+      agendaExpand.addEventListener('click', toggleAgenda);
+      agendaEvent.addEventListener('click', toggleAgenda);
+      document.querySelectorAll('.action-button[data-quick]').forEach(button => button.addEventListener('click', () => {
+        showDashboardToast(`Acceso rapido: ${button.dataset.quick}`);
+      }));
+      quickTrigger.addEventListener('click', () => {
+        themePanel.hidden = true;
+        themeTrigger.setAttribute('aria-expanded', 'false');
+        quickMenu.hidden = !quickMenu.hidden;
+        quickTrigger.setAttribute('aria-expanded', String(!quickMenu.hidden));
+      });
+      quickMenu.querySelectorAll('[data-quick]').forEach(button => button.addEventListener('click', () => {
+        quickMenu.hidden = true;
+        quickTrigger.setAttribute('aria-expanded', 'false');
+        showDashboardToast(`Acceso rapido: ${button.dataset.quick}`);
+      }));
+      document.querySelectorAll('[data-nav]').forEach(button => button.addEventListener('click', () => {
+        document.querySelectorAll('[data-nav]').forEach(item => item.classList.toggle('active', item === button));
+        showDashboardToast(`Vista seleccionada: ${button.dataset.nav}`);
+      }));
+    })();
+  </script>
+</body>
+</html>

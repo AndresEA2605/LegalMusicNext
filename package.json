@@ -1,0 +1,12 @@
+{
+  "name": "legalmusic-next",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:web": "npm run dev --workspace @legalmusic/web",
+    "dev:mobile": "npm run start --workspace @legalmusic/mobile",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  }
+}
