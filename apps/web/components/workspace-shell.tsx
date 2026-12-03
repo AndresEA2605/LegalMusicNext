@@ -57,8 +57,11 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
     const blue = Number.parseInt(primary.slice(5, 7), 16) / 255;
     const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
     root.setProperty("--lime", primary);
-    root.setProperty("--lime-soft", primary);
+    root.setProperty("--lime-soft", luminance > 0.55
+      ? `color-mix(in srgb, ${primary} 72%, white)`
+      : `color-mix(in srgb, ${primary} 28%, var(--text))`);
     root.setProperty("--ink", luminance > 0.55 ? "#171b14" : "#f8faef");
+    root.setProperty("--accent-surface", `color-mix(in srgb, ${primary} 14%, transparent)`);
     root.setProperty("--studio-accent", accent);
   }, [studioBranding.primaryColor, studioBranding.accentColor]);
 

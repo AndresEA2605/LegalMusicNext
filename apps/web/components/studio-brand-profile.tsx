@@ -230,7 +230,7 @@ export function StudioBrandProfile() {
 
   return <div className="content studio-profile-content">
     <div className="welcome-row">
-      <div><p className="eyebrow">IDENTIDAD DEL ESTUDIO</p><h1>Tu perfil<span className="period">.</span></h1><p className="subheading">Haz que cada rincón de LegalMusic se sienta como tu marca.</p></div>
+      <div><p className="eyebrow">ESTUDIO</p><h1>Tu perfil<span className="period">.</span></h1><p className="subheading">Identidad, colores y contacto.</p></div>
     </div>
     {studioBrandingLoading ? <section className="settings-section"><p className="personal-muted" role="status">Cargando perfil…</p></section> : error && !form.name
       ? <section className="settings-section"><div className="access-message" role="alert">{error}</div></section>
@@ -249,11 +249,11 @@ export function StudioBrandProfile() {
               {logoPreview ? <img src={logoPreview} alt="Logo del estudio" /> : <span>{form.name.trim().slice(0, 2).toUpperCase() || "LM"}</span>}
             </div>
             <div className="studio-brand-heading">
-              <p className="eyebrow">VISTA PREVIA DE MARCA</p>
+              <p className="eyebrow">VISTA PREVIA</p>
               <h2>{form.name || "Nombre del estudio"}</h2>
               {form.tagline && <p className="studio-brand-tagline">{form.tagline}</p>}
             </div>
-            <div className="studio-brand-colors"><i style={{ backgroundColor: form.primaryColor }} /><i style={{ backgroundColor: form.accentColor }} /><small>Tu paleta</small></div>
+            <div className="studio-brand-colors" aria-label="Colores de marca"><i style={{ backgroundColor: form.primaryColor }} /><i style={{ backgroundColor: form.accentColor }} /></div>
             {form.description && <p className="studio-brand-description">{form.description}</p>}
             {(form.location || specialties.length > 0) && <div className="studio-brand-meta">
               {form.location && <span>⌖ {form.location}</span>}
@@ -269,9 +269,15 @@ export function StudioBrandProfile() {
           </div>
         </section>
 
+        <nav className="studio-profile-jump-links" aria-label="Secciones del perfil">
+          <a href="#profile-identity"><span>01</span> Identidad</a>
+          <a href="#profile-colors"><span>02</span> Colores</a>
+          <a href="#profile-contact"><span>03</span> Contacto</a>
+        </nav>
+
         <form className="studio-profile-form" onSubmit={(event) => void saveProfile(event)}>
-          <section className="settings-section studio-profile-section" aria-labelledby="studio-profile-title">
-            <div className="settings-title"><span className="settings-icon" aria-hidden="true">✦</span><div><h2 id="studio-profile-title">Identidad y presentación</h2><p>Personaliza cómo se presenta tu estudio al equipo y a tus contactos.</p></div></div>
+          <section className="settings-section studio-profile-section" id="profile-identity" aria-labelledby="studio-profile-title">
+            <div className="settings-title"><span className="settings-icon" aria-hidden="true">✦</span><div><h2 id="studio-profile-title">Identidad</h2></div></div>
             <fieldset disabled={!canEdit || saving} className="studio-profile-fields">
               <div className="studio-profile-logo">
                 <div className="studio-logo-preview" style={{ backgroundColor: form.accentColor }}>
@@ -279,21 +285,21 @@ export function StudioBrandProfile() {
                 </div>
                 <div className="studio-logo-controls">
                   <label className="secondary-button studio-logo-picker">Subir logo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseLogo} /></label>
-                  <small>JPG, PNG o WebP · máximo 3 MB</small>
+                  <small>JPG · PNG · WebP · 3 MB</small>
                   {(form.logoPath || logoFile) && <button className="text-button" type="button" onClick={() => { setLogoFile(null); updateField("logoPath", ""); }}>Quitar logo</button>}
                 </div>
               </div>
 
               <label className="studio-profile-field">Nombre del estudio<input required minLength={1} maxLength={120} value={form.name} onChange={(event) => updateField("name", event.target.value)} /></label>
               <label className="studio-profile-field">Frase de marca<input maxLength={120} value={form.tagline} onChange={(event) => updateField("tagline", event.target.value)} placeholder="Una frase breve que te represente" /></label>
-              <label className="studio-profile-field studio-profile-wide">Descripción<textarea maxLength={500} rows={4} value={form.description} onChange={(event) => updateField("description", event.target.value)} placeholder="La historia, propósito o propuesta de valor de tu estudio." /><small>{form.description.length}/500 caracteres</small></label>
-              <label className="studio-profile-field">Especialidades<input maxLength={240} value={form.specialties} onChange={(event) => updateField("specialties", event.target.value)} placeholder="Producción, composición, publishing" /><small>Separa cada especialidad con una coma.</small></label>
+              <label className="studio-profile-field studio-profile-wide">Descripción<textarea maxLength={500} rows={4} value={form.description} onChange={(event) => updateField("description", event.target.value)} placeholder="Cuenta qué hace único a tu estudio." /></label>
+              <label className="studio-profile-field">Especialidades<input maxLength={240} value={form.specialties} onChange={(event) => updateField("specialties", event.target.value)} placeholder="Producción, composición, publishing" /></label>
               <label className="studio-profile-field">Ciudad o ubicación<input maxLength={120} value={form.location} onChange={(event) => updateField("location", event.target.value)} placeholder="Ciudad, país" /></label>
             </fieldset>
           </section>
 
-          <section className="settings-section studio-profile-section" aria-labelledby="studio-colors-title">
-            <div className="settings-title"><span className="settings-icon" aria-hidden="true">◈</span><div><h2 id="studio-colors-title">Apariencia de marca</h2><p>Los colores elegidos se aplican también a los controles de la aplicación.</p></div></div>
+          <section className="settings-section studio-profile-section" id="profile-colors" aria-labelledby="studio-colors-title">
+            <div className="settings-title"><span className="settings-icon" aria-hidden="true">◈</span><div><h2 id="studio-colors-title">Colores</h2></div></div>
             <fieldset disabled={!canEdit || saving} className="studio-profile-fields">
               <div className="studio-profile-colors">
                 <label className="studio-profile-field">Color principal<span className="studio-color-picker"><input aria-label="Selector de color principal" type="color" value={form.primaryColor} onChange={(event) => updateField("primaryColor", event.target.value)} /><input aria-label="Código hexadecimal del color principal" pattern="^#[0-9a-fA-F]{6}$" value={form.primaryColor} onChange={(event) => updateField("primaryColor", event.target.value)} /></span></label>
@@ -302,8 +308,8 @@ export function StudioBrandProfile() {
             </fieldset>
           </section>
 
-          <section className="settings-section studio-profile-section" aria-labelledby="studio-contact-title">
-            <div className="settings-title"><span className="settings-icon" aria-hidden="true">↗</span><div><h2 id="studio-contact-title">Contacto y plataformas</h2><p>Reúne aquí los canales donde pueden encontrarte.</p></div></div>
+          <section className="settings-section studio-profile-section" id="profile-contact" aria-labelledby="studio-contact-title">
+            <div className="settings-title"><span className="settings-icon" aria-hidden="true">↗</span><div><h2 id="studio-contact-title">Contacto y redes</h2></div></div>
             <fieldset disabled={!canEdit || saving} className="studio-profile-fields">
               <h3 className="studio-profile-subtitle">Contacto</h3>
               <div className="studio-profile-grid">
@@ -323,7 +329,7 @@ export function StudioBrandProfile() {
           {!canEdit && <p className="personal-muted">Solo las personas propietarias o administradoras pueden editar este perfil.</p>}
           {(error || studioBrandingError) && <p className="form-error" role="alert">{error ?? studioBrandingError}</p>}
           {notice && <p className="form-success" role="status">{notice}</p>}
-          {canEdit && <button className="primary-button studio-profile-save" type="submit" disabled={saving || studioBrandingLoading}>{saving ? "Guardando…" : "Guardar todos los cambios"}</button>}
+          {canEdit && <button className="primary-button studio-profile-save" type="submit" disabled={saving || studioBrandingLoading}>{saving ? "Guardando…" : "Guardar perfil"}</button>}
         </form>
       </>}
   </div>;

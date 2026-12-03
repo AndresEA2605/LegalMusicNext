@@ -132,20 +132,20 @@ export function Dashboard() {
   return (
     <div className="content dashboard-content">
       <div className="welcome-row">
-        <div><p className="eyebrow">PANEL DEL ESTUDIO</p><h1>Hola, {activeStudio?.name ?? "tu estudio"}<span className="period">.</span></h1><p className="subheading">Aquí tienes el estado de tus finanzas, agenda y actividad.</p></div>
+        <div><p className="eyebrow">RESUMEN</p><h1>{activeStudio?.name ?? "Tu estudio"}<span className="period">.</span></h1></div>
         <button className="secondary-button dashboard-refresh" type="button" onClick={() => void loadDashboard()} disabled={loading} aria-label={loading ? "Actualizando dashboard" : "Actualizar dashboard"}><span aria-hidden="true">↻</span>{loading ? "Actualizando…" : "Actualizar"}</button>
       </div>
 
       <nav className="quick-actions" aria-label="Accesos rápidos">
-        <Link href="/contracts"><span aria-hidden="true">▤</span><b>Contratos</b><small>Acuerdos y cobros</small><i aria-hidden="true">↗</i></Link>
-        <Link href="/works"><span aria-hidden="true">♫</span><b>Obras</b><small>Catálogo musical</small><i aria-hidden="true">↗</i></Link>
-        <Link href="/people"><span aria-hidden="true">◉</span><b>Artistas</b><small>Directorio y equipo</small><i aria-hidden="true">↗</i></Link>
-        <Link href="/events"><span aria-hidden="true">▦</span><b>Eventos</b><small>Producción y fechas</small><i aria-hidden="true">↗</i></Link>
-        <Link href="/calendar"><span aria-hidden="true">◷</span><b>Calendario</b><small>Agenda mensual</small><i aria-hidden="true">↗</i></Link>
+        <Link href="/contracts"><span aria-hidden="true">▤</span><b>Contratos</b><i aria-hidden="true">↗</i></Link>
+        <Link href="/works"><span aria-hidden="true">♫</span><b>Obras</b><i aria-hidden="true">↗</i></Link>
+        <Link href="/people"><span aria-hidden="true">◉</span><b>Artistas</b><i aria-hidden="true">↗</i></Link>
+        <Link href="/events"><span aria-hidden="true">▦</span><b>Eventos</b><i aria-hidden="true">↗</i></Link>
+        <Link href="/calendar"><span aria-hidden="true">◷</span><b>Calendario</b><i aria-hidden="true">↗</i></Link>
       </nav>
 
       <section className="summary-card" aria-label="Resumen de cuentas por cobrar y por pagar" aria-busy={loading}>
-        <div className="summary-heading"><span>RESUMEN FINANCIERO</span><span className="live-dot"><i /> <span>{loading ? "CARGANDO" : error ? "ERROR" : "DATOS DEL ESTUDIO"}</span></span></div>
+        <div className="summary-heading"><span>FINANZAS</span><span className="live-dot"><i /> <span>{loading ? "…" : error ? "ERROR" : "ACTUALIZADO"}</span></span></div>
         <div className="summary-values">
           <div><small>Cuentas por cobrar</small><strong>{loading ? "…" : error ? "—" : receivableLabel}</strong></div>
           <span className="summary-divider" />
