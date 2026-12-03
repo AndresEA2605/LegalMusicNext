@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { StudioProvider, StudioRequired, useStudio } from "./studio-context";
 import { PersonalDashboard } from "./personal-dashboard";
 import { LoadingState } from "./loading-state";
+import { createClient } from "../lib/supabase/client";
 
 const navigation = [
   { href: "/", icon: "⌂", label: "Inicio" },
@@ -24,7 +25,7 @@ export function WorkspaceShell({ children }: Readonly<{ children: React.ReactNod
 function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) {
   const pathname = usePathname();
   const router = useRouter();
-  const { studios, activeStudio, selectStudio, accountType, username, loading } = useStudio();
+  const { studios, activeStudio, selectStudio, accountType, username, studioBranding, loading } = useStudio();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -34,12 +35,32 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
     : navigation;
   const destinations = navItems;
   const current = navItems.find((item) => item.href === pathname);
-  const activeLabel = pathname === "/options" ? "Opciones" : current?.label ?? "Inicio";
+  const activeLabel = pathname === "/options" ? "Opciones" : pathname === "/profile" ? "Perfil del estudio" : current?.label ?? "Inicio";
   const matches = destinations.filter((item) => item.label.toLowerCase().includes(search.trim().toLowerCase()));
+  const studioLogoUrl = useMemo(
+    () => studioBranding.logoPath
+      ? createClient().storage.from("studio-brand-assets").getPublicUrl(studioBranding.logoPath).data.publicUrl
+      : null,
+    [studioBranding.logoPath],
+  );
 
   useEffect(() => {
     if (isCollaborator && pathname !== "/" && pathname !== "/options" && pathname !== "/artists" && pathname !== "/calendar") router.replace("/");
   }, [isCollaborator, pathname, router]);
+
+  useEffect(() => {
+    const root = document.documentElement.style;
+    const primary = /^#[0-9a-f]{6}$/i.test(studioBranding.primaryColor) ? studioBranding.primaryColor : "#d8ff45";
+    const accent = /^#[0-9a-f]{6}$/i.test(studioBranding.accentColor) ? studioBranding.accentColor : "#191d18";
+    const red = Number.parseInt(primary.slice(1, 3), 16) / 255;
+    const green = Number.parseInt(primary.slice(3, 5), 16) / 255;
+    const blue = Number.parseInt(primary.slice(5, 7), 16) / 255;
+    const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    root.setProperty("--lime", primary);
+    root.setProperty("--lime-soft", primary);
+    root.setProperty("--ink", luminance > 0.55 ? "#171b14" : "#f8faef");
+    root.setProperty("--studio-accent", accent);
+  }, [studioBranding.primaryColor, studioBranding.accentColor]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -72,7 +93,18 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
         <nav className="side-navigation" aria-label="Navegación principal">
           {navItems.map((item) => <Link className={`nav-item ${pathname === item.href ? "active" : ""}`} href={item.href} key={item.href} aria-current={pathname === item.href ? "page" : undefined}><span aria-hidden="true">{item.icon}</span>{item.label}</Link>)}
         </nav>
-        <div className="sidebar-bottom"><label className="workspace-switch"><span className="avatar">{isCollaborator ? (username?.slice(0, 2).toUpperCase() ?? "YO") : "LM"}</span><span className="workspace-switch-copy"><b>{isCollaborator ? username ? `@${username}` : "Mi cuenta" : activeStudio?.name ?? "Sin estudio"}</b><small>{isCollaborator ? "Colaborador" : activeStudio?.role ?? "Espacio de trabajo"}</small></span>{!isCollaborator && studios.length > 1 && <select aria-label="Cambiar de estudio" value={activeStudio?.id ?? ""} onChange={(event) => selectStudio(event.target.value)}>{studios.map((studio) => <option key={studio.id} value={studio.id}>{studio.name}</option>)}</select>}</label></div>
+        <div className="sidebar-bottom">
+          {isCollaborator
+            ? <div className="workspace-switch"><span className="avatar">{username?.slice(0, 2).toUpperCase() ?? "YO"}</span><span className="workspace-switch-copy"><b>{username ? `@${username}` : "Mi cuenta"}</b><small>Colaborador</small></span></div>
+            : <>
+              <Link className={`workspace-switch ${pathname === "/profile" ? "workspace-switch-active" : ""}`} href="/profile" aria-label="Abrir perfil del estudio">
+                <span className="avatar studio-switch-avatar">{studioLogoUrl ? <img src={studioLogoUrl} alt="" /> : activeStudio?.name.slice(0, 2).toUpperCase() ?? "LM"}</span>
+                <span className="workspace-switch-copy"><b>{activeStudio?.name ?? "Sin estudio"}</b><small>{activeStudio?.role ?? "Espacio de trabajo"} · Perfil</small></span>
+                <span className="workspace-profile-arrow" aria-hidden="true">↗</span>
+              </Link>
+              {studios.length > 1 && <select className="workspace-studio-select" aria-label="Cambiar de estudio" value={activeStudio?.id ?? ""} onChange={(event) => selectStudio(event.target.value)}>{studios.map((studio) => <option key={studio.id} value={studio.id}>{studio.name}</option>)}</select>}
+            </>}
+        </div>
       </aside>
 
       <section className="main-area">
@@ -85,6 +117,10 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
           <button className="mobile-menu-backdrop" type="button" aria-label="Cerrar menú" onClick={() => setMobileMenuOpen(false)} />
           <section className="mobile-menu-panel" id="mobile-navigation-panel" aria-label="Menú principal">
             <div className="mobile-menu-heading"><div><p className="eyebrow">LEGALMUSIC</p><h2>¿A dónde vamos?</h2></div><button className="icon-button" type="button" aria-label="Cerrar menú" onClick={() => setMobileMenuOpen(false)}>×</button></div>
+            {!isCollaborator && <Link className="mobile-studio-profile-link" href="/profile" onClick={() => setMobileMenuOpen(false)}>
+              <span className="avatar studio-switch-avatar">{studioLogoUrl ? <img src={studioLogoUrl} alt="" /> : activeStudio?.name.slice(0, 2).toUpperCase() ?? "LM"}</span>
+              <span><b>{activeStudio?.name ?? "Perfil del estudio"}</b><small>Ver y personalizar perfil</small></span><span aria-hidden="true">↗</span>
+            </Link>}
             <nav className="mobile-menu-grid" aria-label="Secciones">
               {navItems.map((item) => <Link className={`mobile-menu-item ${pathname === item.href ? "active" : ""}`} href={item.href} key={item.href} aria-current={pathname === item.href ? "page" : undefined} onClick={() => setMobileMenuOpen(false)}>
                 <span className="mobile-menu-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span><small aria-hidden="true">↗</small>

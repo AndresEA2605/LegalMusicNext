@@ -12,8 +12,12 @@ type ProfileForm = {
   name: string;
   description: string;
   logoPath: string;
+  coverPath: string;
   primaryColor: string;
   accentColor: string;
+  tagline: string;
+  specialties: string;
+  location: string;
   email: string;
   phone: string;
   website: string;
@@ -26,8 +30,12 @@ const emptyProfile: ProfileForm = {
   name: "",
   description: "",
   logoPath: "",
+  coverPath: "",
   primaryColor: "#d8ff45",
   accentColor: "#191d18",
+  tagline: "",
+  specialties: "",
+  location: "",
   email: "",
   phone: "",
   website: "",
@@ -49,73 +57,55 @@ function messageFrom(error: unknown) {
 }
 
 export function StudioBrandProfile() {
-  const { activeStudio, accountType, renameStudio } = useStudio();
+  const { activeStudio, accountType, renameStudio, studioBranding, studioBrandingLoading, studioBrandingError, updateStudioBranding } = useStudio();
   const canEdit = activeStudio?.role === "owner" || activeStudio?.role === "admin";
   const [form, setForm] = useState<ProfileForm>(emptyProfile);
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!activeStudio || accountType === "collaborator") {
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    void (async () => {
-      try {
-        const { data, error: loadError } = await createClient()
-          .from("studios")
-          .select("name, description, brand_logo_path, brand_primary_color, brand_accent_color, contact_email, contact_phone, website_url, instagram_url, youtube_url, spotify_url")
-          .eq("id", activeStudio.id)
-          .single();
-        if (loadError) throw loadError;
-        if (!data) throw new Error("Supabase no devolvió el perfil del estudio.");
-        if (cancelled) return;
-        setForm({
-          name: data.name,
-          description: data.description,
-          logoPath: data.brand_logo_path ?? "",
-          primaryColor: data.brand_primary_color,
-          accentColor: data.brand_accent_color,
-          email: data.contact_email,
-          phone: data.contact_phone,
-          website: data.website_url,
-          instagram: data.instagram_url,
-          youtube: data.youtube_url,
-          spotify: data.spotify_url,
-        });
-        setLogoFile(null);
-      } catch (loadError) {
-        if (!cancelled) setError(messageFrom(loadError));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeStudio?.id, accountType]);
+    if (studioBrandingLoading || !activeStudio || accountType === "collaborator") return;
+    setError(studioBrandingError);
+    setForm({
+      name: activeStudio.name,
+      description: studioBranding.description,
+      logoPath: studioBranding.logoPath,
+      coverPath: studioBranding.coverPath,
+      primaryColor: studioBranding.primaryColor,
+      accentColor: studioBranding.accentColor,
+      tagline: studioBranding.tagline,
+      specialties: studioBranding.specialties,
+      location: studioBranding.location,
+      email: studioBranding.email,
+      phone: studioBranding.phone,
+      website: studioBranding.website,
+      instagram: studioBranding.instagram,
+      youtube: studioBranding.youtube,
+      spotify: studioBranding.spotify,
+    });
+    setLogoFile(null);
+    setCoverFile(null);
+  }, [activeStudio?.id, accountType, studioBranding, studioBrandingLoading, studioBrandingError]);
 
   useEffect(() => {
-    if (logoFile) {
-      const objectUrl = URL.createObjectURL(logoFile);
-      setLogoPreview(objectUrl);
-      return () => URL.revokeObjectURL(objectUrl);
-    }
-    if (!form.logoPath) {
-      setLogoPreview(null);
-      return;
-    }
-    setLogoPreview(createClient().storage.from(bucket).getPublicUrl(form.logoPath).data.publicUrl);
-  }, [form.logoPath, logoFile]);
+    const logoUrl = logoFile
+      ? URL.createObjectURL(logoFile)
+      : form.logoPath ? createClient().storage.from(bucket).getPublicUrl(form.logoPath).data.publicUrl : null;
+    const coverUrl = coverFile
+      ? URL.createObjectURL(coverFile)
+      : form.coverPath ? createClient().storage.from(bucket).getPublicUrl(form.coverPath).data.publicUrl : null;
+    setLogoPreview(logoUrl);
+    setCoverPreview(coverUrl);
+    return () => {
+      if (logoFile && logoUrl) URL.revokeObjectURL(logoUrl);
+      if (coverFile && coverUrl) URL.revokeObjectURL(coverUrl);
+    };
+  }, [form.logoPath, form.coverPath, logoFile, coverFile]);
 
   if (accountType === "collaborator" || !activeStudio) return null;
 
@@ -124,20 +114,28 @@ export function StudioBrandProfile() {
   }
 
   function chooseLogo(event: ChangeEvent<HTMLInputElement>) {
+    chooseImage(event, setLogoFile);
+  }
+
+  function chooseCover(event: ChangeEvent<HTMLInputElement>) {
+    chooseImage(event, setCoverFile);
+  }
+
+  function chooseImage(event: ChangeEvent<HTMLInputElement>, setFile: (file: File | null) => void) {
     const file = event.target.files?.[0] ?? null;
     event.target.value = "";
     setError(null);
     setNotice(null);
     if (!file) return;
     if (!allowedLogoTypes.has(file.type)) {
-      setError("El logo debe ser una imagen JPG, PNG o WebP.");
+      setError("La imagen debe ser JPG, PNG o WebP.");
       return;
     }
     if (file.size === 0 || file.size > maxLogoSize) {
-      setError("El logo debe pesar más de 0 y como máximo 3 MB.");
+      setError("La imagen debe pesar más de 0 y como máximo 3 MB.");
       return;
     }
-    setLogoFile(file);
+    setFile(file);
   }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
@@ -148,26 +146,35 @@ export function StudioBrandProfile() {
     setNotice(null);
 
     const supabase = createClient();
-    const oldLogoPath = form.logoPath;
+    const oldAssetPaths = [form.logoPath, form.coverPath].filter(Boolean);
     let newLogoPath: string | null = null;
+    let newCoverPath: string | null = null;
     try {
-      if (logoFile) {
-        const extension = logoFile.type === "image/jpeg" ? "jpg" : logoFile.type.slice("image/".length);
-        newLogoPath = `${activeStudio.id}/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await supabase.storage.from(bucket).upload(newLogoPath, logoFile, {
-          contentType: logoFile.type,
+      const uploadImage = async (file: File) => {
+        const extension = file.type === "image/jpeg" ? "jpg" : file.type.slice("image/".length);
+        const path = `${activeStudio.id}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from(bucket).upload(path, file, {
+          contentType: file.type,
           upsert: false,
         });
         if (uploadError) throw uploadError;
-      }
+        return path;
+      };
+      if (logoFile) newLogoPath = await uploadImage(logoFile);
+      if (coverFile) newCoverPath = await uploadImage(coverFile);
 
       const nextLogoPath = newLogoPath ?? form.logoPath;
+      const nextCoverPath = newCoverPath ?? form.coverPath;
       const { error: updateError } = await supabase.from("studios").update({
         name: form.name.trim(),
         description: form.description.trim(),
         brand_logo_path: nextLogoPath || null,
+        brand_cover_path: nextCoverPath || null,
         brand_primary_color: form.primaryColor,
         brand_accent_color: form.accentColor,
+        brand_tagline: form.tagline.trim(),
+        brand_specialties: form.specialties.trim(),
+        brand_location: form.location.trim(),
         contact_email: form.email.trim(),
         contact_phone: form.phone.trim(),
         website_url: form.website.trim(),
@@ -178,19 +185,40 @@ export function StudioBrandProfile() {
       if (updateError) throw updateError;
 
       renameStudio(activeStudio.id, form.name.trim());
-      setForm((current) => ({ ...current, name: current.name.trim(), logoPath: nextLogoPath }));
+      const savedForm = { ...form, name: form.name.trim(), description: form.description.trim(), logoPath: nextLogoPath, coverPath: nextCoverPath };
+      setForm(savedForm);
+      updateStudioBranding({
+        description: savedForm.description,
+        logoPath: nextLogoPath,
+        coverPath: nextCoverPath,
+        primaryColor: form.primaryColor,
+        accentColor: form.accentColor,
+        tagline: form.tagline.trim(),
+        specialties: form.specialties.trim(),
+        location: form.location.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        website: form.website.trim(),
+        instagram: form.instagram.trim(),
+        youtube: form.youtube.trim(),
+        spotify: form.spotify.trim(),
+      });
       setLogoFile(null);
+      setCoverFile(null);
       setNotice("Perfil del estudio guardado.");
 
-      if (oldLogoPath && oldLogoPath !== nextLogoPath) {
-        const { error: removeError } = await supabase.storage.from(bucket).remove([oldLogoPath]);
-        if (removeError) setNotice(`Perfil guardado, pero no se pudo eliminar el logo anterior: ${removeError.message}`);
+      const newAssetPaths = [nextLogoPath, nextCoverPath].filter(Boolean);
+      const pathsToRemove = oldAssetPaths.filter((path) => !newAssetPaths.includes(path));
+      if (pathsToRemove.length > 0) {
+        const { error: removeError } = await supabase.storage.from(bucket).remove(pathsToRemove);
+        if (removeError) setNotice(`Perfil guardado, pero no se pudieron eliminar imágenes anteriores: ${removeError.message}`);
       }
     } catch (saveError) {
       const cleanupErrors: string[] = [];
-      if (newLogoPath) {
-        const { error: cleanupError } = await supabase.storage.from(bucket).remove([newLogoPath]);
-        if (cleanupError) cleanupErrors.push(`No se pudo limpiar el nuevo logo: ${cleanupError.message}`);
+      const uploadedPaths = [newLogoPath, newCoverPath].filter((path): path is string => path !== null);
+      if (uploadedPaths.length > 0) {
+        const { error: cleanupError } = await supabase.storage.from(bucket).remove(uploadedPaths);
+        if (cleanupError) cleanupErrors.push(`No se pudieron limpiar las nuevas imágenes: ${cleanupError.message}`);
       }
       setError([messageFrom(saveError), ...cleanupErrors].join(" "));
     } finally {
@@ -198,50 +226,105 @@ export function StudioBrandProfile() {
     }
   }
 
-  return <section className="settings-section studio-profile-section" aria-labelledby="studio-profile-title">
-    <div className="settings-title">
-      <span className="settings-icon" aria-hidden="true">✦</span>
-      <div><h2 id="studio-profile-title">Perfil del estudio</h2><p>Personaliza la identidad y los datos de contacto de tu estudio.</p></div>
+  const specialties = form.specialties.split(",").map((item) => item.trim()).filter(Boolean);
+
+  return <div className="content studio-profile-content">
+    <div className="welcome-row">
+      <div><p className="eyebrow">IDENTIDAD DEL ESTUDIO</p><h1>Tu perfil<span className="period">.</span></h1><p className="subheading">Haz que cada rincón de LegalMusic se sienta como tu marca.</p></div>
     </div>
-    {loading ? <p className="personal-muted" role="status">Cargando perfil…</p> : error && !form.name ? <div className="access-message" role="alert">{error}</div> : <form className="studio-profile-form" onSubmit={(event) => void saveProfile(event)}>
-      <fieldset disabled={!canEdit || saving} className="studio-profile-fields">
-        <div className="studio-profile-logo">
-          <div className="studio-logo-preview" style={{ backgroundColor: form.accentColor }}>
-            {logoPreview ? <img src={logoPreview} alt="Vista previa del logo del estudio" /> : <span>{form.name.trim().slice(0, 2).toUpperCase() || "LM"}</span>}
+    {studioBrandingLoading ? <section className="settings-section"><p className="personal-muted" role="status">Cargando perfil…</p></section> : error && !form.name
+      ? <section className="settings-section"><div className="access-message" role="alert">{error}</div></section>
+      : <>
+        <section className="studio-brand-preview" aria-label="Vista previa del perfil del estudio">
+          <div className="studio-brand-cover" style={{ backgroundColor: form.accentColor }}>
+            {coverPreview && <img src={coverPreview} alt="" />}
+            <div className="studio-brand-cover-shade" />
+            {canEdit && <div className="studio-cover-actions">
+              <label className="secondary-button studio-logo-picker studio-cover-picker">Cambiar portada<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseCover} /></label>
+              {(form.coverPath || coverFile) && <button className="secondary-button studio-cover-remove" type="button" onClick={() => { setCoverFile(null); updateField("coverPath", ""); }}>Quitar portada</button>}
+            </div>}
           </div>
-          <div className="studio-logo-controls">
-            <label className="secondary-button studio-logo-picker">Subir logo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseLogo} /></label>
-            <small>JPG, PNG o WebP · máximo 3 MB</small>
-            {(form.logoPath || logoFile) && <button className="text-button" type="button" onClick={() => { setLogoFile(null); updateField("logoPath", ""); }}>Quitar logo</button>}
+          <div className="studio-brand-preview-content">
+            <div className="studio-brand-avatar" style={{ backgroundColor: form.accentColor, outlineColor: form.primaryColor }}>
+              {logoPreview ? <img src={logoPreview} alt="Logo del estudio" /> : <span>{form.name.trim().slice(0, 2).toUpperCase() || "LM"}</span>}
+            </div>
+            <div className="studio-brand-heading">
+              <p className="eyebrow">VISTA PREVIA DE MARCA</p>
+              <h2>{form.name || "Nombre del estudio"}</h2>
+              {form.tagline && <p className="studio-brand-tagline">{form.tagline}</p>}
+            </div>
+            <div className="studio-brand-colors"><i style={{ backgroundColor: form.primaryColor }} /><i style={{ backgroundColor: form.accentColor }} /><small>Tu paleta</small></div>
+            {form.description && <p className="studio-brand-description">{form.description}</p>}
+            {(form.location || specialties.length > 0) && <div className="studio-brand-meta">
+              {form.location && <span>⌖ {form.location}</span>}
+              {specialties.map((item) => <span className="studio-specialty-chip" key={item}>{item}</span>)}
+            </div>}
+            {(form.email || form.website || form.instagram || form.youtube || form.spotify) && <div className="studio-brand-links">
+              {form.email && <span>✉ {form.email}</span>}
+              {form.website && <span>↗ Sitio web</span>}
+              {form.instagram && <span>◎ Instagram</span>}
+              {form.youtube && <span>▶ YouTube</span>}
+              {form.spotify && <span>♫ Spotify</span>}
+            </div>}
           </div>
-        </div>
+        </section>
 
-        <label className="studio-profile-field">Nombre del estudio<input required minLength={1} maxLength={120} value={form.name} onChange={(event) => updateField("name", event.target.value)} /></label>
-        <label className="studio-profile-field studio-profile-wide">Descripción<textarea maxLength={500} rows={3} value={form.description} onChange={(event) => updateField("description", event.target.value)} placeholder="Cuéntale al mundo qué hace especial a tu estudio." /><small>{form.description.length}/500 caracteres</small></label>
+        <form className="studio-profile-form" onSubmit={(event) => void saveProfile(event)}>
+          <section className="settings-section studio-profile-section" aria-labelledby="studio-profile-title">
+            <div className="settings-title"><span className="settings-icon" aria-hidden="true">✦</span><div><h2 id="studio-profile-title">Identidad y presentación</h2><p>Personaliza cómo se presenta tu estudio al equipo y a tus contactos.</p></div></div>
+            <fieldset disabled={!canEdit || saving} className="studio-profile-fields">
+              <div className="studio-profile-logo">
+                <div className="studio-logo-preview" style={{ backgroundColor: form.accentColor }}>
+                  {logoPreview ? <img src={logoPreview} alt="Vista previa del logo del estudio" /> : <span>{form.name.trim().slice(0, 2).toUpperCase() || "LM"}</span>}
+                </div>
+                <div className="studio-logo-controls">
+                  <label className="secondary-button studio-logo-picker">Subir logo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseLogo} /></label>
+                  <small>JPG, PNG o WebP · máximo 3 MB</small>
+                  {(form.logoPath || logoFile) && <button className="text-button" type="button" onClick={() => { setLogoFile(null); updateField("logoPath", ""); }}>Quitar logo</button>}
+                </div>
+              </div>
 
-        <div className="studio-profile-colors">
-          <label className="studio-profile-field">Color principal<span className="studio-color-picker"><input aria-label="Selector de color principal" type="color" value={form.primaryColor} onChange={(event) => updateField("primaryColor", event.target.value)} /><input aria-label="Código hexadecimal del color principal" pattern="^#[0-9a-fA-F]{6}$" value={form.primaryColor} onChange={(event) => updateField("primaryColor", event.target.value)} /></span></label>
-          <label className="studio-profile-field">Color secundario<span className="studio-color-picker"><input aria-label="Selector de color secundario" type="color" value={form.accentColor} onChange={(event) => updateField("accentColor", event.target.value)} /><input aria-label="Código hexadecimal del color secundario" pattern="^#[0-9a-fA-F]{6}$" value={form.accentColor} onChange={(event) => updateField("accentColor", event.target.value)} /></span></label>
-        </div>
+              <label className="studio-profile-field">Nombre del estudio<input required minLength={1} maxLength={120} value={form.name} onChange={(event) => updateField("name", event.target.value)} /></label>
+              <label className="studio-profile-field">Frase de marca<input maxLength={120} value={form.tagline} onChange={(event) => updateField("tagline", event.target.value)} placeholder="Una frase breve que te represente" /></label>
+              <label className="studio-profile-field studio-profile-wide">Descripción<textarea maxLength={500} rows={4} value={form.description} onChange={(event) => updateField("description", event.target.value)} placeholder="La historia, propósito o propuesta de valor de tu estudio." /><small>{form.description.length}/500 caracteres</small></label>
+              <label className="studio-profile-field">Especialidades<input maxLength={240} value={form.specialties} onChange={(event) => updateField("specialties", event.target.value)} placeholder="Producción, composición, publishing" /><small>Separa cada especialidad con una coma.</small></label>
+              <label className="studio-profile-field">Ciudad o ubicación<input maxLength={120} value={form.location} onChange={(event) => updateField("location", event.target.value)} placeholder="Ciudad, país" /></label>
+            </fieldset>
+          </section>
 
-        <h3 className="studio-profile-subtitle">Contacto</h3>
-        <div className="studio-profile-grid">
-          <label className="studio-profile-field">Correo<input type="email" maxLength={320} autoComplete="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} placeholder="hola@tustudio.com" /></label>
-          <label className="studio-profile-field">Teléfono<input type="tel" maxLength={40} autoComplete="tel" value={form.phone} onChange={(event) => updateField("phone", event.target.value)} /></label>
-          <label className="studio-profile-field studio-profile-wide">Sitio web<input type="url" maxLength={2048} autoComplete="url" value={form.website} onChange={(event) => updateField("website", event.target.value)} placeholder="https://tuestudio.com" /></label>
-        </div>
+          <section className="settings-section studio-profile-section" aria-labelledby="studio-colors-title">
+            <div className="settings-title"><span className="settings-icon" aria-hidden="true">◈</span><div><h2 id="studio-colors-title">Apariencia de marca</h2><p>Los colores elegidos se aplican también a los controles de la aplicación.</p></div></div>
+            <fieldset disabled={!canEdit || saving} className="studio-profile-fields">
+              <div className="studio-profile-colors">
+                <label className="studio-profile-field">Color principal<span className="studio-color-picker"><input aria-label="Selector de color principal" type="color" value={form.primaryColor} onChange={(event) => updateField("primaryColor", event.target.value)} /><input aria-label="Código hexadecimal del color principal" pattern="^#[0-9a-fA-F]{6}$" value={form.primaryColor} onChange={(event) => updateField("primaryColor", event.target.value)} /></span></label>
+                <label className="studio-profile-field">Color secundario<span className="studio-color-picker"><input aria-label="Selector de color secundario" type="color" value={form.accentColor} onChange={(event) => updateField("accentColor", event.target.value)} /><input aria-label="Código hexadecimal del color secundario" pattern="^#[0-9a-fA-F]{6}$" value={form.accentColor} onChange={(event) => updateField("accentColor", event.target.value)} /></span></label>
+              </div>
+            </fieldset>
+          </section>
 
-        <h3 className="studio-profile-subtitle">Redes y plataformas</h3>
-        <div className="studio-profile-grid">
-          <label className="studio-profile-field">Instagram<input type="url" maxLength={2048} value={form.instagram} onChange={(event) => updateField("instagram", event.target.value)} placeholder="https://instagram.com/tuestudio" /></label>
-          <label className="studio-profile-field">YouTube<input type="url" maxLength={2048} value={form.youtube} onChange={(event) => updateField("youtube", event.target.value)} placeholder="https://youtube.com/@tuestudio" /></label>
-          <label className="studio-profile-field studio-profile-wide">Spotify<input type="url" maxLength={2048} value={form.spotify} onChange={(event) => updateField("spotify", event.target.value)} placeholder="https://open.spotify.com/..." /></label>
-        </div>
-      </fieldset>
-      {!canEdit && <p className="personal-muted">Solo las personas propietarias o administradoras pueden editar este perfil.</p>}
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {notice && <p className="form-success" role="status">{notice}</p>}
-      {canEdit && <button className="primary-button studio-profile-save" type="submit" disabled={saving || loading}>{saving ? "Guardando…" : "Guardar perfil"}</button>}
-    </form>}
-  </section>;
+          <section className="settings-section studio-profile-section" aria-labelledby="studio-contact-title">
+            <div className="settings-title"><span className="settings-icon" aria-hidden="true">↗</span><div><h2 id="studio-contact-title">Contacto y plataformas</h2><p>Reúne aquí los canales donde pueden encontrarte.</p></div></div>
+            <fieldset disabled={!canEdit || saving} className="studio-profile-fields">
+              <h3 className="studio-profile-subtitle">Contacto</h3>
+              <div className="studio-profile-grid">
+                <label className="studio-profile-field">Correo<input type="email" maxLength={320} autoComplete="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} placeholder="hola@tustudio.com" /></label>
+                <label className="studio-profile-field">Teléfono<input type="tel" maxLength={40} autoComplete="tel" value={form.phone} onChange={(event) => updateField("phone", event.target.value)} /></label>
+                <label className="studio-profile-field studio-profile-wide">Sitio web<input type="url" maxLength={2048} autoComplete="url" value={form.website} onChange={(event) => updateField("website", event.target.value)} placeholder="https://tuestudio.com" /></label>
+              </div>
+              <h3 className="studio-profile-subtitle">Redes y plataformas</h3>
+              <div className="studio-profile-grid">
+                <label className="studio-profile-field">Instagram<input type="url" maxLength={2048} value={form.instagram} onChange={(event) => updateField("instagram", event.target.value)} placeholder="https://instagram.com/tuestudio" /></label>
+                <label className="studio-profile-field">YouTube<input type="url" maxLength={2048} value={form.youtube} onChange={(event) => updateField("youtube", event.target.value)} placeholder="https://youtube.com/@tuestudio" /></label>
+                <label className="studio-profile-field studio-profile-wide">Spotify<input type="url" maxLength={2048} value={form.spotify} onChange={(event) => updateField("spotify", event.target.value)} placeholder="https://open.spotify.com/..." /></label>
+              </div>
+            </fieldset>
+          </section>
+
+          {!canEdit && <p className="personal-muted">Solo las personas propietarias o administradoras pueden editar este perfil.</p>}
+          {(error || studioBrandingError) && <p className="form-error" role="alert">{error ?? studioBrandingError}</p>}
+          {notice && <p className="form-success" role="status">{notice}</p>}
+          {canEdit && <button className="primary-button studio-profile-save" type="submit" disabled={saving || studioBrandingLoading}>{saving ? "Guardando…" : "Guardar todos los cambios"}</button>}
+        </form>
+      </>}
+  </div>;
 }

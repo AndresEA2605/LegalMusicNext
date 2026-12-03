@@ -13,16 +13,54 @@ export type StudioMembership = {
 
 export type AccountType = "studio_manager" | "collaborator";
 
+export type StudioBranding = {
+  description: string;
+  logoPath: string;
+  primaryColor: string;
+  accentColor: string;
+  tagline: string;
+  specialties: string;
+  location: string;
+  coverPath: string;
+  email: string;
+  phone: string;
+  website: string;
+  instagram: string;
+  youtube: string;
+  spotify: string;
+};
+
+const defaultStudioBranding: StudioBranding = {
+  description: "",
+  logoPath: "",
+  primaryColor: "#d8ff45",
+  accentColor: "#191d18",
+  tagline: "",
+  specialties: "",
+  location: "",
+  coverPath: "",
+  email: "",
+  phone: "",
+  website: "",
+  instagram: "",
+  youtube: "",
+  spotify: "",
+};
+
 type StudioContextValue = {
   userId: string | null;
   username: string | null;
   accountType: AccountType;
   studios: StudioMembership[];
   activeStudio: StudioMembership | null;
+  studioBranding: StudioBranding;
+  studioBrandingLoading: boolean;
+  studioBrandingError: string | null;
   loading: boolean;
   error: string | null;
   selectStudio: (id: string) => void;
   renameStudio: (id: string, name: string) => void;
+  updateStudioBranding: (branding: StudioBranding) => void;
   createStudio: (name: string) => Promise<void>;
   refresh: (force?: boolean, keepContentVisible?: boolean) => Promise<boolean>;
 };
@@ -74,6 +112,9 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
   const [accountType, setAccountType] = useState<AccountType>("studio_manager");
   const [studios, setStudios] = useState<StudioMembership[]>([]);
   const [activeStudioId, setActiveStudioId] = useState<string | null>(null);
+  const [studioBranding, setStudioBranding] = useState(defaultStudioBranding);
+  const [studioBrandingLoading, setStudioBrandingLoading] = useState(true);
+  const [studioBrandingError, setStudioBrandingError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -141,6 +182,59 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    if (!activeStudioId || accountType === "collaborator") {
+      setStudioBranding(defaultStudioBranding);
+      setStudioBrandingLoading(false);
+      setStudioBrandingError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setStudioBranding(defaultStudioBranding);
+    setStudioBrandingLoading(true);
+    setStudioBrandingError(null);
+    void (async () => {
+      try {
+        const { data, error: loadError } = await createClient()
+          .from("studios")
+          .select("description, brand_logo_path, brand_primary_color, brand_accent_color, brand_tagline, brand_specialties, brand_location, brand_cover_path, contact_email, contact_phone, website_url, instagram_url, youtube_url, spotify_url")
+          .eq("id", activeStudioId)
+          .single();
+        if (loadError) throw loadError;
+        if (!data) throw new Error("Supabase no devolvió la identidad del estudio.");
+        if (cancelled) return;
+        setStudioBranding({
+          description: data.description,
+          logoPath: data.brand_logo_path ?? "",
+          primaryColor: data.brand_primary_color,
+          accentColor: data.brand_accent_color,
+          tagline: data.brand_tagline,
+          specialties: data.brand_specialties,
+          location: data.brand_location,
+          coverPath: data.brand_cover_path ?? "",
+          email: data.contact_email,
+          phone: data.contact_phone,
+          website: data.website_url,
+          instagram: data.instagram_url,
+          youtube: data.youtube_url,
+          spotify: data.spotify_url,
+        });
+      } catch (loadError) {
+        if (cancelled) return;
+        const message = loadError instanceof Error ? loadError.message : "No se pudo cargar la identidad del estudio.";
+        setStudioBrandingError(message);
+        console.error("No se pudo cargar la identidad del estudio.", loadError);
+      } finally {
+        if (!cancelled) setStudioBrandingLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStudioId, accountType]);
+
   const selectStudio = useCallback((id: string) => {
     if (!studios.some((studio) => studio.id === id)) return;
     setActiveStudioId(id);
@@ -189,10 +283,15 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
     }
   }, [studios, userId]);
 
+  const updateStudioBranding = useCallback((branding: StudioBranding) => {
+    setStudioBranding(branding);
+    setStudioBrandingError(null);
+  }, []);
+
   const activeStudio = studios.find((studio) => studio.id === activeStudioId) ?? null;
   const value = useMemo(() => ({
-    userId, username, accountType, studios, activeStudio, loading, error, selectStudio, renameStudio, createStudio, refresh,
-  }), [userId, username, accountType, studios, activeStudio, loading, error, selectStudio, renameStudio, createStudio, refresh]);
+    userId, username, accountType, studios, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh,
+  }), [userId, username, accountType, studios, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh]);
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
 }
