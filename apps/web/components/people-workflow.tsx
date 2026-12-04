@@ -8,6 +8,7 @@ import { GuidedProgress } from "./guided-progress";
 import { RoleChoices, SelectOrCustom } from "./form-choice-fields";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
+import { WorksExcelImport } from "./works-excel-import";
 
 type Person = {
   id: string;
@@ -168,15 +169,18 @@ function isEmptyPersonDraft(value: PersonWorkflowDraft) {
 
 export function PeopleWorkflow() {
   const { activeStudio, userId } = useStudio();
+  const canManagePeople = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const [people, setPeople] = useState<Person[]>([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [excelOpen, setExcelOpen] = useState(false);
   const [editing, setEditing] = useState<Person | null>(null);
   const [draft, setDraft] = useState<PersonDraft>(emptyDraft);
   const [phoneCallingCode, setPhoneCallingCode] = useState("+57");
@@ -208,6 +212,29 @@ export function PeopleWorkflow() {
     isEmpty: isEmptyPersonDraft,
   });
 
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [search]);
+
+  useEffect(() => {
+    setSelected(null);
+    setEditorOpen(false);
+    setExcelOpen(false);
+    setEditing(null);
+  }, [activeStudio?.id]);
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) setEditorOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editorOpen, busy]);
+
   const loadPeople = useCallback(async () => {
     if (!activeStudio) return;
     setLoading(true);
@@ -217,7 +244,7 @@ export function PeopleWorkflow() {
       let request = supabase.from("people")
         .select("id, display_name, person_type, roles, email, phone, whatsapp, whatsapp_same_as_phone, city, country_code, company_name, notes, address, postal_code, birth_date, record_label, discography_category, soundexchange_id, pro, pro_ipi, publisher, publisher_ipi, document_id, tax_id, legal_representative", { count: "exact" })
         .eq("studio_id", activeStudio.id);
-      if (search.trim()) request = request.ilike("display_name", `%${search.trim()}%`);
+      if (debouncedSearch) request = request.ilike("display_name", `%${debouncedSearch}%`);
       if (typeFilter) request = request.eq("person_type", typeFilter);
       const { data, error: queryError, count } = await request
         .order("display_name", { ascending: true })
@@ -232,7 +259,7 @@ export function PeopleWorkflow() {
     } finally {
       setLoading(false);
     }
-  }, [activeStudio, page, search, typeFilter]);
+  }, [activeStudio, page, debouncedSearch, typeFilter]);
 
   useEffect(() => { void loadPeople(); }, [loadPeople]);
 
@@ -356,18 +383,62 @@ export function PeopleWorkflow() {
   }
 
   async function deletePerson(person: Person) {
-    if (!activeStudio || !window.confirm(`¿Eliminar a ${person.display_name}? Esta acción no se puede deshacer.`)) return;
+    if (!activeStudio) return;
     setError(null);
     setNotice(null);
     try {
-      const { error: deleteError } = await createClient().from("people")
-        .delete().eq("id", person.id).eq("studio_id", activeStudio.id);
+      const supabase = createClient();
+      const [contractsRes, eventsRes, worksRes] = await Promise.all([
+        supabase.from("contracts").select("id", { count: "exact", head: true }).eq("studio_id", activeStudio.id).eq("person_id", person.id),
+        supabase.from("events").select("id", { count: "exact", head: true }).eq("studio_id", activeStudio.id).eq("person_id", person.id),
+        supabase.from("work_participants").select("id", { count: "exact", head: true }).eq("studio_id", activeStudio.id).eq("person_id", person.id),
+      ]);
+      const contractCount = contractsRes.count ?? 0;
+      const eventCount = eventsRes.count ?? 0;
+      const workCount = worksRes.count ?? 0;
+
+      if (contractCount > 0 || eventCount > 0) {
+        const blocking: string[] = [];
+        if (contractCount > 0) blocking.push(`${contractCount} ${contractCount === 1 ? "contrato" : "contratos"}`);
+        if (eventCount > 0) blocking.push(`${eventCount} ${eventCount === 1 ? "evento" : "eventos"}`);
+        setError(`No se puede eliminar a ${person.display_name} porque está vinculado a ${blocking.join(" y ")}. Quítalo de esos registros primero.`);
+        return;
+      }
+
+      const confirmMessage = workCount > 0
+        ? `${person.display_name} está vinculado a ${workCount} ${workCount === 1 ? "obra" : "obras"}. Si lo eliminas, se quitará su crédito de esas obras. ¿Deseas eliminarlo?`
+        : `¿Eliminar a ${person.display_name}? Esta acción no se puede deshacer.`;
+      if (!window.confirm(confirmMessage)) return;
+
+      if (workCount > 0) {
+        const { error: unlinkError } = await supabase.from("work_participants")
+          .delete()
+          .eq("studio_id", activeStudio.id)
+          .eq("person_id", person.id);
+        if (unlinkError) throw unlinkError;
+      }
+
+      const { error: deleteError } = await supabase.from("people")
+        .delete()
+        .eq("id", person.id)
+        .eq("studio_id", activeStudio.id);
       if (deleteError) throw deleteError;
       setSelected(null);
-      setNotice("Persona eliminada.");
+      setNotice(
+        workCount > 0
+          ? `Persona eliminada (se desvinculó de ${workCount} ${workCount === 1 ? "obra" : "obras"}).`
+          : "Persona eliminada.",
+      );
       await loadPeople();
     } catch (deleteError) {
-      setError(errorMessage(deleteError, "No se pudo eliminar la persona."));
+      const code = typeof deleteError === "object" && deleteError !== null && "code" in deleteError
+        ? String((deleteError as Record<string, unknown>).code)
+        : "";
+      if (code === "23503") {
+        setError(`No se puede eliminar a ${person.display_name} porque aún está vinculado a contratos, eventos u obras del estudio.`);
+      } else {
+        setError(errorMessage(deleteError, "No se pudo eliminar la persona."));
+      }
     }
   }
 
@@ -402,7 +473,14 @@ export function PeopleWorkflow() {
   return <div className="content module-content">
     <div className="welcome-row">
       <div><p className="eyebrow">DIRECTORIO DEL ESTUDIO</p><h1>Personas<span className="period">.</span></h1><p className="subheading">Artistas, colaboradores y equipos en un solo lugar.</p></div>
-      <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>
+      <div className="works-heading-actions">
+        {canManagePeople && (
+          <button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>
+            <span aria-hidden="true">⇧</span> Extraer desde Excel
+          </button>
+        )}
+        <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>
+      </div>
     </div>
     <section className="workflow-panel people-directory-panel" aria-label="Directorio de personas">
       <div className="workflow-toolbar">
@@ -456,7 +534,7 @@ export function PeopleWorkflow() {
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
       <section className="workflow-editor people-editor" role="dialog" aria-modal="true" aria-labelledby="person-editor-title">
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : "NUEVA PERSONA"}</p><h2 id="person-editor-title">{editing ? "Editar persona" : "Agregar persona"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setEditorOpen(false)}>×</button></div>
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : "NUEVA PERSONA"}</p><h2 id="person-editor-title">{editing ? "Editar persona" : "Agregar persona"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
         <GuidedProgress steps={personSteps} currentStep={step} onSelectStep={editSection} descriptions={personStepDescriptions} allowFutureSteps />
         <form className="editor-form" onSubmit={(event) => void savePerson(event)}>
           {step === 0 && <div className="wizard-content">
@@ -568,5 +646,22 @@ export function PeopleWorkflow() {
         </form>
       </section>
     </div>}
+    {activeStudio && userId && canManagePeople && (
+      <WorksExcelImport
+        studioId={activeStudio.id}
+        userId={userId}
+        open={excelOpen}
+        mode="people"
+        onClose={() => setExcelOpen(false)}
+        onImported={() => setExcelOpen(false)}
+        onPeopleAdded={async (count) => {
+          setExcelOpen(false);
+          setError(null);
+          setPage(0);
+          setNotice(`Se ${count === 1 ? "agregó 1 persona" : `agregaron ${count} personas`} al directorio desde Excel.`);
+          await loadPeople();
+        }}
+      />
+    )}
   </div>;
 }

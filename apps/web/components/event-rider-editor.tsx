@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { GuidedProgress } from "./guided-progress";
@@ -111,6 +111,14 @@ export function EventRiderEditor({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [busy, onClose]);
   const workflowDraft = { step, pa, monitoring, backline, production, stageNotes, microphones };
   const { warning: draftWarning, clear: clearDraft } = useWorkflowDraft({
     key: userId ? `legalmusic-wizard-v1:riders:${userId}:${studioId}:${eventId}` : null,

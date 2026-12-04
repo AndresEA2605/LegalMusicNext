@@ -39,7 +39,7 @@ export async function streamDriveAudio(
     const status = upstream.status === 401 || upstream.status === 403 ? 403 : 502;
     return errorResponse(
       status === 403
-        ? "Google Drive no permite acceder al archivo. Activa «Cualquier persona con el enlace» como lector."
+        ? "No se pudo leer el archivo. Configura acceso de Lector para la cuenta tecnica de la app o habilita el acceso por enlace."
         : "Google Drive no pudo entregar el archivo de audio.",
       status,
     );

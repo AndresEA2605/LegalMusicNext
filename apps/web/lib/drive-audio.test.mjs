@@ -21,6 +21,14 @@ test("extracts a file ID and prepares a Drive audio URL", () => {
 test("accepts Drive links using the file ID query parameter", () => {
   const link = parseDriveAudioLink("https://drive.google.com/open?id=abcdefghijk123456");
   assert.equal(link?.fileId, "abcdefghijk123456");
+  assert.equal(
+    parseDriveAudioLink("https://drive.google.com/file/u/0/d/abcdefghijk123456/view?usp=sharing")?.fileId,
+    "abcdefghijk123456",
+  );
+  assert.equal(
+    parseDriveAudioLink("https://drive.usercontent.google.com/download?id=abcdefghijk123456&export=download")?.fileId,
+    "abcdefghijk123456",
+  );
 });
 
 test("rejects malformed, insecure, or non-Drive links", () => {

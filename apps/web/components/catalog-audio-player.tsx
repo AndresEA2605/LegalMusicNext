@@ -43,7 +43,8 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
     setError(null);
     setLoading(true);
     audio.load();
-    void audio.play().catch(() => {
+    void audio.play().catch((playError: unknown) => {
+      if (playError instanceof DOMException && playError.name === "AbortError") return;
       setLoading(false);
       setPlaying(false);
       setError("No se pudo reproducir este audio. Inténtalo de nuevo.");
@@ -112,7 +113,7 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
         onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
         onDurationChange={(event) => setDuration(event.currentTarget.duration)}
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-        onPlay={() => { setPlaying(true); setLoading(false); }}
+        onPlay={() => { setPlaying(true); setLoading(false); setError(null); }}
         onPause={() => setPlaying(false)}
         onWaiting={() => setLoading(true)}
         onCanPlay={() => setLoading(false)}

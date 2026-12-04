@@ -24,8 +24,11 @@ export function parseDriveAudioLink(value: string): DriveAudioLink | null {
     return null;
   }
 
-  if (url.protocol !== "https:" || !["drive.google.com", "docs.google.com"].includes(url.hostname)) return null;
-  const fileId = url.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1] ?? url.searchParams.get("id");
+  if (
+    url.protocol !== "https:"
+    || !["drive.google.com", "docs.google.com", "drive.usercontent.google.com"].includes(url.hostname)
+  ) return null;
+  const fileId = url.pathname.match(/\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/)?.[1] ?? url.searchParams.get("id");
   if (!fileId || !/^[a-zA-Z0-9_-]{10,}$/.test(fileId)) return null;
 
   const downloadUrl = new URL("https://drive.google.com/uc");

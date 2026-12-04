@@ -102,6 +102,7 @@ La web carga las variables desde `apps/web/.env.local`. El cliente Expo usa `app
 | `ARTIST_METRICS_ENCRYPTION_KEY` | Servidor web | Clave hexadecimal aleatoria de 64 caracteres para cifrar los tokens OAuth de artistas. Usa una clave distinta a la de audio. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Servidor web | Credenciales OAuth de una aplicacion web de Google con YouTube Data API v3 y YouTube Analytics API habilitadas. |
 | `YOUTUBE_ANALYTICS_REDIRECT_URI` | Servidor web | URL de retorno OAuth exacta y registrada en Google, por ejemplo `https://tu-dominio.com/api/artist-metrics/youtube/callback`. |
+| `GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON_BASE64` | Servidor web | JSON de cuenta de servicio de Google Drive codificado en base64. Solo lectura desde servidor; compartir la carpeta de audios con su correo como Lector. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Servidor web | Operaciones administrativas necesarias para el acceso por nombre de usuario. Es un secreto privilegiado. |
 | `EXPO_PUBLIC_SUPABASE_URL` | Expo | URL de Supabase reservada para la futura conexión del cliente móvil. |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Expo | Clave publicable reservada para la futura conexión del cliente móvil. |
@@ -167,6 +168,15 @@ work_title,platform,campaign_name,period_start,period_end,reach,impressions,clic
 YouTube Analytics puede conectarse por OAuth al perfil de cada artista y consulta directamente las vistas, minutos vistos, suscriptores nuevos, Me gusta y compartidos de los ultimos 28 dias. La conexion requiere configurar las credenciales Google, habilitar YouTube Data API v3 y YouTube Analytics API, registrar la URL de retorno en Google y aplicar la migracion `20261204120000_artist_platform_connections.sql`. Los tokens se cifran en el servidor.
 
 Spotify for Artists y Apple Music for Artists no ofrecen una API publica general para sus metricas privadas; Instagram y TikTok requieren credenciales y permisos propios. Sus reportes pueden importarse por CSV mientras se habilitan esas integraciones.
+
+
+## Audio privado de Google Drive
+
+Para que LegalMusic reproduzca archivos privados sin hacerlos publicos, crea una cuenta de servicio en Google Cloud, habilita Drive API, descarga su JSON de credenciales y configura `GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON_BASE64` en el servidor. En PowerShell puedes codificar el archivo con `[Convert]::ToBase64String([IO.File]::ReadAllBytes("service-account.json"))`. Comparte la carpeta comun de canciones con el `client_email` de la cuenta de servicio y asigna el rol **Lector**. Los permisos heredados permiten leer las canciones dentro de esa carpeta; si estan repartidas, comparte cada carpeta contenedora necesaria. El reproductor usa el API autenticado de Drive y transmite el audio al usuario con acceso al estudio.
+
+El archivo puede seguir privado. La URL de Drive solo identifica el audio; el acceso se controla con el permiso otorgado a la cuenta tecnica. Si no se configura la cuenta de servicio, el modo antiguo requiere que el archivo tenga acceso por enlace.
+
+La migracion `20261204130000_work_participants_cascade_person_delete.sql` permite borrar una persona y quitar su credito de las obras vinculadas. Aplicala con `npx supabase db push` desde la raiz del repositorio. El catalogo de Obras tambien permite elegir **Agrupar por artista**; una obra con varios artistas aparece bajo cada participante.
 
 ## Pruebas y compilación
 

@@ -127,7 +127,25 @@ export function EventsWorkflow() {
   useEffect(() => {
     setPeople([]);
     setPeopleLoaded(false);
+    setEditorOpen(false);
+    setEditing(null);
+    setRiderEvent(null);
+    setMessageEvent(null);
   }, [activeStudio?.id]);
+
+  useEffect(() => {
+    if (!editorOpen && !messageEvent) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (messageEvent) {
+        setMessageEvent(null);
+        return;
+      }
+      if (editorOpen && !busy) setEditorOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editorOpen, messageEvent, busy]);
 
   const loadPeople = useCallback(async () => {
     if (!activeStudio || peopleLoaded) return;

@@ -415,7 +415,7 @@ export function WorkAudioPanel({
         <input id={`drive-audio-${workId}`} type="url" inputMode="url" placeholder="https://drive.google.com/file/d/…" value={driveUrlDraft} onChange={(event) => setDriveUrlDraft(event.target.value)} />
         <button className="secondary-button" type="submit" disabled={savingDriveUrl}>{savingDriveUrl ? "Guardando…" : audioDriveUrl ? "Actualizar enlace" : "Guardar enlace"}</button>
       </div>
-      <small>El archivo debe permitir acceso a quienes tengan el enlace para reproducirse desde aquí.</small>
+      <small>El enlace solo identifica el audio. Para mantenerlo privado, comparte su carpeta con la cuenta tecnica de LegalMusic como Lector.</small>
     </form>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {driveLink && canManage && <article className="work-audio-item drive-audio-item">

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { streamDriveAudio } from "../../../../../lib/drive-audio-response";
+import { streamPrivateDriveAudio } from "../../../../../lib/google-drive-service";
 import { parseDriveAudioLink } from "../../../../../lib/drive-audio";
 import { createClient } from "../../../../../lib/supabase/server";
 
@@ -51,9 +52,9 @@ export async function GET(
     return errorResponse("El enlace de audio de esta obra ya no está disponible.", 404);
   }
 
-  return streamDriveAudio(
-    driveLink.downloadUrl,
-    request.headers.get("range"),
-    "inline",
-  );
+  if (process.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON_BASE64) {
+    return streamPrivateDriveAudio(driveLink.fileId, request.headers.get("range"));
+  }
+
+  return streamDriveAudio(driveLink.downloadUrl, request.headers.get("range"), "inline");
 }

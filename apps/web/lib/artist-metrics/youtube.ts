@@ -22,6 +22,16 @@ function oauthConfig() {
   return { clientId, clientSecret, redirectUri };
 }
 
+export function isYoutubeConfigured() {
+  try {
+    secretKey();
+    oauthConfig();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function youtubeOAuthUrl(input: { studioId: string; personId: string; userId: string; nonce: string }) {
   const { clientId, redirectUri } = oauthConfig();
   const payload = Buffer.from(JSON.stringify({ ...input, exp: Date.now() + 10 * 60_000 })).toString("base64url");

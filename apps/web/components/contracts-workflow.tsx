@@ -340,7 +340,22 @@ export function ContractsWorkflow() {
   useEffect(() => {
     setPeople([]);
     setPeopleLoaded(false);
+    setSelected(null);
+    setEditorOpen(false);
+    setEditing(null);
   }, [activeStudio?.id]);
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) {
+        setEditorOpen(false);
+        setError(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editorOpen, busy]);
 
   const loadPeople = useCallback(async () => {
     if (!activeStudio || peopleLoaded) return;

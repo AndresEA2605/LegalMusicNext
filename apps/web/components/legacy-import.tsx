@@ -80,7 +80,7 @@ export function LegacyImport() {
         {prepared.synthesizedClients > 0 && <p>{prepared.synthesizedClients} contactos de clientes se crearán automáticamente para conservar sus relaciones con contratos.</p>}
         {prepared.warnings.map((warning) => <p key={warning} className="legacy-import-message--warning">{warning}</p>)}
         <p>La importación es atómica: si falla una validación de Supabase, no se guarda ningún registro. Este respaldo solo se puede importar una vez por estudio.</p>
-        <button type="button" className="btn btn-primary" disabled={busy || !canImport} onClick={() => void importData()}>
+        <button type="button" className="primary-button" disabled={busy || !canImport} onClick={() => void importData()}>
           {busy ? "Importando…" : "Importar en este estudio"}
         </button>
       </div>}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { formatDate } from "../lib/formatting";
 import { parseDriveAudioLink } from "../lib/drive-audio";
@@ -13,6 +13,7 @@ import { RoleChoices, SelectOrCustom } from "./form-choice-fields";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 import { WorkAudioPanel } from "./work-audio-panel";
+import { WorksExcelImport } from "./works-excel-import";
 import { useCatalogAudioPlayer } from "./catalog-audio-player";
 
 type Work = {
@@ -48,8 +49,15 @@ const emptyWork: WorkDraft = {
   genre: "", release_date: "", language: "", isrc: "", iswc: "",
   description: "", notes: "",
 };
-const pageSize = 20;
 const workSteps = ["Identidad", "Detalles", "Participantes", "Revisión"];
+const workStatusOrder = ["lanzada", "en_proceso", "borrador", "archivada"] as const;
+const workStatusTitles: Record<string, string> = {
+  lanzada: "Lanzadas",
+  en_proceso: "En proceso",
+  borrador: "Borrador",
+  archivada: "Archivadas",
+};
+const signedContractStatuses = new Set(["firmado", "en_ejecucion", "completado"]);
 const workStepDescriptions = [
   "Título principal, tipo de lanzamiento, género y estado actual.",
   "Fecha de lanzamiento, idioma y códigos oficiales (opcionales).",
@@ -120,21 +128,28 @@ export function WorksWorkflow() {
   const { activeStudio, userId } = useStudio();
   const canManageWorks = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const [works, setWorks] = useState<Work[]>([]);
+  const [signedWorkIds, setSignedWorkIds] = useState<Set<string>>(new Set());
+  const [contractTitlesByWork, setContractTitlesByWork] = useState<Map<string, string[]>>(new Map());
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [peopleLoaded, setPeopleLoaded] = useState(false);
-  const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [page, setPage] = useState(0);
+  const [signedFilter, setSignedFilter] = useState<"" | "signed" | "unsigned">("");
+  const [isrcFilter, setIsrcFilter] = useState<"" | "with_isrc" | "without_isrc">("");
+  const [groupBy, setGroupBy] = useState<"status" | "signed" | "isrc" | "artist" | "none">("artist");
+  const [workArtistNames, setWorkArtistNames] = useState<Map<string, string[]>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [excelOpen, setExcelOpen] = useState(false);
   const [editing, setEditing] = useState<Work | null>(null);
   const [draft, setDraft] = useState<WorkDraft>(emptyWork);
   const [step, setStep] = useState(0);
   const [participants, setParticipants] = useState<ParticipantDraft[]>([]);
+  const [loadingParticipants, setLoadingParticipants] = useState(false);
+  const [loadingPlayWorkId, setLoadingPlayWorkId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Work | null>(null);
   const { track: playback, loading: playbackLoading, playing: playbackPlaying, playTrack, toggle: togglePlayback, close: closePlayback } = useCatalogAudioPlayer();
@@ -162,7 +177,6 @@ export function WorksWorkflow() {
   useEffect(() => {
     const timeout = window.setTimeout(() => {
       setDebouncedSearch(search.trim());
-      setPage(0);
     }, 250);
     return () => window.clearTimeout(timeout);
   }, [search]);
@@ -175,28 +189,76 @@ export function WorksWorkflow() {
     try {
       const supabase = createClient();
       let request = supabase.from("works")
-        .select("id, title, alternative_title, status, allow_downloads, audio_drive_url, work_type, genre, release_date, language, isrc, iswc, description, notes", { count: "exact" })
+        .select("id, title, alternative_title, status, allow_downloads, audio_drive_url, work_type, genre, release_date, language, isrc, iswc, description, notes")
         .eq("studio_id", activeStudio.id);
-      if (debouncedSearch) request = request.ilike("title", `%${debouncedSearch}%`);
-      if (statusFilter) request = request.eq("status", statusFilter);
-      const { data, error: queryError, count } = await request
-        .order("title", { ascending: true })
-        .range(page * pageSize, (page + 1) * pageSize - 1);
+
+      const contractPromise = activeStudio.role !== "collaborator"
+        ? supabase.from("contract_works")
+          .select("work_id, contracts(title, status)")
+          .eq("studio_id", activeStudio.id)
+        : Promise.resolve({ data: [], error: null });
+      const participantsPromise = supabase.from("work_participants")
+        .select("work_id, person_id")
+        .eq("studio_id", activeStudio.id);
+
+      const [{ data, error: queryError }, contractRes, { data: participantRows, error: participantsError }] = await Promise.all([
+        request.order("title", { ascending: true }).limit(500),
+        contractPromise,
+        participantsPromise,
+      ]);
       if (queryError) throw queryError;
+      if (participantsError) throw participantsError;
+      const personIds = [...new Set((participantRows ?? []).map((participant) => participant.person_id))];
+      const peopleResult = personIds.length
+        ? await supabase.from("people").select("id, display_name").eq("studio_id", activeStudio.id).in("id", personIds)
+        : { data: [], error: null };
+      if (peopleResult.error) throw peopleResult.error;
+      const peopleById = new Map((peopleResult.data ?? []).map((person) => [person.id, person.display_name]));
+      const nextArtistNames = new Map<string, string[]>();
+      for (const participant of participantRows ?? []) {
+        const artistName = peopleById.get(participant.person_id);
+        if (artistName) nextArtistNames.set(participant.work_id, [...(nextArtistNames.get(participant.work_id) ?? []), artistName]);
+      }
       if (requestId === loadRequestId.current) {
+        const nextSigned = new Set<string>();
+        const nextTitles = new Map<string, string[]>();
+        if (!contractRes.error && Array.isArray(contractRes.data)) {
+          for (const link of contractRes.data as Array<{
+            work_id: string;
+            contracts: { title?: string; status?: string } | Array<{ title?: string; status?: string }> | null;
+          }>) {
+            const contractList = Array.isArray(link.contracts)
+              ? link.contracts
+              : link.contracts
+                ? [link.contracts]
+                : [];
+            for (const contract of contractList) {
+              if (contract.status && signedContractStatuses.has(contract.status)) {
+                nextSigned.add(link.work_id);
+                if (contract.title) {
+                  nextTitles.set(link.work_id, [...(nextTitles.get(link.work_id) ?? []), contract.title]);
+                }
+              }
+            }
+          }
+        }
         setWorks((data ?? []) as Work[]);
-        setTotal(count ?? 0);
+        setWorkArtistNames(nextArtistNames);
+        setSignedWorkIds(nextSigned);
+        setContractTitlesByWork(nextTitles);
       }
     } catch (loadError) {
       if (requestId === loadRequestId.current) {
         setError(errorText(loadError));
         setWorks([]);
-        setTotal(0);
+        setWorkArtistNames(new Map());
+        setSignedWorkIds(new Set());
+        setContractTitlesByWork(new Map());
       }
     } finally {
       if (requestId === loadRequestId.current) setLoading(false);
     }
-  }, [activeStudio, page, debouncedSearch, statusFilter]);
+  }, [activeStudio]);
 
   useEffect(() => {
     void loadWorks();
@@ -209,8 +271,22 @@ export function WorksWorkflow() {
 
   useEffect(() => {
     setSelected(null);
+    setEditorOpen(false);
+    setExcelOpen(false);
+    setEditing(null);
+    setLoadingParticipants(false);
+    setLoadingPlayWorkId(null);
     if (playback) closePlayback();
   }, [activeStudio?.id, closePlayback]);
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) setEditorOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editorOpen, busy]);
 
   useEffect(() => () => { playRequestId.current += 1; }, []);
 
@@ -233,6 +309,7 @@ export function WorksWorkflow() {
 
   function startCreate() {
     setEditing(null);
+    setLoadingParticipants(false);
     setError(null);
     setNotice(null);
     setEditorOpen(true);
@@ -250,6 +327,7 @@ export function WorksWorkflow() {
       description: work.description ?? "", notes: work.notes ?? "",
     });
     setParticipants([]);
+    setLoadingParticipants(true);
     setError(null);
     setNotice(null);
     setEditorOpen(true);
@@ -268,11 +346,14 @@ export function WorksWorkflow() {
       }))));
     } catch (loadError) {
       setError(errorText(loadError));
+    } finally {
+      setLoadingParticipants(false);
     }
   }
 
   async function saveWork(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loadingParticipants || busy) return;
     if (step < workSteps.length - 1) {
       const stepError = validateStep(step);
       if (stepError) {
@@ -315,7 +396,7 @@ export function WorksWorkflow() {
       if (result.error) throw result.error;
 
       const workId = result.data.id;
-      const nextEditing = { ...payload, id: workId } as Work;
+      const nextEditing = { ...payload, id: workId, audio_drive_url: editing?.audio_drive_url ?? null } as Work;
       const validParticipants = participants.filter((participant) => participant.person_id);
       if (validParticipants.length) {
         const rows = validParticipants.map((participant) => ({
@@ -347,6 +428,7 @@ export function WorksWorkflow() {
       }
 
       setEditorOpen(false);
+      setSelected((current) => current?.id === workId ? nextEditing : current);
       if (!editing) {
         clearDraft();
         setDraft(emptyWork);
@@ -354,7 +436,6 @@ export function WorksWorkflow() {
         setStep(0);
       }
       setNotice(editing ? "Obra actualizada." : "Obra creada.");
-      setPage(0);
       await loadWorks();
     } catch (saveError) {
       setError(errorText(saveError));
@@ -427,6 +508,7 @@ export function WorksWorkflow() {
 
     if (!activeStudio) return;
     const requestId = ++playRequestId.current;
+    setLoadingPlayWorkId(work.id);
     setError(null);
     try {
       const driveLink = work.audio_drive_url ? parseDriveAudioLink(work.audio_drive_url) : null;
@@ -463,79 +545,243 @@ export function WorksWorkflow() {
       if (requestId === playRequestId.current) playTrack({ workId: work.id, title: work.title, fileName: file.file_name, src });
     } catch (playError) {
       if (requestId === playRequestId.current) setError(playError instanceof Error ? playError.message : "No se pudo cargar el audio.");
+    } finally {
+      if (requestId === playRequestId.current) setLoadingPlayWorkId((current) => current === work.id ? null : current);
     }
+  }
+
+  const catalogStats = useMemo(() => {
+    let signed = 0;
+    let withIsrc = 0;
+    const byStatus: Record<string, number> = { borrador: 0, en_proceso: 0, lanzada: 0, archivada: 0 };
+    for (const work of works) {
+      if (signedWorkIds.has(work.id)) signed += 1;
+      if (work.isrc?.trim()) withIsrc += 1;
+      byStatus[work.status] = (byStatus[work.status] ?? 0) + 1;
+    }
+    return {
+      total: works.length,
+      signed,
+      unsigned: works.length - signed,
+      withIsrc,
+      withoutIsrc: works.length - withIsrc,
+      byStatus,
+    };
+  }, [works, signedWorkIds]);
+
+  const filteredWorks = useMemo(() => works.filter((work) => {
+    if (statusFilter && work.status !== statusFilter) return false;
+    const isSigned = signedWorkIds.has(work.id);
+    if (signedFilter === "signed" && !isSigned) return false;
+    if (signedFilter === "unsigned" && isSigned) return false;
+    const hasIsrc = Boolean(work.isrc?.trim());
+    if (isrcFilter === "with_isrc" && !hasIsrc) return false;
+    if (isrcFilter === "without_isrc" && hasIsrc) return false;
+    const query = debouncedSearch.trim().toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (query) {
+      const titleMatches = work.title.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(query);
+      const artistMatches = (workArtistNames.get(work.id) ?? []).some((name) => name.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(query));
+      if (!titleMatches && !artistMatches) return false;
+    }
+    return true;
+  }), [works, statusFilter, signedFilter, isrcFilter, signedWorkIds, debouncedSearch, workArtistNames]);
+
+  const workSections = useMemo(() => {
+    if (groupBy === "none") {
+      return [{ id: "all", label: "Todas las obras", items: filteredWorks }];
+    }
+    if (groupBy === "signed") {
+      const signedItems = filteredWorks.filter((work) => signedWorkIds.has(work.id));
+      const unsignedItems = filteredWorks.filter((work) => !signedWorkIds.has(work.id));
+      return [
+        { id: "signed", label: "Ya firmadas (con contrato activo/firmado)", items: signedItems },
+        { id: "unsigned", label: "Sin contrato firmado", items: unsignedItems },
+      ].filter((section) => section.items.length > 0);
+    }
+    if (groupBy === "isrc") {
+      const withIsrcItems = filteredWorks.filter((work) => Boolean(work.isrc?.trim()));
+      const withoutIsrcItems = filteredWorks.filter((work) => !work.isrc?.trim());
+      return [
+        { id: "with_isrc", label: "Con código ISRC", items: withIsrcItems },
+        { id: "without_isrc", label: "Sin código ISRC", items: withoutIsrcItems },
+      ].filter((section) => section.items.length > 0);
+    }
+    if (groupBy === "artist") {
+      const artistNames = [...new Set(filteredWorks.flatMap((work) => workArtistNames.get(work.id) ?? []))]
+        .sort((left, right) => left.localeCompare(right, "es"));
+      const sections = artistNames.map((artistName, index) => ({
+        id: `artist-${index}`,
+        label: artistName,
+        items: filteredWorks.filter((work) => workArtistNames.get(work.id)?.includes(artistName)),
+      }));
+      const withoutArtists = filteredWorks.filter((work) => !workArtistNames.has(work.id));
+      if (withoutArtists.length) sections.push({ id: "artist-unassigned", label: "Sin artista vinculado", items: withoutArtists });
+      return sections;
+    }
+    return workStatusOrder
+      .map((statusKey) => ({
+        id: statusKey,
+        label: workStatusTitles[statusKey] ?? statusKey,
+        items: filteredWorks.filter((work) => work.status === statusKey),
+      }))
+      .filter((section) => section.items.length > 0);
+  }, [filteredWorks, groupBy, signedWorkIds, workArtistNames]);
+
+  const hasActiveFilters = Boolean(search || statusFilter || signedFilter || isrcFilter);
+
+  function renderWorkCard(work: Work) {
+    const isSigned = signedWorkIds.has(work.id);
+    const signedContracts = contractTitlesByWork.get(work.id) ?? [];
+    const hasIsrc = Boolean(work.isrc?.trim());
+    return (
+      <article className={`work-card ${selected?.id === work.id ? "work-card-open" : ""}`} key={work.id}>
+        <div className="work-card-top">
+        <button type="button" className="work-card-trigger" onClick={() => setSelected(selected?.id === work.id ? null : work)} aria-expanded={selected?.id === work.id} aria-label={`${selected?.id === work.id ? "Ocultar detalles de" : "Ver detalles de"} ${work.title}`}>
+          <span className="work-card-cover" aria-hidden="true"><span>♫</span><small>{work.release_date ? new Date(`${work.release_date}T00:00:00`).getFullYear() : "LM"}</small></span>
+          <span className="work-card-info">
+            <span className="work-card-topline">
+              <span className="work-card-type">{work.work_type || "Obra musical"}</span>
+              <span className={`status-pill status-${work.status}`}>{work.status === "en_proceso" ? "En proceso" : work.status === "lanzada" ? "Lanzada" : work.status === "archivada" ? "Archivada" : "Borrador"}</span>
+            </span>
+            <strong>{work.title}</strong>
+            {work.alternative_title && <small className="work-card-alternative">{work.alternative_title}</small>}
+            <span className="work-card-genre">{work.genre || "Género sin definir"}</span>
+            <span className="work-card-badges">
+              <span className={`work-meta-badge ${isSigned ? "is-signed" : "is-unsigned"}`}>
+                {isSigned ? "✓ Firmada" : "Sin firmar"}
+              </span>
+              <span className={`work-meta-badge ${hasIsrc ? "is-has-isrc" : "is-no-isrc"}`}>
+                {hasIsrc ? `ISRC · ${work.isrc}` : "Sin ISRC"}
+              </span>
+            </span>
+            <span className="work-card-footer">
+              <span>{work.release_date ? `Fecha · ${formatDate(work.release_date, true)}` : "Sin fecha"}</span>
+              <span className="work-card-code">
+                {signedContracts.length > 0
+                  ? signedContracts[0]
+                  : work.iswc
+                    ? `ISWC · ${work.iswc}`
+                    : work.audio_drive_url
+                      ? "Audio Drive listo"
+                      : "Sin audio Drive"}
+              </span>
+            </span>
+          </span>
+          <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "⌃" : "↗"}</span>
+        </button>
+        <button
+          type="button"
+          className={`work-card-play ${playback?.workId === work.id && playbackPlaying ? "is-playing" : ""}`}
+          aria-label={playback?.workId === work.id && playbackPlaying ? `Pausar ${work.title}` : `Reproducir ${work.title}`}
+          title={playback?.workId === work.id && playbackPlaying ? "Pausar" : "Reproducir tema"}
+          disabled={loadingPlayWorkId === work.id || (playbackLoading && playback?.workId === work.id)}
+          onClick={() => void playWork(work)}
+        >{loadingPlayWorkId === work.id || (playbackLoading && playback?.workId === work.id) ? "…" : playback?.workId === work.id && playbackPlaying ? "Ⅱ" : "▶"}</button>
+        </div>
+        {selected?.id === work.id && <div className="record-detail">
+          {work.alternative_title && <p><b>Título alternativo:</b> {work.alternative_title}</p>}
+          {signedContracts.length > 0 && <p><b>Contratos firmados:</b> {signedContracts.join(" · ")}</p>}
+          {work.release_date && <p><b>Fecha:</b> {work.release_date}</p>}
+          {work.language && <p><b>Idioma:</b> {work.language}</p>}
+          {work.description && <p><b>Descripción:</b> {work.description}</p>}
+          {work.notes && <p><b>Notas:</b> {work.notes}</p>}
+          <WorkAudioPanel
+            studioId={activeStudio?.id ?? ""}
+            workId={work.id}
+            canManage={canManageWorks}
+            allowDownloads={false}
+            userId={userId}
+            audioDriveUrl={work.audio_drive_url}
+            onDriveUrlChange={(audioDriveUrl) => {
+              setWorks((current) => current.map((item) => item.id === work.id ? { ...item, audio_drive_url: audioDriveUrl } : item));
+              setSelected((current) => current?.id === work.id ? { ...current, audio_drive_url: audioDriveUrl } : current);
+            }}
+          />
+          <div className="record-actions"><button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button><button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button></div>
+        </div>}
+      </article>
+    );
   }
 
   return <div className="content module-content works-page">
     <div className="welcome-row">
-    <div><p className="eyebrow">CATÁLOGO MUSICAL</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Tu repertorio, sus créditos y derechos en un solo lugar.</p></div>
-      <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button>
+      <div><p className="eyebrow">CATÁLOGO MUSICAL</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Tu repertorio separado por firma, código ISRC y etapa de proceso.</p></div>
+      <div className="works-heading-actions">
+        {canManageWorks && <button className="secondary-button" type="button" onClick={() => { setError(null); setNotice(null); setExcelOpen(true); }}>⇧ Importar Excel</button>}
+        <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button>
+      </div>
     </div>
     <section className="workflow-panel works-panel" aria-label="Catálogo de obras">
       <div className="works-panel-heading">
-        <div><p className="eyebrow">BIBLIOTECA</p><h2>Tu catálogo</h2><p>Encuentra y administra tus lanzamientos y composiciones.</p></div>
-        <span className="works-total"><b>{total}</b><span>{total === 1 ? "obra" : "obras"}</span></span>
+        <div><p className="eyebrow">BIBLIOTECA</p><h2>Tu catálogo</h2><p>Encuentra y organiza lanzamientos por contrato firmado, ISRC y proceso.</p></div>
+        <span className="works-total"><b>{filteredWorks.length}</b><span>{filteredWorks.length === 1 ? "obra" : "obras"}</span></span>
       </div>
       <div className="workflow-toolbar works-toolbar">
-        <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar obras" placeholder="Buscar por título…" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        <label className="filter-label"><span>Estado</span>
-          <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
-            <option value="">Todos</option><option value="borrador">Borrador</option><option value="en_proceso">En proceso</option><option value="lanzada">Lanzada</option><option value="archivada">Archivada</option>
+        <label className="workflow-search"><span aria-hidden="true">{"\u2315"}</span><input aria-label="Buscar obras por titulo o artista" placeholder="Buscar por titulo o artista..." value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <label className="filter-label"><span>Proceso</span>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">Todos ({catalogStats.total})</option>
+            <option value="lanzada">Lanzada ({catalogStats.byStatus.lanzada ?? 0})</option>
+            <option value="en_proceso">En proceso ({catalogStats.byStatus.en_proceso ?? 0})</option>
+            <option value="borrador">Borrador ({catalogStats.byStatus.borrador ?? 0})</option>
+            <option value="archivada">Archivada ({catalogStats.byStatus.archivada ?? 0})</option>
           </select>
         </label>
-        {(search || statusFilter) && <button type="button" className="works-clear-filters" onClick={() => { setSearch(""); setStatusFilter(""); setPage(0); }}>Limpiar filtros</button>}
-        <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${total} ${total === 1 ? "resultado" : "resultados"}`}</span>
+        <label className="filter-label"><span>Separar por</span>
+          <select value={groupBy} onChange={(event) => setGroupBy(event.target.value as "status" | "signed" | "isrc" | "artist" | "none")}>
+            <option value="status">Etapa de proceso</option>
+            <option value="artist">Artista</option>
+            <option value="signed">Firmadas vs. Sin firmar</option>
+            <option value="isrc">Con ISRC vs. Sin ISRC</option>
+            <option value="none">Lista continua</option>
+          </select>
+        </label>
+        {hasActiveFilters && <button type="button" className="works-clear-filters" onClick={() => { setSearch(""); setStatusFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Limpiar filtros</button>}
+        <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${filteredWorks.length} ${filteredWorks.length === 1 ? "resultado" : "resultados"}`}</span>
       </div>
+      {!loading && works.length > 0 && (
+        <div className="works-quick-summary" aria-label="Filtros por firma e ISRC">
+          <div className="works-segment-group" role="group" aria-label="Estado de firma">
+            <span className="works-filter-caption">Firma:</span>
+            <button type="button" className={`works-filter-pill ${signedFilter === "" ? "is-active" : ""}`} onClick={() => setSignedFilter("")}>Todas</button>
+            <button type="button" className={`works-filter-pill ${signedFilter === "signed" ? "is-active" : ""}`} onClick={() => setSignedFilter((current) => current === "signed" ? "" : "signed")}>✓ Firmadas ({catalogStats.signed})</button>
+            <button type="button" className={`works-filter-pill ${signedFilter === "unsigned" ? "is-active" : ""}`} onClick={() => setSignedFilter((current) => current === "unsigned" ? "" : "unsigned")}>Sin firmar ({catalogStats.unsigned})</button>
+          </div>
+          <div className="works-segment-group" role="group" aria-label="Código ISRC">
+            <span className="works-filter-caption">ISRC:</span>
+            <button type="button" className={`works-filter-pill ${isrcFilter === "" ? "is-active" : ""}`} onClick={() => setIsrcFilter("")}>Todos</button>
+            <button type="button" className={`works-filter-pill ${isrcFilter === "with_isrc" ? "is-active" : ""}`} onClick={() => setIsrcFilter((current) => current === "with_isrc" ? "" : "with_isrc")}>Con ISRC ({catalogStats.withIsrc})</button>
+            <button type="button" className={`works-filter-pill ${isrcFilter === "without_isrc" ? "is-active" : ""}`} onClick={() => setIsrcFilter((current) => current === "without_isrc" ? "" : "without_isrc")}>Sin ISRC ({catalogStats.withoutIsrc})</button>
+          </div>
+        </div>
+      )}
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
       {loading ? <LoadingState label="Cargando tu catálogo…" rows={4} />
-        : works.length === 0 ? <div className="works-empty-state"><span className="works-empty-art" aria-hidden="true">♫</span><p className="eyebrow">{search || statusFilter ? "SIN RESULTADOS" : "EMPIEZA TU CATÁLOGO"}</p><h2>{search || statusFilter ? "No encontramos esa obra" : "Tu música merece un buen catálogo"}</h2><p>{search || statusFilter ? "Prueba con otro título o quita los filtros para ver todas tus obras." : "Registra canciones, créditos y porcentajes para tener toda la información organizada."}</p>{search || statusFilter ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); }}>Ver todas las obras</button> : <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button>}</div>
-        : <div className="works-grid" aria-live="polite">{works.map((work) => <article className={`work-card ${selected?.id === work.id ? "work-card-open" : ""}`} key={work.id}>
-          <button type="button" className="work-card-trigger" onClick={() => setSelected(selected?.id === work.id ? null : work)} aria-expanded={selected?.id === work.id} aria-label={`${selected?.id === work.id ? "Ocultar detalles de" : "Ver detalles de"} ${work.title}`}>
-            <span className="work-card-cover" aria-hidden="true"><span>♫</span><small>{work.release_date ? new Date(`${work.release_date}T00:00:00`).getFullYear() : "LM"}</small></span>
-            <span className="work-card-info">
-              <span className="work-card-topline"><span className="work-card-type">{work.work_type || "Obra musical"}</span><span className={`status-pill status-${work.status}`}>{work.status === "en_proceso" ? "En proceso" : work.status === "lanzada" ? "Lanzada" : work.status === "archivada" ? "Archivada" : "Borrador"}</span></span>
-              <strong>{work.title}</strong>
-              {work.alternative_title && <small className="work-card-alternative">{work.alternative_title}</small>}
-              <span className="work-card-genre">{work.genre || "Género sin definir"}</span>
-              <span className="work-card-footer"><span>{work.release_date ? `Lanzamiento · ${formatDate(work.release_date, true)}` : "Sin fecha de lanzamiento"}</span><span className="work-card-code">{work.isrc ? `ISRC · ${work.isrc}` : work.iswc ? `ISWC · ${work.iswc}` : "Sin código"}</span></span>
-            </span>
-            <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "⌃" : "↗"}</span>
-          </button>
-          <button
-            type="button"
-            className={`work-card-play ${playback?.workId === work.id && playbackPlaying ? "is-playing" : ""}`}
-            aria-label={playback?.workId === work.id && playbackPlaying ? `Pausar ${work.title}` : `Reproducir ${work.title}`}
-            title={playback?.workId === work.id && playbackPlaying ? "Pausar" : "Reproducir tema"}
-            disabled={playbackLoading && playback?.workId === work.id}
-            onClick={() => void playWork(work)}
-          >{playbackLoading && playback?.workId === work.id ? "…" : playback?.workId === work.id && playbackPlaying ? "Ⅱ" : "▶"}</button>
-          {selected?.id === work.id && <div className="record-detail">
-            {work.alternative_title && <p><b>Título alternativo:</b> {work.alternative_title}</p>}
-            {work.release_date && <p><b>Lanzamiento:</b> {work.release_date}</p>}
-            {work.language && <p><b>Idioma:</b> {work.language}</p>}
-            {work.description && <p><b>Descripción:</b> {work.description}</p>}
-            <WorkAudioPanel
-              studioId={activeStudio?.id ?? ""}
-              workId={work.id}
-              canManage={canManageWorks}
-              allowDownloads={false}
-              userId={userId}
-              audioDriveUrl={work.audio_drive_url}
-              onDriveUrlChange={(audioDriveUrl) => {
-                setWorks((current) => current.map((item) => item.id === work.id ? { ...item, audio_drive_url: audioDriveUrl } : item));
-                setSelected((current) => current?.id === work.id ? { ...current, audio_drive_url: audioDriveUrl } : current);
-              }}
-            />
-            <div className="record-actions"><button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button><button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button></div>
-          </div>}
-        </article>)}</div>}
-      {total > pageSize && <nav className="pagination" aria-label="Paginación de obras"><button className="secondary-button" type="button" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1} de {Math.ceil(total / pageSize)}</span><button className="secondary-button" type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
+        : filteredWorks.length === 0 ? <div className="works-empty-state"><span className="works-empty-art" aria-hidden="true">♫</span><p className="eyebrow">{hasActiveFilters ? "SIN RESULTADOS" : "EMPIEZA TU CATÁLOGO"}</p><h2>{hasActiveFilters ? "No encontramos obras con esos filtros" : "Tu música merece un buen catálogo"}</h2><p>{hasActiveFilters ? "Prueba otro nombre o limpia alguno de los filtros." : "Registra canciones, créditos y porcentajes, o sube un Excel con tu catálogo."}</p>{hasActiveFilters ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Ver todas las obras</button> : <div className="works-empty-actions">{canManageWorks && <button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>⇧ Importar Excel</button>}<button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button></div>}</div>
+        : <div className="works-sections-stack" aria-live="polite">
+          {workSections.map((section) => (
+            <section className="works-group-section" key={section.id} aria-label={section.label}>
+              {groupBy !== "none" && (
+                <header className="works-group-header">
+                  <div className="works-group-title">
+                    <i className={`works-group-dot dot-${section.id}`} aria-hidden="true" />
+                    <h3>{section.label}</h3>
+                  </div>
+                  <span className="works-group-count">{section.items.length} {section.items.length === 1 ? "obra" : "obras"}</span>
+                </header>
+              )}
+              <div className="works-grid">
+                {section.items.map((work) => renderWorkCard(work))}
+              </div>
+            </section>
+          ))}
+        </div>}
     </section>
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
       <section className="workflow-editor workflow-editor-wide" role="dialog" aria-modal="true" aria-labelledby="work-editor-title">
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR OBRA" : "NUEVA OBRA"}</p><h2 id="work-editor-title">{editing ? `Editar: ${workSteps[step]}` : "Agregar obra"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setEditorOpen(false)}>×</button></div>
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR OBRA" : "NUEVA OBRA"}</p><h2 id="work-editor-title">{editing ? `Editar: ${workSteps[step]}` : "Agregar obra"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>Ã—</button></div>
         <GuidedProgress steps={workSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} descriptions={workStepDescriptions} />
         <form className="editor-form" onSubmit={(event) => void saveWork(event)}>
           {step === 0 && <div className="wizard-content">
@@ -574,10 +820,11 @@ export function WorksWorkflow() {
                 <button type="button" className="secondary-button" disabled={people.length === 0 || participants.length >= people.length} onClick={addParticipant}>＋ Agregar participante</button>
               </div>
             </div>
-            {people.length === 0 ? <p className="inline-hint">Primero agrega personas al directorio. <Link href="/people">Ir a Artistas ↗</Link></p>
+            {loadingParticipants ? <p className="inline-hint">Cargando participantes…</p>
+              : people.length === 0 ? <p className="inline-hint">Primero agrega personas al directorio. <Link href="/people">Ir a Artistas ↗</Link></p>
               : participants.length === 0 ? <p className="inline-hint">Todavía no hay participantes vinculados. Puedes continuar sin participantes o agregar uno ahora.</p>
               : <div className="participant-list">{participants.map((participant, index) => <div className="participant-card" key={`${participant.person_id}-${index}`}>
-                <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => removeParticipant(index)}>×</button></div>
+                <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => removeParticipant(index)}>Ã—</button></div>
                 <RoleChoices label="Roles en esta obra" options={participantRoles} value={participant.roles.split(",").map((role) => role.trim()).filter(Boolean)} onChange={(roles) => updateParticipant(index, { roles: roles.join(", ") })} />
                 <div className="share-grid">{([
                   ["composition_percentage", "Composición"], ["lyrics_percentage", "Letra"],
@@ -614,5 +861,23 @@ export function WorksWorkflow() {
         </form>
       </section>
     </div>}
+
+    {activeStudio && userId && canManageWorks && (
+      <WorksExcelImport
+        studioId={activeStudio.id}
+        userId={userId}
+        open={excelOpen}
+        onClose={() => setExcelOpen(false)}
+        onPeopleAdded={() => setPeopleLoaded(false)}
+        onImported={async (count) => {
+          setExcelOpen(false);
+          setError(null);
+          setNotice(
+            `Se ${count === 1 ? "importó 1 obra" : `importaron ${count} obras`} desde Excel. Ya puedes reproducir sus enlaces de Drive.`,
+          );
+          await loadWorks();
+        }}
+      />
+    )}
   </div>;
 }
