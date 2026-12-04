@@ -31,6 +31,19 @@
   --info-border: #38bdf84d;
   --studio-accent: #1b695e;
   --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Layout tokens: tune global density here instead of per component. */
+  --lm-sidebar-width: 220px;
+  --lm-content-max: 1160px;
+  --lm-dashboard-max: 1380px;
+  --lm-page-gutter: clamp(20px, 3vw, 40px);
+  --lm-page-top: clamp(28px, 3.5vw, 44px);
+  --lm-section-gap: clamp(18px, 2vw, 26px);
+  --lm-card-padding: clamp(16px, 1.8vw, 22px);
+  --lm-control-gap: 12px;
+  --lm-control-height: 44px;
+  --lm-touch-target: 44px;
+  --lm-card-radius: 18px;
 }
 
 :root[data-theme="light"] {
@@ -5697,5 +5710,159 @@ a.dash-mov-row:hover { background: var(--accent-surface); }
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
+  }
+}
+
+/* Shared responsive guardrails for phone, tablet, and desktop layouts. */
+.workspace,
+.main-area,
+.content,
+.content > *,
+.content :is(section, article, form, fieldset),
+.workflow-panel,
+.workflow-editor,
+.wizard-content,
+.editor-grid > *,
+.topbar,
+.top-actions {
+  min-width: 0;
+}
+
+.content :is(h1, h2, h3, p, label, small, strong, b) {
+  overflow-wrap: anywhere;
+}
+
+.content :is(img, video, canvas, svg) {
+  max-width: 100%;
+}
+
+.content :is(input, select, textarea) {
+  max-width: 100%;
+}
+
+@media (min-width: 761px) and (max-width: 1080px) {
+  .workspace { grid-template-columns: 196px minmax(0, 1fr); }
+  .sidebar { padding-inline: 12px; }
+  .content,
+  .bento-dashboard { padding-inline: clamp(18px, 3vw, 30px); }
+  .content :is(.editor-grid, .studio-profile-grid, .prelaunch-form-grid, .prelaunch-metadata-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workflow-toolbar { flex-wrap: wrap; }
+}
+
+@media (max-width: 760px) {
+  html { scroll-padding-top: calc(68px + env(safe-area-inset-top)); }
+  body { min-width: 320px; }
+  .workspace { min-height: 100svh; }
+  .topbar {
+    top: env(safe-area-inset-top);
+    padding-top: 0;
+  }
+  .content,
+  .bento-dashboard {
+    padding-bottom: calc(34px + env(safe-area-inset-bottom));
+  }
+  .content :is(.editor-grid, .studio-profile-grid, .prelaunch-form-grid, .prelaunch-metadata-grid, .prelaunch-results-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .content :is(.section-heading, .panel-heading, .editor-heading, .modal-heading) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .content :is(.section-heading, .panel-heading, .editor-heading, .modal-heading) > :is(button, a) {
+    max-width: 100%;
+  }
+  .content :is(.workflow-panel, .settings-section, .personal-section, .calendar-month-card) {
+    max-width: 100%;
+  }
+  .content :is(.chart-scroll, .table-scroll, .data-table-scroll, [data-horizontal-scroll]) {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .catalog-player { bottom: max(8px, env(safe-area-inset-bottom)); }
+  .mobile-menu-layer { padding-bottom: env(safe-area-inset-bottom); }
+  .modal-backdrop { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+@media (max-width: 420px) {
+  .content :is(.editor-grid, .form-grid, .form-row, .settings-grid, .artist-metric-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .content :is(.editor-grid, .form-grid, .form-row, .settings-grid, .artist-metric-grid) > * {
+    min-width: 0;
+    grid-column: 1 / -1;
+  }
+  .content :is(.wizard-footer, .editor-footer) {
+    gap: 7px;
+  }
+  .content :is(.primary-button, .secondary-button, .danger-button) {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+/* Shared layout parameters. Breakpoints tune the tokens, components consume them. */
+.workspace { grid-template-columns: var(--lm-sidebar-width) minmax(0, 1fr); }
+.sidebar { padding-inline: calc(var(--lm-card-padding) * .75); }
+.topbar { padding-inline: var(--lm-page-gutter); }
+.content {
+  width: 100%;
+  max-width: var(--lm-content-max);
+  padding: var(--lm-page-top) var(--lm-page-gutter) calc(var(--lm-page-top) + 8px);
+}
+.bento-dashboard {
+  width: 100%;
+  max-width: var(--lm-dashboard-max);
+  margin-inline: auto;
+  padding: var(--lm-page-top) var(--lm-page-gutter) calc(var(--lm-page-top) + 8px);
+}
+.content :is(.editor-grid, .form-grid, .studio-profile-grid, .prelaunch-form-grid, .prelaunch-metadata-grid, .prelaunch-results-grid) {
+  column-gap: var(--lm-section-gap);
+  row-gap: var(--lm-control-gap);
+}
+.content :is(.workflow-panel, .settings-section, .personal-section, .calendar-month-card, .calendar-day-panel) {
+  border-radius: var(--lm-card-radius);
+}
+.content :is(.settings-section, .personal-section, .calendar-day-panel) { padding: var(--lm-card-padding); }
+
+@media (min-width: 761px) and (max-width: 1080px) {
+  :root {
+    --lm-sidebar-width: 196px;
+    --lm-page-gutter: clamp(18px, 2.5vw, 28px);
+    --lm-page-top: 30px;
+    --lm-section-gap: 18px;
+    --lm-card-padding: 17px;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --lm-page-gutter: 16px;
+    --lm-page-top: 22px;
+    --lm-section-gap: 16px;
+    --lm-card-padding: 14px;
+    --lm-control-gap: 10px;
+    --lm-card-radius: 16px;
+  }
+  .content,
+  .bento-dashboard {
+    padding: var(--lm-page-top) var(--lm-page-gutter) calc(32px + env(safe-area-inset-bottom));
+  }
+  .content button:not(.calendar-day):not(.work-card-trigger) { min-height: var(--lm-touch-target); }
+  .content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea) {
+    min-height: var(--lm-control-height);
+  }
+}
+
+@media (max-width: 420px) {
+  :root {
+    --lm-page-gutter: 13px;
+    --lm-page-top: 18px;
+    --lm-section-gap: 13px;
+    --lm-card-padding: 12px;
+    --lm-control-gap: 9px;
   }
 }

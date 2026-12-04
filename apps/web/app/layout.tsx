@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { AppFrame } from "../components/app-frame";
 import { ThemeProvider } from "../components/theme-provider";
 import "./styles.css";
@@ -6,6 +6,12 @@ import "./styles.css";
 export const metadata: Metadata = {
   title: "LegalMusic — Tu estudio",
   description: "Organiza contratos, pagos y proyectos musicales.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
