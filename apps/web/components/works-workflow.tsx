@@ -140,6 +140,7 @@ export function WorksWorkflow() {
   const [isrcFilter, setIsrcFilter] = useState<"" | "with_isrc" | "without_isrc">("");
   const [groupBy, setGroupBy] = useState<"status" | "signed" | "isrc" | "artist" | "none">("artist");
   const [workArtistNames, setWorkArtistNames] = useState<Map<string, string[]>>(new Map());
+  const [prelaunchAccessibleWorkIds, setPrelaunchAccessibleWorkIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -201,14 +202,23 @@ export function WorksWorkflow() {
       const participantsPromise = supabase.from("work_participants")
         .select("work_id, person_id")
         .eq("studio_id", activeStudio.id);
+      const ownMembershipPromise = activeStudio.role === "collaborator" && userId
+        ? supabase.from("studio_memberships").select("person_id")
+          .eq("studio_id", activeStudio.id).eq("user_id", userId).eq("status", "active").maybeSingle()
+        : Promise.resolve({ data: null, error: null });
 
-      const [{ data, error: queryError }, contractRes, { data: participantRows, error: participantsError }] = await Promise.all([
+      const [{ data, error: queryError }, contractRes, { data: participantRows, error: participantsError }, ownMembership] = await Promise.all([
         request.order("title", { ascending: true }).limit(500),
         contractPromise,
         participantsPromise,
+        ownMembershipPromise,
       ]);
       if (queryError) throw queryError;
       if (participantsError) throw participantsError;
+      if (ownMembership.error) throw ownMembership.error;
+      const linkedWorkIds = activeStudio.role === "collaborator" && ownMembership.data?.person_id
+        ? new Set((participantRows ?? []).filter((participant) => participant.person_id === ownMembership.data?.person_id).map((participant) => participant.work_id))
+        : new Set<string>();
       const personIds = [...new Set((participantRows ?? []).map((participant) => participant.person_id))];
       const peopleResult = personIds.length
         ? await supabase.from("people").select("id, display_name").eq("studio_id", activeStudio.id).in("id", personIds)
@@ -245,6 +255,7 @@ export function WorksWorkflow() {
         }
         setWorks((data ?? []) as Work[]);
         setWorkArtistNames(nextArtistNames);
+        setPrelaunchAccessibleWorkIds(linkedWorkIds);
         setSignedWorkIds(nextSigned);
         setContractTitlesByWork(nextTitles);
       }
@@ -253,13 +264,14 @@ export function WorksWorkflow() {
         setError(errorText(loadError));
         setWorks([]);
         setWorkArtistNames(new Map());
+        setPrelaunchAccessibleWorkIds(new Set());
         setSignedWorkIds(new Set());
         setContractTitlesByWork(new Map());
       }
     } finally {
       if (requestId === loadRequestId.current) setLoading(false);
     }
-  }, [activeStudio]);
+  }, [activeStudio, userId]);
 
   useEffect(() => {
     void loadWorks();
@@ -704,7 +716,11 @@ export function WorksWorkflow() {
               setSelected((current) => current?.id === work.id ? { ...current, audio_drive_url: audioDriveUrl } : current);
             }}
           />
-          <div className="record-actions"><button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button><button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button></div>
+          <div className="record-actions">
+            {(canManageWorks || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`} target="_blank" rel="noopener noreferrer">Modo de prelanzamiento <span aria-hidden="true">↗</span></Link>}
+            <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button>
+            <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>
+          </div>
         </div>}
       </article>
     );

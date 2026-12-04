@@ -5,5 +5,8 @@ import { WorkspaceShell } from "./workspace-shell";
 
 export function AppFrame({ children }: Readonly<{ children: React.ReactNode }>) {
   const pathname = usePathname();
-  return pathname === "/access" || pathname === "/listen" ? children : <WorkspaceShell>{children}</WorkspaceShell>;
+  const isStandalonePrelaunch = pathname.startsWith("/prelaunch/");
+  return pathname === "/access" || pathname === "/listen" || isStandalonePrelaunch
+    ? children
+    : <WorkspaceShell>{children}</WorkspaceShell>;
 }
