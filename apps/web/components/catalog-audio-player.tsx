@@ -92,6 +92,72 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
     }
   }, [volume]);
 
+  const seek = useCallback((seconds: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.currentTime = Math.min(audio.duration || 0, Math.max(0, audio.currentTime + seconds));
+  }, []);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !track) return;
+    if (typeof MediaMetadata !== "undefined") {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.title,
+        artist: "LegalMusic",
+        album: track.fileName,
+      });
+    }
+
+    const session = navigator.mediaSession;
+    const audio = audioRef.current;
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ["play", () => {
+        prepareAudio();
+        if (audio?.paused) {
+          setError(null);
+          void audio.play().catch(() => setError("No se pudo reproducir este audio. Inténtalo de nuevo."));
+        }
+      }],
+      ["pause", () => audio?.pause()],
+      ["seekbackward", (details) => seek(-(details.seekOffset ?? 10))],
+      ["seekforward", (details) => seek(details.seekOffset ?? 10)],
+      ["seekto", (details) => {
+        if (audio && Number.isFinite(details.seekTime)) {
+          audio.currentTime = Math.min(audio.duration || 0, Math.max(0, details.seekTime ?? 0));
+        }
+      }],
+    ];
+
+    for (const [action, handler] of handlers) {
+      try { session.setActionHandler(action, handler); } catch { /* Some browsers do not support every action. */ }
+    }
+
+    return () => {
+      session.metadata = null;
+      session.playbackState = "none";
+      for (const [action] of handlers) {
+        try { session.setActionHandler(action, null); } catch { /* Ignore unsupported actions. */ }
+      }
+    };
+  }, [track, prepareAudio, seek]);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    navigator.mediaSession.playbackState = track ? (playing ? "playing" : "paused") : "none";
+  }, [track, playing]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !audio || !Number.isFinite(duration) || duration <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate: audio.playbackRate,
+        position: Math.min(currentTime, duration),
+      });
+    } catch { /* Position controls are optional and may be unsupported. */ }
+  }, [currentTime, duration]);
+
   const playTrack = useCallback((nextTrack: CatalogTrack) => {
     prepareAudio();
     const audio = audioRef.current;
@@ -129,12 +195,6 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
     setCurrentTime(0);
     setDuration(0);
     setError(null);
-  }, []);
-
-  const seek = useCallback((seconds: number) => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.currentTime = Math.min(audio.duration || 0, Math.max(0, audio.currentTime + seconds));
   }, []);
 
   const setVolume = useCallback((nextVolume: number) => {
