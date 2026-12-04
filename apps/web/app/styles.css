@@ -2215,6 +2215,126 @@ a { color: inherit; }
   }
 }
 
+/* Mobile layout for the audio player and share-link actions. */
+@media (max-width: 760px) {
+  .drive-audio-controls {
+    grid-template-columns: 38px 42px 38px minmax(0, 1fr) auto;
+    grid-template-areas: "back play forward current ." "seek seek seek seek duration";
+    gap: 10px 7px;
+  }
+  .drive-audio-controls > :nth-child(1) { grid-area: back; }
+  .drive-audio-controls > :nth-child(2) { grid-area: play; }
+  .drive-audio-controls > :nth-child(3) { grid-area: forward; }
+  .drive-audio-controls > :nth-child(4) { grid-area: current; }
+  .drive-audio-controls > :nth-child(5) { grid-area: seek; min-width: 0; }
+  .drive-audio-controls > :nth-child(6) { grid-area: duration; }
+  .audio-share-list li {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "meta" "download" "actions";
+    align-items: stretch;
+    gap: 8px;
+  }
+  .audio-share-download-setting { width: 100%; padding: 3px 2px; }
+  .audio-share-link-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .audio-share-link-actions .text-button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    text-align: center;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 380px) {
+  .drive-audio-controls { grid-template-columns: 36px 40px 36px minmax(0, 1fr) auto; gap: 9px 5px; }
+  .audio-share-link-actions { gap: 6px; }
+  .audio-share-link-actions .text-button { padding-inline: 5px; font-size: 12px; }
+}
+
+/* Keep playback and sharing controls readable in narrow catalog cards. */
+@media (max-width: 760px) {
+  .drive-audio-controls {
+    grid-template-columns: 38px 42px 38px minmax(0, 1fr) auto;
+    grid-template-areas: "back play forward current ." "seek seek seek seek duration";
+    gap: 10px 7px;
+  }
+  .drive-audio-controls > :nth-child(5) { grid-area: seek; min-width: 0; }
+  .drive-audio-controls > :nth-child(6) { grid-area: duration; }
+  .audio-share-list li {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "meta" "download" "actions";
+    align-items: stretch;
+    gap: 8px;
+  }
+  .audio-share-download-setting { width: 100%; padding: 3px 2px; }
+  .audio-share-link-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .audio-share-link-actions .text-button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    text-align: center;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 380px) {
+  .drive-audio-controls {
+    grid-template-columns: 36px 40px 36px minmax(0, 1fr) auto;
+    gap: 9px 5px;
+  }
+  .audio-share-link-actions { gap: 6px; }
+  .audio-share-link-actions .text-button { padding-inline: 5px; font-size: 12px; }
+}
+
+@media (max-width: 760px) {
+  .drive-audio-controls {
+    grid-template-columns: 38px 42px 38px minmax(0, 1fr) auto;
+    grid-template-areas: "back play forward current ." "seek seek seek seek duration";
+    gap: 10px 7px;
+  }
+  .drive-audio-controls > :nth-child(5) { grid-area: seek; min-width: 0; }
+  .drive-audio-controls > :nth-child(6) { grid-area: duration; }
+  .audio-share-list li {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "meta" "download" "actions";
+    align-items: stretch;
+    gap: 8px;
+  }
+  .audio-share-download-setting { width: 100%; padding: 3px 2px; }
+  .audio-share-link-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .audio-share-link-actions .text-button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    text-align: center;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 380px) {
+  .drive-audio-controls { grid-template-columns: 36px 40px 36px minmax(0, 1fr) auto; gap: 9px 5px; }
+  .audio-share-link-actions { gap: 6px; }
+  .audio-share-link-actions .text-button { padding-inline: 5px; font-size: 12px; }
+}
+
 /* Audio in the works catalog: stack playback and share controls on phones. */
 @media (max-width: 760px) {
   .work-audio-panel { margin: 16px 0; padding: 15px; }
@@ -4712,4 +4832,95 @@ a.dash-mov-row:hover { background: var(--accent-surface); }
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Final mobile overrides for the works audio player. */
+@media (max-width: 760px) {
+  .drive-audio-controls {
+    grid-template-columns: 38px 42px 38px minmax(0, 1fr) auto;
+    grid-template-areas: "back play forward current ." "seek seek seek seek duration";
+    gap: 10px 7px;
+  }
+  .drive-audio-controls > :nth-child(1) { grid-area: back; }
+  .drive-audio-controls > :nth-child(2) { grid-area: play; }
+  .drive-audio-controls > :nth-child(3) { grid-area: forward; }
+  .drive-audio-controls > :nth-child(4) { grid-area: current; }
+  .drive-audio-controls > :nth-child(5) { grid-area: seek; min-width: 0; }
+  .drive-audio-controls > :nth-child(6) { grid-area: duration; }
+  .audio-share-list li {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "meta" "download" "actions";
+    align-items: stretch;
+    gap: 8px;
+  }
+  .audio-share-download-setting { width: 100%; padding: 3px 2px; }
+  .audio-share-link-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .audio-share-link-actions .text-button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    text-align: center;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 380px) {
+  .drive-audio-controls { grid-template-columns: 36px 40px 36px minmax(0, 1fr) auto; gap: 9px 5px; }
+  .audio-share-link-actions { gap: 6px; }
+  .audio-share-link-actions .text-button { padding-inline: 5px; font-size: 12px; }
+}
+
+/* Give contract detail actions clearer separation and touch space. */
+.contract-expanded .contract-payments-list li { row-gap: 12px; column-gap: 14px; }
+.contract-expanded .contract-payments-list li > .secondary-button { min-height: 42px; padding-inline: 14px; }
+.contract-expanded .contract-status-editor { margin-top: 17px; gap: 12px; }
+.contract-expanded .contract-status-editor > button { min-height: 42px; padding-inline: 14px; }
+.contract-expanded .contract-expanded-actions { margin-top: 16px; gap: 12px; }
+@media (max-width: 760px) {
+  .contract-expanded .contract-payments-list li { gap: 12px; padding-block: 13px; }
+  .contract-expanded .contract-payments-list li > .secondary-button { width: 100%; min-height: 46px; }
+  .contract-expanded .contract-status-editor { margin-top: 18px; gap: 10px; }
+  .contract-expanded .contract-status-editor > button { width: 100%; min-height: 46px; }
+  .contract-expanded .contract-expanded-actions { margin-top: 18px; gap: 10px; }
+  .contract-expanded .contract-expanded-actions > * { min-height: 46px; }
+}
+
+.youtube-metrics-panel {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: 14px;
+  display: grid;
+  gap: 12px;
+  background: color-mix(in srgb, var(--accent-surface) 38%, var(--surface));
+}
+.youtube-metrics-panel .section-heading { align-items: center; gap: 12px; }
+.youtube-metrics-panel .section-heading h2 { font-size: 15px; }
+.youtube-metrics-panel .section-heading p { margin-top: 4px; }
+.youtube-metrics-panel .primary-button,
+.youtube-metrics-panel .secondary-button { min-height: 42px; flex: 0 0 auto; }
+.youtube-channel-label { margin: 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 600px) {
+  .youtube-metrics-panel { padding: 13px; }
+  .youtube-metrics-panel .section-heading { align-items: stretch; flex-direction: column; }
+  .youtube-metrics-panel .primary-button,
+  .youtube-metrics-panel .secondary-button { width: 100%; }
+}
+.youtube-personal-account { min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; background: var(--surface); }
+.youtube-personal-account > div:first-child { min-width: 0; display: grid; gap: 4px; }
+.youtube-personal-account > div:first-child b { overflow: hidden; text-overflow: ellipsis; }
+.youtube-personal-account > div:first-child small { color: var(--muted); }
+.youtube-personal-account .youtube-channel-label,
+.youtube-personal-account .artist-metric-grid { grid-column: 1 / -1; }
+.youtube-personal-account .artist-metric-grid { grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); }
+@media (max-width: 600px) {
+  .youtube-personal-account { grid-template-columns: minmax(0, 1fr); }
+  .youtube-personal-account > .primary-button,
+  .youtube-personal-account > .secondary-button { width: 100%; }
 }

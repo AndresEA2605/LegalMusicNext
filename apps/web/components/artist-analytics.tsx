@@ -12,12 +12,15 @@ import { LoadingState } from "./loading-state";
 type Artist = { id: string; name: string };
 type Participant = { person_id: string; work_id: string };
 type Work = { id: string; title: string };
+type YoutubeMetrics = { startDate: string; endDate: string; views: number; watchMinutes: number; subscribersGained: number; likes: number; shares: number };
+type YoutubeConnection = { connected: true; accountName: string; channelId: string; connectedAt: string; metrics: YoutubeMetrics } | { connected: false };
+type PersonalYoutubeArtist = { studioId: string; personId: string; studioName: string; artistName: string; connection: YoutubeConnection };
 
 const platforms = [
   { name: "Spotify", description: "Spotify Web API no entrega las métricas privadas de Spotify for Artists.", status: "Importa un reporte CSV" },
   { name: "Instagram / Facebook", description: "Insights requiere cuenta profesional, app Meta y permisos aprobados.", status: "Requiere app y permisos Meta" },
   { name: "TikTok", description: "Las métricas requieren acceso aprobado a productos de TikTok for Business.", status: "Requiere acceso aprobado" },
-  { name: "YouTube", description: "YouTube Analytics dispone de API OAuth; esta app aún no tiene credenciales Google.", status: "Requiere configurar OAuth" },
+  { name: "YouTube", description: "Conecta el canal para consultar metricas privadas de YouTube Analytics.", status: "Conectar canal" },
   { name: "Apple Music", description: "Apple Music for Artists no publica una API general para sus analíticas privadas.", status: "Importa un reporte CSV" },
   { name: "Otras plataformas", description: "Deezer, Amazon Music, SoundCloud y otras fuentes.", status: "Importa un reporte CSV" },
 ];
@@ -76,6 +79,13 @@ export function ArtistAnalytics() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [youtubeConnection, setYoutubeConnection] = useState<YoutubeConnection>({ connected: false });
+  const [personalYoutubeArtists, setPersonalYoutubeArtists] = useState<PersonalYoutubeArtist[]>([]);
+  const [youtubeLoading, setYoutubeLoading] = useState(false);
+  const [youtubeBusy, setYoutubeBusy] = useState(false);
+  const [youtubeError, setYoutubeError] = useState<string | null>(null);
+  const [youtubeNotice, setYoutubeNotice] = useState<string | null>(null);
+  const [youtubeRefresh, setYoutubeRefresh] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -141,6 +151,99 @@ export function ArtistAnalytics() {
   }, [activeStudio?.id, activeStudio?.name, isCollaborator]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("youtube");
+    if (result === "connected") setYoutubeNotice("Canal de YouTube conectado. Las metricas ya estan disponibles.");
+    if (result === "error") setYoutubeError("No se pudo completar la conexion. Revisa los permisos y vuelve a intentarlo.");
+    if (result) window.history.replaceState({}, "", window.location.pathname);
+  }, []);
+
+  useEffect(() => {
+    if (isCollaborator || !activeStudio || !selectedArtistId) {
+      setYoutubeConnection({ connected: false });
+      return;
+    }
+    const controller = new AbortController();
+    setYoutubeLoading(true);
+    setYoutubeError(null);
+    const query = new URLSearchParams({ studioId: activeStudio.id, personId: selectedArtistId });
+    fetch(`/api/artist-metrics/youtube?${query}`, { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const body = await response.json() as YoutubeConnection & { error?: string };
+        if (!response.ok) throw new Error(body.error ?? "No se pudieron consultar las metricas de YouTube.");
+        setYoutubeConnection(body);
+      })
+      .catch((fetchError: unknown) => {
+        if (!controller.signal.aborted) setYoutubeError(errorMessage(fetchError, "No se pudieron consultar las metricas de YouTube."));
+      })
+      .finally(() => { if (!controller.signal.aborted) setYoutubeLoading(false); });
+    return () => controller.abort();
+  }, [activeStudio?.id, isCollaborator, selectedArtistId, youtubeRefresh]);
+
+  useEffect(() => {
+    if (!isCollaborator) return;
+    const controller = new AbortController();
+    setYoutubeLoading(true);
+    setYoutubeError(null);
+    fetch("/api/artist-metrics/youtube/mine", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const body = await response.json() as { artists?: Omit<PersonalYoutubeArtist, "connection">[]; error?: string };
+        if (!response.ok) throw new Error(body.error ?? "No se pudieron cargar tus perfiles.");
+        const artists = await Promise.all((body.artists ?? []).map(async (artist) => {
+          const query = new URLSearchParams({ studioId: artist.studioId, personId: artist.personId });
+          const metricsResponse = await fetch(`/api/artist-metrics/youtube?${query}`, { cache: "no-store", signal: controller.signal });
+          const connection = await metricsResponse.json() as YoutubeConnection & { error?: string };
+          if (!metricsResponse.ok) throw new Error(connection.error ?? "No se pudieron consultar las metricas.");
+          return { ...artist, connection };
+        }));
+        setPersonalYoutubeArtists(artists);
+      })
+      .catch((fetchError: unknown) => {
+        if (!controller.signal.aborted) setYoutubeError(errorMessage(fetchError, "No se pudieron cargar tus metricas de YouTube."));
+      })
+      .finally(() => { if (!controller.signal.aborted) setYoutubeLoading(false); });
+    return () => controller.abort();
+  }, [isCollaborator, youtubeRefresh]);
+
+  async function connectYoutube(studioId = activeStudio?.id, personId = selectedArtistId) {
+    if (!studioId || !personId) return;
+    setYoutubeBusy(true);
+    setYoutubeError(null);
+    setYoutubeNotice(null);
+    try {
+      const response = await fetch("/api/artist-metrics/youtube/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studioId, personId }),
+      });
+      const body = await response.json() as { url?: string; error?: string };
+      if (!response.ok || !body.url) throw new Error(body.error ?? "No se pudo iniciar la conexion.");
+      window.location.assign(body.url);
+    } catch (connectError) {
+      setYoutubeError(errorMessage(connectError, "No se pudo iniciar la conexion con YouTube."));
+      setYoutubeBusy(false);
+    }
+  }
+
+  async function disconnectYoutube(studioId = activeStudio?.id, personId = selectedArtistId) {
+    if (!studioId || !personId) return;
+    setYoutubeBusy(true);
+    setYoutubeError(null);
+    try {
+      const query = new URLSearchParams({ studioId, personId });
+      const response = await fetch(`/api/artist-metrics/youtube?${query}`, { method: "DELETE" });
+      const body = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(body.error ?? "No se pudo desconectar YouTube.");
+      setYoutubeConnection({ connected: false });
+      setPersonalYoutubeArtists((current) => current.map((artist) => artist.studioId === studioId && artist.personId === personId ? { ...artist, connection: { connected: false } } : artist));
+      setYoutubeNotice("Canal de YouTube desconectado.");
+    } catch (disconnectError) {
+      setYoutubeError(errorMessage(disconnectError, "No se pudo desconectar YouTube."));
+    } finally {
+      setYoutubeBusy(false);
+    }
+  }
 
   async function selectImportFile(file: File | undefined) {
     setImportRows([]);
@@ -211,13 +314,51 @@ export function ArtistAnalytics() {
             ? <ArtistMetrics reports={selectedReports} />
             : <p className="personal-muted">Todavía no hay métricas conectadas para este artista.</p>}
         </section>}
+        {isCollaborator && <section className="youtube-metrics-panel" aria-label="Tus metricas de YouTube">
+          <div className="section-heading"><div><h2>YouTube Analytics</h2><p>Conecta tu canal para consultar las metricas reales de tus perfiles.</p></div></div>
+          {youtubeLoading && <p className="personal-muted">Consultando tus canales...</p>}
+          {youtubeError && <p className="form-error" role="alert">{youtubeError}</p>}
+          {youtubeNotice && <p className="form-success" role="status">{youtubeNotice}</p>}
+          {personalYoutubeArtists.map((artist) => <article className="youtube-personal-account" key={`${artist.studioId}:${artist.personId}`}>
+            <div><b>{artist.artistName}</b><small>{artist.studioName}</small></div>
+            {artist.connection.connected
+              ? <button className="secondary-button" type="button" disabled={youtubeBusy} onClick={() => void disconnectYoutube(artist.studioId, artist.personId)}>Desconectar</button>
+              : <button className="primary-button" type="button" disabled={youtubeBusy || youtubeLoading} onClick={() => void connectYoutube(artist.studioId, artist.personId)}>Conectar YouTube</button>}
+            {artist.connection.connected && <>
+              <p className="youtube-channel-label">{artist.connection.accountName} - {artist.connection.metrics.startDate} a {artist.connection.metrics.endDate}</p>
+              <div className="artist-metric-grid">{[["Vistas", artist.connection.metrics.views], ["Minutos vistos", artist.connection.metrics.watchMinutes], ["Suscriptores nuevos", artist.connection.metrics.subscribersGained], ["Me gusta", artist.connection.metrics.likes], ["Compartidos", artist.connection.metrics.shares]].map(([label, value]) => <div key={label}><small>{label}</small><strong>{numberLabel(Number(value))}</strong></div>)}</div>
+            </>}
+          </article>)}
+          {!youtubeLoading && personalYoutubeArtists.length === 0 && !youtubeError && <p className="personal-muted">No hay perfiles de artista vinculados a esta cuenta todavia.</p>}
+        </section>}
+        {!isCollaborator && selectedArtist && activeStudio && <section className="youtube-metrics-panel" aria-label="Metricas de YouTube">
+          <div className="section-heading"><div><h2>YouTube Analytics</h2><p>Datos privados del canal conectado por el artista.</p></div>
+            {youtubeConnection.connected
+              ? canImportReports
+                ? <button className="secondary-button" type="button" disabled={youtubeBusy} onClick={() => void disconnectYoutube()}>{youtubeBusy ? "Desconectando..." : "Desconectar"}</button>
+                : <span className="artist-connection-state">Conectado</span>
+              : canImportReports
+                ? <button className="primary-button" type="button" disabled={youtubeBusy || youtubeLoading} onClick={() => void connectYoutube()}>{youtubeBusy ? "Conectando..." : "Conectar YouTube"}</button>
+                : <span className="artist-connection-state">Solo roles de gestion pueden conectar</span>}
+          </div>
+          {youtubeLoading && <p className="personal-muted">Consultando datos del canal...</p>}
+          {youtubeError && <p className="form-error" role="alert">{youtubeError}</p>}
+          {youtubeNotice && <p className="form-success" role="status">{youtubeNotice}</p>}
+          {youtubeConnection.connected && <>
+            <p className="youtube-channel-label">{youtubeConnection.accountName} - {youtubeConnection.metrics.startDate} a {youtubeConnection.metrics.endDate}</p>
+            <div className="artist-metric-grid">
+              {[["Vistas", youtubeConnection.metrics.views], ["Minutos vistos", youtubeConnection.metrics.watchMinutes], ["Suscriptores nuevos", youtubeConnection.metrics.subscribersGained], ["Me gusta", youtubeConnection.metrics.likes], ["Compartidos", youtubeConnection.metrics.shares]].map(([label, value]) => <div key={label}><small>{label}</small><strong>{numberLabel(Number(value))}</strong></div>)}
+            </div>
+          </>}
+          {!youtubeConnection.connected && !youtubeLoading && !youtubeError && <p className="personal-muted">Conecta el canal del artista para consultar sus datos reales de los ultimos 28 dias.</p>}
+        </section>}
         <section className="artist-connections-card">
           <div className="section-heading"><div><h2>Conexiones de plataformas</h2><p>Disponibilidad de métricas oficiales y alternativas de importación.</p></div></div>
           <div className="artist-platform-list">{platforms.map((platform) => <article key={platform.name}>
             <div><b>{platform.name}</b><small>{platform.description}</small></div>
             <span className="artist-connection-state">{platform.status}</span>
           </article>)}</div>
-          <p className="campaign-data-note">No hay conexiones OAuth activas. La sincronización automática depende de credenciales de desarrollador y aprobación de cada plataforma; nunca se mostrarán métricas inventadas.</p>
+          <p className="campaign-data-note">YouTube Analytics consulta metricas reales tras autorizar el canal. Las demas plataformas requieren credenciales y permisos propios; puedes importar sus reportes mientras tanto.</p>
           {canImportReports && <div className="campaign-import">
             <div><h3>Importar reportes de plataformas</h3><p>Sube un CSV con las métricas exportadas. Las filas se vinculan a las obras por su título exacto.</p></div>
             <a className="secondary-button" href={`data:text/csv;charset=utf-8,${encodeURIComponent(campaignReportCsvTemplate)}`} download="legalmusic-reportes-metricas.csv">Descargar plantilla CSV</a>

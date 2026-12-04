@@ -99,6 +99,9 @@ La web carga las variables desde `apps/web/.env.local`. El cliente Expo usa `app
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Web | Clave publicable para el cliente Supabase. RLS debe proteger los datos. |
 | `NEXT_PUBLIC_APP_URL` | Web | Origen público usado para crear enlaces compartidos. En producción, configura el dominio HTTPS real. |
 | `AUDIO_SHARE_ENCRYPTION_KEY` | Servidor web | Clave hexadecimal aleatoria de 64 caracteres para cifrar tokens recuperables de audio compartido. |
+| `ARTIST_METRICS_ENCRYPTION_KEY` | Servidor web | Clave hexadecimal aleatoria de 64 caracteres para cifrar los tokens OAuth de artistas. Usa una clave distinta a la de audio. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Servidor web | Credenciales OAuth de una aplicacion web de Google con YouTube Data API v3 y YouTube Analytics API habilitadas. |
+| `YOUTUBE_ANALYTICS_REDIRECT_URI` | Servidor web | URL de retorno OAuth exacta y registrada en Google, por ejemplo `https://tu-dominio.com/api/artist-metrics/youtube/callback`. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Servidor web | Operaciones administrativas necesarias para el acceso por nombre de usuario. Es un secreto privilegiado. |
 | `EXPO_PUBLIC_SUPABASE_URL` | Expo | URL de Supabase reservada para la futura conexión del cliente móvil. |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Expo | Clave publicable reservada para la futura conexión del cliente móvil. |
@@ -108,6 +111,8 @@ Para generar `AUDIO_SHARE_ENCRYPTION_KEY`:
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
+
+Genera `ARTIST_METRICS_ENCRYPTION_KEY` con el mismo comando, por separado y con una salida aleatoria distinta a `AUDIO_SHARE_ENCRYPTION_KEY`. Para desarrollo local registra `http://localhost:3000/api/artist-metrics/youtube/callback` como URI de retorno; en produccion registra y configura la URL HTTPS exacta.
 
 No publiques secretos, claves de servicio ni archivos `.env.local`. Nunca uses `SUPABASE_SERVICE_ROLE_KEY` en una variable `NEXT_PUBLIC_*` o `EXPO_PUBLIC_*`. La clave de servicio omite RLS y solo puede usarse en código de servidor.
 
@@ -159,7 +164,9 @@ work_title,platform,campaign_name,period_start,period_end,reach,impressions,clic
 
 `work_title`, `platform`, `campaign_name`, `period_start` y `period_end` son obligatorias. El título de la obra debe coincidir exactamente con el registrado en el estudio. Las métricas restantes se pueden omitir; `spend` se expresa en unidades mayores de la moneda y `currency` usa un código ISO 4217 de tres letras. Se aceptan hasta 500 filas y 2 MB por archivo.
 
-No hay conexiones OAuth activas. Spotify for Artists y Apple Music for Artists no ofrecen una API pública general para sus métricas privadas; otras plataformas requieren credenciales, permisos o acceso aprobado. La app no simula datos de plataformas.
+YouTube Analytics puede conectarse por OAuth al perfil de cada artista y consulta directamente las vistas, minutos vistos, suscriptores nuevos, Me gusta y compartidos de los ultimos 28 dias. La conexion requiere configurar las credenciales Google, habilitar YouTube Data API v3 y YouTube Analytics API, registrar la URL de retorno en Google y aplicar la migracion `20261204120000_artist_platform_connections.sql`. Los tokens se cifran en el servidor.
+
+Spotify for Artists y Apple Music for Artists no ofrecen una API publica general para sus metricas privadas; Instagram y TikTok requieren credenciales y permisos propios. Sus reportes pueden importarse por CSV mientras se habilitan esas integraciones.
 
 ## Pruebas y compilación
 

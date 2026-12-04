@@ -63,119 +63,6 @@ function formatSize(bytes: number) {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function timeLabel(seconds: number) {
-  if (!Number.isFinite(seconds)) return "0:00";
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
-}
-
-function AudioPlayer({
-  src,
-  fileName,
-  downloadUrl,
-  previewUrl,
-  allowDownloads,
-}: {
-  src: string;
-  fileName: string;
-  downloadUrl: string;
-  previewUrl?: string;
-  allowDownloads: boolean;
-}) {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(1);
-  const [playing, setPlaying] = useState(false);
-  const [audioError, setAudioError] = useState(false);
-
-  useEffect(() => {
-    setCurrentTime(0);
-    setDuration(0);
-    setPlaying(false);
-    setAudioError(false);
-    audioRef.current?.load();
-  }, [src]);
-
-  async function togglePlayback() {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (audio.paused) {
-      try {
-        await audio.play();
-        setAudioError(false);
-      } catch {
-        setAudioError(true);
-      }
-    } else {
-      audio.pause();
-    }
-  }
-
-  function seek(seconds: number) {
-    const audio = audioRef.current;
-    if (!audio || !Number.isFinite(audio.duration)) return;
-    audio.currentTime = Math.min(audio.duration, Math.max(0, audio.currentTime + seconds));
-  }
-
-  return <div className="drive-audio-player">
-    <audio
-      ref={audioRef}
-      src={src}
-      preload="metadata"
-      onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-      onDurationChange={(event) => setDuration(event.currentTarget.duration)}
-      onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-      onPlay={() => setPlaying(true)}
-      onPause={() => setPlaying(false)}
-      onEnded={() => setPlaying(false)}
-      onError={() => { setPlaying(false); setAudioError(true); }}
-    />
-    {audioError && <p className="form-error" role="alert">No se pudo cargar el audio. Comprueba que el enlace de Drive permita acceso de lector y vuelve a pulsar reproducir.</p>}
-    <div className="drive-audio-controls">
-      <button type="button" className="audio-skip-button" aria-label="Retroceder 5 segundos" title="Retroceder 5 segundos" onClick={() => seek(-5)}>↶<small>5</small></button>
-      <button type="button" className="audio-play-button" aria-label={playing ? "Pausar canción" : "Reproducir canción"} onClick={() => void togglePlayback()}>{playing ? "Ⅱ" : "▶"}</button>
-      <button type="button" className="audio-skip-button" aria-label="Avanzar 5 segundos" title="Avanzar 5 segundos" onClick={() => seek(5)}>↷<small>5</small></button>
-      <span className="audio-time">{timeLabel(currentTime)}</span>
-      <input
-        aria-label={`Posición de ${fileName}`}
-        type="range"
-        min="0"
-        max={duration || 0}
-        step="0.1"
-        value={Math.min(currentTime, duration || 0)}
-        disabled={!duration}
-        onChange={(event) => {
-          const audio = audioRef.current;
-          if (audio) audio.currentTime = Number(event.target.value);
-        }}
-      />
-      <span className="audio-time">{timeLabel(duration)}</span>
-    </div>
-    <label className="drive-audio-volume">
-      <span>Volumen</span>
-      <input
-        aria-label={`Volumen de ${fileName}`}
-        type="range"
-        min="0"
-        max="1"
-        step="0.01"
-        value={volume}
-        onChange={(event) => {
-          const nextVolume = Number(event.target.value);
-          setVolume(nextVolume);
-          if (audioRef.current) audioRef.current.volume = nextVolume;
-        }}
-      />
-      <span className="audio-volume-value">{Math.round(volume * 100)}%</span>
-    </label>
-    <div className="drive-audio-actions">
-      {allowDownloads && <a className="secondary-button work-audio-download" href={downloadUrl} target="_blank" rel="noreferrer">Descargar desde Drive</a>}
-      <a className="drive-open-link" href={previewUrl ?? downloadUrl} target="_blank" rel="noreferrer">Abrir en Drive</a>
-    </div>
-  </div>;
-}
-
 export function WorkAudioPanel({
   studioId,
   workId,
@@ -531,16 +418,8 @@ export function WorkAudioPanel({
       <small>El archivo debe permitir acceso a quienes tengan el enlace para reproducirse desde aquí.</small>
     </form>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    {driveLink && <article className="work-audio-item drive-audio-item">
-      <div className="work-audio-file"><b>Audio de Google Drive</b><small>Reproducción desde el enlace compartido</small></div>
-      <AudioPlayer
-        src={`/api/works/${encodeURIComponent(workId)}/audio?studioId=${encodeURIComponent(studioId)}&fileId=${encodeURIComponent(driveLink.fileId)}`}
-        fileName="la canción"
-        downloadUrl={`/api/works/${encodeURIComponent(workId)}/audio?studioId=${encodeURIComponent(studioId)}&fileId=${encodeURIComponent(driveLink.fileId)}&download=1`}
-        previewUrl={driveLink.previewUrl}
-        allowDownloads={allowDownloads}
-      />
-      {canManage && <div className="audio-share-panel">
+    {driveLink && canManage && <article className="work-audio-item drive-audio-item">
+      <div className="audio-share-panel">
         <div className="audio-share-heading">
           <div><b>Enlace de escucha</b><small>Permite reproducir solo esta canción, sin entrar al estudio.</small></div>
           <button className="secondary-button" type="button" disabled={shareBusy} onClick={() => void createShareLink()}>{shareBusy ? "Procesando…" : "Crear enlace"}</button>
@@ -570,13 +449,13 @@ export function WorkAudioPanel({
           </li>)}
         </ul>}
         <small className="audio-share-note">El permiso de descarga se configura por enlace. Aun deshabilitado, no se puede impedir que alguien grabe el audio mientras lo escucha.</small>
-      </div>}
+      </div>
     </article>}
     {loading ? <p className="work-audio-empty">Cargando audios…</p>
       : files.length === 0 && !driveLink ? <p className="work-audio-empty">{canManage ? "Pega un enlace de Drive o agrega un audio para escuchar la canción desde el catálogo." : "Esta obra todavía no tiene audio de vista previa."}</p>
         : <div className="work-audio-list">{files.map((file) => <article className="work-audio-item" key={file.id}>
           <div className="work-audio-file"><b>{file.file_name}</b><small>{formatSize(file.size_bytes)}</small></div>
-          <AudioPlayer src={file.url} fileName={file.file_name} downloadUrl={file.url} allowDownloads={allowDownloads} />
+          {allowDownloads && <a className="secondary-button work-audio-download" href={file.url} target="_blank" rel="noreferrer">Descargar audio</a>}
         </article>)}</div>}
   </section>;
 }
