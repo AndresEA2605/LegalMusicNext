@@ -89,6 +89,68 @@ const participantRoles = [
   "Maquillaje", "Coreografía",
 ];
 type WorkWorkflowDraft = { draft: WorkDraft; participants: ParticipantDraft[]; step: number };
+type PlaybackAvailability = "checking" | "available" | "unavailable" | "unknown";
+
+function WorkPlaybackIndicator({ studioId, workId, audioDriveUrl }: { studioId: string; workId: string; audioDriveUrl: string | null }) {
+  const indicatorRef = useRef<HTMLSpanElement | null>(null);
+  const [availability, setAvailability] = useState<PlaybackAvailability>("checking");
+  const [message, setMessage] = useState("Comprobando acceso al audio…");
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const check = async () => {
+      setAvailability("checking");
+      setMessage("Comprobando acceso al audio…");
+      try {
+        const query = new URLSearchParams({ studioId });
+        const response = await fetch(`/api/works/${encodeURIComponent(workId)}/playback-status?${query}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const result = await response.json() as { status?: PlaybackAvailability; message?: string };
+        if (!active) return;
+        const nextStatus = result.status === "available" || result.status === "unavailable" ? result.status : "unknown";
+        setAvailability(nextStatus);
+        setMessage(result.message ?? "No se pudo confirmar el acceso al audio.");
+      } catch {
+        if (!active || controller.signal.aborted) return;
+        setAvailability("unknown");
+        setMessage("No se pudo confirmar el acceso al audio. Inténtalo de nuevo.");
+      }
+    };
+
+    const target = indicatorRef.current;
+    if (target && "IntersectionObserver" in window) {
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          void check();
+        }
+      }, { rootMargin: "120px" });
+      observer.observe(target);
+      return () => {
+        active = false;
+        controller.abort();
+        observer.disconnect();
+      };
+    }
+
+    void check();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [studioId, workId, audioDriveUrl]);
+
+  const label = availability === "available"
+    ? "Audio listo para reproducir"
+    : availability === "unavailable"
+      ? message
+      : availability === "checking" ? "Comprobando si se puede reproducir" : message;
+
+  return <span ref={indicatorRef} className={`work-playability-led is-${availability}`} role="img" aria-label={label} title={label} />;
+}
 
 function isParticipantDraft(value: unknown): value is ParticipantDraft {
   return isRecord(value)
@@ -729,6 +791,7 @@ export function WorksWorkflow() {
           disabled={loadingPlayWorkId === work.id || (playbackLoading && playback?.workId === work.id)}
           onClick={() => void playWork(work)}
         >{loadingPlayWorkId === work.id || (playbackLoading && playback?.workId === work.id) ? "…" : playback?.workId === work.id && playbackPlaying ? "Ⅱ" : "▶"}</button>
+        {activeStudio && <WorkPlaybackIndicator studioId={activeStudio.id} workId={work.id} audioDriveUrl={work.audio_drive_url} />}
         </div>
         {selected?.id === work.id && <div className="record-detail">
           {work.alternative_title && <p><b>Título alternativo:</b> {work.alternative_title}</p>}
@@ -842,8 +905,8 @@ export function WorksWorkflow() {
     </section>
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
-      <section className="workflow-editor workflow-editor-wide" role="dialog" aria-modal="true" aria-labelledby="work-editor-title">
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR OBRA" : "NUEVA OBRA"}</p><h2 id="work-editor-title">{editing ? `Editar: ${workSteps[step]}` : "Agregar obra"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>Ã—</button></div>
+      <section className="workflow-editor workflow-editor-wide works-editor" role="dialog" aria-modal="true" aria-labelledby="work-editor-title">
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR OBRA" : "NUEVA OBRA"}</p><h2 id="work-editor-title">{editing ? `Editar: ${workSteps[step]}` : "Agregar obra"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
         <GuidedProgress steps={workSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} descriptions={workStepDescriptions} />
         <form className="editor-form" onSubmit={(event) => void saveWork(event)}>
           {step === 0 && <div className="wizard-content">
