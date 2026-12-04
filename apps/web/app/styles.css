@@ -5344,3 +5344,69 @@ a.dash-mov-row:hover { background: var(--accent-surface); }
 @media (max-width: 760px) {
   .work-card-top .work-card-play { left: 51px; }
 }
+
+/* Compact responsive catalog controls and a recognizable LegalMusic mark. */
+.brand-mark { background: linear-gradient(145deg, color-mix(in srgb, var(--lime) 94%, white), var(--lime-deep)); box-shadow: 0 5px 14px color-mix(in srgb, var(--lime) 28%, transparent); }
+.brand-mark svg { width: 20px; height: 20px; overflow: visible; }
+.brand-mark svg path:first-child { fill: var(--ink); }
+.brand-mark svg path:last-child { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-width: 1.8; opacity: .72; }
+.work-card-cover { position: relative; }
+.work-card-cover > small { position: absolute; top: 8px; right: 8px; padding: 3px 5px; border: 1px solid color-mix(in srgb, var(--line) 72%, transparent); border-radius: 7px; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.work-card-play { -webkit-tap-highlight-color: transparent; }
+
+@media (max-width: 760px) {
+  .works-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; padding: 14px; }
+  .works-toolbar .workflow-search { grid-column: 1 / -1; min-width: 0; width: 100%; min-height: 48px; }
+  .works-toolbar .filter-label { min-width: 0; display: grid; align-content: start; gap: 6px; white-space: normal; color: var(--muted); font-size: 11px; font-weight: 650; }
+  .works-toolbar .filter-label select { width: 100%; min-width: 0; min-height: 46px; padding: 0 34px 0 11px; font-size: 14px; }
+  .works-toolbar .result-count { grid-column: 1 / -1; margin: 0; text-align: left; font-size: 12px; }
+  .works-toolbar .works-clear-filters { grid-column: 1 / -1; width: 100%; }
+  .works-quick-summary { display: grid; gap: 14px; padding: 14px; }
+  .works-segment-group { align-items: flex-start; gap: 7px; }
+  .works-filter-caption { flex: 0 0 100%; margin: 0 0 1px; }
+  .content button.works-filter-pill, .works-filter-pill { min-height: 40px; padding-inline: 12px; font-size: 12px; }
+  .works-sections-stack { padding: 14px; gap: 18px; }
+  .works-grid { padding: 10px 0 0; gap: 10px; }
+  .work-card-trigger { min-height: 132px; padding: 12px; grid-template-columns: 68px minmax(0, 1fr) 14px; gap: 10px; }
+  .work-card-cover { padding: 8px; }
+  .work-card-cover > span { margin-top: 16px; font-size: 25px; }
+  .work-card-cover > small { top: 6px; right: 6px; padding: 2px 4px; font-size: 9px; }
+  .work-card-topline { align-items: center; gap: 5px; }
+  .work-card-type { max-width: 48%; padding: 0; font-size: 8px; letter-spacing: .08em; }
+  .work-card .status-pill { flex: 0 0 auto; padding: 4px 6px; font-size: 9px; }
+  .work-card-info > strong { font-size: 15px; }
+  .work-card-genre { font-size: 11px; }
+  .work-card-footer { margin-top: 3px; padding-top: 7px; font-size: 10px; }
+  .work-card-top .work-card-play { left: 46px; width: 38px; height: 38px; }
+}
+
+@media (max-width: 380px) {
+  .works-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .works-toolbar .workflow-search,
+  .works-toolbar .result-count,
+  .works-toolbar .works-clear-filters { grid-column: 1; }
+  .works-panel-heading { align-items: flex-start; }
+  .works-panel-heading > div > p:last-child { max-width: 26ch; }
+  .work-card-trigger { grid-template-columns: 60px minmax(0, 1fr) 12px; gap: 8px; padding: 10px; }
+  .work-card-top .work-card-play { left: 41px; width: 34px; height: 34px; }
+}
+
+.search-trigger { display: none; }
+@media (max-width: 760px) {
+  .topbar { grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .breadcrumbs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+  .breadcrumbs-prefix { display: none; }
+  .top-actions { min-width: 0; }
+  .search-wrap { position: static; order: 0; }
+  .search-trigger { width: 42px; min-width: 42px; height: 42px; padding: 0; display: inline-grid; place-items: center; border-radius: 13px; font-size: 21px; }
+  .mobile-menu-toggle { order: 1; }
+  .settings-shortcut { order: 2; }
+  .search-wrap .search-box { display: none; }
+  .search-wrap.search-is-open .search-box-mobile-open { position: fixed; z-index: 25; top: calc(env(safe-area-inset-top) + 70px); right: 12px; left: 12px; width: auto; height: 50px; min-height: 50px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 15px; display: flex; justify-content: flex-start; background: var(--surface); box-shadow: 0 12px 32px var(--shadow); }
+  .search-wrap.search-is-open .search-box-mobile-open input { position: static; width: 100%; height: auto; overflow: visible; clip-path: none; }
+  .search-results { position: fixed; z-index: 24; top: calc(env(safe-area-inset-top) + 128px); right: 12px; left: 12px; width: auto; max-height: min(55vh, 380px); overflow-y: auto; }
+}
+@media (max-width: 380px) {
+  .topbar { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .search-trigger { width: 38px; min-width: 38px; height: 40px; }
+}

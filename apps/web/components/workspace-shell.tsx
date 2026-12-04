@@ -21,6 +21,15 @@ const navigation = [
   { href: "/artists", icon: "✦", label: "Métricas", hint: "Campañas y reportes", keywords: "analítica analytics rendimiento reportes" },
 ];
 
+function LegalMusicMark() {
+  return <span className="brand-mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24" focusable="false">
+      <path d="M14.5 4.5v11.2a3.4 3.4 0 1 1-2-3V7.1l7-1.7v8.2a3.4 3.4 0 1 1-2-3V4.9l-3 .8Z" />
+      <path d="M5 7.5v9M8 5.5v13" />
+    </svg>
+  </span>;
+}
+
 const roleSummaries: Record<StudioRole, string> = {
   owner: "Acceso total: estudio, equipo, finanzas, catálogo y eventos.",
   admin: "Administración completa de estudio, equipo y módulos.",
@@ -49,6 +58,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const guideRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const isCollaborator = accountType === "collaborator";
   const navItems = isCollaborator
       ? [
@@ -115,6 +125,12 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   }, [pathname]);
 
   useEffect(() => {
+    if (!searchOpen) return;
+    const frame = window.requestAnimationFrame(() => searchInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [searchOpen]);
+
+  useEffect(() => {
     if (!mobileMenuOpen && !guideOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -147,7 +163,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   return (
     <main className="workspace">
       <aside className="sidebar">
-        <Link className="brand" href="/" aria-label="LegalMusic, inicio"><span className="brand-mark">L</span><span>legal<span className="brand-light">music</span></span></Link>
+        <Link className="brand" href="/" aria-label="LegalMusic, inicio"><LegalMusicMark /><span>legal<span className="brand-light">music</span></span></Link>
         <p className="nav-label">{isCollaborator ? "TU ESPACIO" : "ESTUDIO"}</p>
         <nav className="side-navigation" aria-label="Navegación principal">
           {navItems.map((item) => <Link className={`nav-item ${pathname === item.href ? "active" : ""}`} href={item.href} key={item.href} aria-current={pathname === item.href ? "page" : undefined} title={item.hint}><span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-copy">{item.label}</span></Link>)}
@@ -168,11 +184,15 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
 
       <section className="main-area">
         <header className="topbar">
-          <Link className="mobile-brand" href="/" aria-label="LegalMusic, inicio"><span className="brand-mark">L</span></Link>
+          <Link className="mobile-brand" href="/" aria-label="LegalMusic, inicio"><LegalMusicMark /></Link>
           <div className="breadcrumbs"><span className="breadcrumbs-prefix">{isCollaborator ? "Portal personal" : (activeStudio?.name ?? "Mi estudio")} <span>/</span> </span>{activeLabel}</div>
           <div className="top-actions">
             <button className="icon-button mobile-menu-toggle" type="button" aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-panel" onClick={() => { setSearchOpen(false); setMobileMenuOpen((open) => !open); }}><span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span><small>Menú</small></button>
-            <div className="search-wrap"><div className="search-box" role="search"><span aria-hidden="true">⌕</span><input aria-label="Buscar secciones" placeholder="Buscar sección…" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") setSearchOpen(false); }} /></div>{searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>↗</small></Link>) : <p>No se encontraron secciones.</p>}</div>}</div>
+            <div className={`search-wrap ${searchOpen ? "search-is-open" : ""}`}>
+              <button className="icon-button search-trigger" type="button" aria-label={searchOpen ? "Cerrar búsqueda" : "Buscar secciones"} aria-expanded={searchOpen} onClick={() => { setMobileMenuOpen(false); setSearchOpen((open) => !open); }}><span aria-hidden="true">{String.fromCharCode(8983)}</span></button>
+              <div className={`search-box ${searchOpen ? "search-box-mobile-open" : ""}`} role="search"><span aria-hidden="true">{String.fromCharCode(8983)}</span><input ref={searchInputRef} aria-label="Buscar secciones" placeholder="Buscar sección…" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") { setSearchOpen(false); setSearch(""); } }} /></div>
+              {searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>{String.fromCharCode(8599)}</small></Link>) : <p>No se encontraron secciones.</p>}</div>}
+            </div>
             {isCollaborator
               ? <Link className="icon-button notification-button" href="/my-profile#requests" aria-label="Solicitudes y avisos" title="Solicitudes y avisos">?</Link>
               : <div className="topbar-guide-wrap" ref={guideRef}>
