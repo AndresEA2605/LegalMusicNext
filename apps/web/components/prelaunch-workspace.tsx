@@ -64,6 +64,18 @@ const approvalMetadataRequired: Array<{ key: MetadataKey; label: string }> = [
   { key: "composition_copyright", label: "Línea ©" },
   { key: "territories", label: "Territorios" },
 ];
+const prelaunchSteps = [
+  { id: 1, label: "Plan", detail: "Objetivo y fecha" },
+  { id: 2, label: "Producto", detail: "Legal y audio" },
+  { id: 3, label: "Distribución", detail: "Ficha técnica" },
+  { id: 4, label: "Contenido", detail: "Material visual" },
+  { id: 5, label: "Prelanzamiento", detail: "Entrega y calendario" },
+  { id: 6, label: "Promoción", detail: "Pauta y playlists" },
+  { id: 7, label: "Estreno", detail: "Publicación y métricas" },
+  { id: 8, label: "Resultados", detail: "Ingresos y aprendizajes" },
+  { id: 9, label: "Control", detail: "Responsables y soportes" },
+  { id: 10, label: "Revisión final", detail: "Aprobación de salida" },
+];
 const metadataFields: Array<{ key: Exclude<MetadataKey, "is_explicit">; label: string; multiline?: boolean; placeholder?: string }> = [
   { key: "distributor", label: "Distribuidora" },
   { key: "distribution_plan", label: "Plan y cuenta de distribución" },
@@ -196,6 +208,7 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
   const [form, setForm] = useState<PlanForm | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [activeStep, setActiveStep] = useState(1);
   const [saveError, setSaveError] = useState<string | null>(null);
   const formRef = useRef<PlanForm | null>(null);
   const saveRequestId = useRef(0);
@@ -724,6 +737,20 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
     ...approvalMetadataMissing.map(({ label }) => `Falta metadata: ${label}`),
     ...(!form?.releaseDate ? ["Falta definir la fecha de lanzamiento"] : []),
   ];
+  const essentialTasks = tasks.filter((task) => task.is_required);
+  const completedEssentials = essentialTasks.filter((task) => task.status === "complete").length;
+  const essentialProgress = essentialTasks.length ? Math.round(completedEssentials / essentialTasks.length * 100) : 0;
+  const activeStepInfo = prelaunchSteps.find((step) => step.id === activeStep) ?? prelaunchSteps[0];
+  function stepState(stepId: number): "complete" | "blocked" | "in-progress" | "pending" | "ready" {
+    if (stepId === 1) return form?.releaseDate && form.objective.trim() ? "complete" : form?.releaseDate || form?.objective.trim() ? "in-progress" : "pending";
+    if (stepId === 10) return releaseReview?.status === "approved" ? "complete" : releaseBlockers.length === 0 ? "ready" : "blocked";
+    const phaseTasks = tasks.filter((task) => task.phase === stepId);
+    const required = phaseTasks.filter((task) => task.is_required);
+    if (phaseTasks.some((task) => task.status === "blocked")) return "blocked";
+    if (required.length > 0 && required.every((task) => task.status === "complete")) return "complete";
+    if (phaseTasks.some((task) => task.status !== "pending")) return "in-progress";
+    return "pending";
+  }
   const incomeBySource = new Map<string, { currency: string; received: number; pending: number }>();
   for (const entry of incomeEntries) {
     const key = `${entry.source} · ${entry.currency}`;
@@ -764,25 +791,44 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
                 <article><small>LANZAMIENTO</small><b>{form.releaseDate ? new Date(`${form.releaseDate}T12:00:00`).toLocaleDateString("es-CO", { dateStyle: "long" }) : "Fecha por definir"}</b></article>
                 <article><small>ESTADO</small><b><span className={`prelaunch-status-dot status-${form.status}`} />{statusLabels[form.status]}</b></article>
                 <article><small>GUARDADO</small><b>{saving ? "Guardando…" : dirty ? "Cambios pendientes" : lastSavedLabel ?? "Borrador nuevo"}</b></article>
+                <article className="prelaunch-overview-progress"><small>INDISPENSABLES</small><b>{completedEssentials}/{essentialTasks.length} completos</b><span><i style={{ width: `${essentialProgress}%` }} /></span></article>
               </section>
 
+              <div className="prelaunch-flow-shell">
+                <aside className="prelaunch-stepper" aria-label="Pasos del plan de lanzamiento">
+                  <div className="prelaunch-stepper-heading"><span>RECORRIDO</span><b>10 pasos</b></div>
+                  <div className="prelaunch-stepper-list">
+                    {prelaunchSteps.map((step) => {
+                      const state = stepState(step.id);
+                      return <button type="button" key={step.id} className={`prelaunch-stepper-item ${activeStep === step.id ? "is-current" : ""} is-${state}`} aria-current={activeStep === step.id ? "step" : undefined} onClick={() => setActiveStep(step.id)}>
+                        <span className="prelaunch-stepper-number">{state === "complete" ? "✓" : state === "blocked" ? "!" : String(step.id).padStart(2, "0")}</span>
+                        <span className="prelaunch-stepper-copy"><b>{step.label}</b><small>{step.detail}</small></span>
+                        <span className="prelaunch-stepper-state" aria-hidden="true">{state === "complete" ? "✓" : state === "blocked" ? "!" : state === "ready" ? "•" : ""}</span>
+                      </button>;
+                    })}
+                  </div>
+                  <div className="prelaunch-stepper-progress"><div><small>AVANCE ESENCIAL</small><b>{essentialProgress}%</b></div><span><i style={{ width: `${essentialProgress}%` }} /></span><small>{completedEssentials} de {essentialTasks.length} indispensables listos</small></div>
+                </aside>
+
+                <div className="prelaunch-flow-main" key={activeStep}>
+                  <div className="prelaunch-current-step"><div><span>PASO {String(activeStep).padStart(2, "0")} <i>/ 10</i></span><h2>{activeStepInfo.label}</h2><p>{activeStepInfo.detail}</p></div><span className={`prelaunch-current-state is-${stepState(activeStep)}`}>{stepState(activeStep) === "complete" ? "Completo" : stepState(activeStep) === "blocked" ? "Revisar bloqueo" : stepState(activeStep) === "ready" ? "Listo para aprobar" : stepState(activeStep) === "in-progress" ? "En progreso" : "Por empezar"}</span></div>
               {!canEdit && <p className="prelaunch-readonly-note">Tienes acceso de consulta. Un responsable del estudio puede editar este plan.</p>}
               {saveError && <p className="prelaunch-save-error" role="alert">{saveError}<button type="button" onClick={() => { if (form) void savePlan(form); }}>Reintentar</button></p>}
 
-              <section className="prelaunch-form-card">
+              {activeStep === 1 && <section className="prelaunch-form-card">
                 <div className="prelaunch-section-heading"><div><p className="eyebrow">PUNTO DE PARTIDA</p><h2>Define el lanzamiento</h2><p>Este borrador se guarda automáticamente y sirve como base para el checklist.</p></div><span className="prelaunch-draft-badge">{statusLabels[form.status]}</span></div>
                 <div className="prelaunch-form-grid">
                   <label>Fecha de lanzamiento<input disabled={!canEdit} type="date" value={form.releaseDate} onChange={(event) => updateForm("releaseDate", event.target.value)} /><small>Las fechas de preparación se organizarán alrededor de este día.</small></label>
                   <label className="prelaunch-field-wide">Objetivo del lanzamiento<textarea disabled={!canEdit} rows={3} maxLength={1200} value={form.objective} onChange={(event) => updateForm("objective", event.target.value)} placeholder="Ej. presentar el nuevo sencillo y atraer oyentes a los perfiles del artista." /><small>{form.objective.length}/1200</small></label>
                   <label className="prelaunch-field-wide">Notas del borrador<textarea disabled={!canEdit} rows={5} maxLength={8000} value={form.summary} onChange={(event) => updateForm("summary", event.target.value)} placeholder="Ideas iniciales, acuerdos por confirmar o contexto que quieras conservar…" /><small>{form.summary.length}/8000</small></label>
                 </div>
-              </section>
+              </section>}
 
-              <section className="prelaunch-checklist-card">
-                <div className="prelaunch-section-heading"><div><p className="eyebrow">PLAN DE LANZAMIENTO</p><h2>Checklist por fases</h2><p>Asigna responsables, fechas, presupuestos y soportes. Los puntos indispensables ayudan a detectar bloqueos.</p></div></div>
+              {activeStep >= 2 && activeStep <= 9 && <section className="prelaunch-checklist-card">
+                <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE {activeStep}</p><h2>{activeStepInfo.label}</h2><p>Trabaja esta etapa y avanza cuando la tengas lista. Los cambios se guardan automáticamente.</p></div></div>
                 {!canEdit && <p className="prelaunch-readonly-note">Puedes consultar el avance. El estudio gestiona el estado y las asignaciones del checklist.</p>}
                 {taskSaveError && <p className="prelaunch-save-error" role="alert">{taskSaveError}</p>}
-                {[2, 3, 4, 5, 6, 7, 8, 9].map((phase) => {
+                {[activeStep].map((phase) => {
                   const phaseTasks = tasks.filter((task) => task.phase === phase);
                   const required = phaseTasks.filter((task) => task.is_required);
                   const completed = required.filter((task) => task.status === "complete").length;
@@ -812,16 +858,16 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
                         <label>Presupuesto<input disabled={!canEdit} type="number" min="0" step="0.01" value={task.budget_estimate ?? ""} onChange={(event) => updateTask(task.id, { budget_estimate: event.target.value ? Number(event.target.value) : null })} placeholder="Estimado" /></label>
                         <label>Gasto real<input disabled={!canEdit} type="number" min="0" step="0.01" value={task.actual_cost ?? ""} onChange={(event) => updateTask(task.id, { actual_cost: event.target.value ? Number(event.target.value) : null })} placeholder="Ejecutado" /></label>
                         <label>Moneda<input disabled={!canEdit} maxLength={3} value={task.budget_currency} onChange={(event) => updateTask(task.id, { budget_currency: event.target.value.toUpperCase().slice(0, 3) })} placeholder="COP" /></label>
-                        {(task.is_financial || task.is_file_spec) && <label className="prelaunch-task-proof">{task.is_financial ? "Soporte del gasto" : "Enlace o soporte del material"}<input disabled={!canEdit} maxLength={1000} value={task.support_reference} onChange={(event) => updateTask(task.id, { support_reference: event.target.value })} placeholder={task.is_financial ? "Enlace a factura, contrato o cuenta de cobro" : "Enlace a Drive u otra ubicación del archivo"} /></label>}
                       </>}
+                      {(task.is_financial || task.is_file_spec) && <label className="prelaunch-task-proof">{task.is_financial ? "Soporte del gasto" : "Enlace o soporte del material"}<input disabled={!canEdit} maxLength={1000} value={task.support_reference} onChange={(event) => updateTask(task.id, { support_reference: event.target.value })} placeholder={task.is_financial ? "Enlace a factura, contrato o cuenta de cobro" : "Enlace a Drive u otra ubicación del archivo"} /></label>}
                     </div>
                   </article>)}
                   {phaseTasks.length === 0 && <p className="prelaunch-readonly-note">Esta fase no está disponible todavía.</p>}
                 </div></section>;
                 })}
-              </section>
+              </section>}
 
-              {distributionMetadata && <section className="prelaunch-form-card prelaunch-metadata-card">
+              {activeStep === 3 && distributionMetadata && <section className="prelaunch-form-card prelaunch-metadata-card">
                 <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE 3 · FICHA TÉCNICA</p><h2>Metadata de distribución</h2><p>Concentra los datos que vas a copiar a la distribuidora y contrasta nombres, créditos y porcentajes antes de enviar.</p></div><span className="prelaunch-draft-badge">{metadataSaving ? "Guardando…" : metadataDirty ? "Cambios pendientes" : "Guardado automático"}</span></div>
                 {metadataError && <p className="prelaunch-save-error" role="alert">{metadataError}<button type="button" onClick={() => {
                   if (!distributionMetadata) return;
@@ -836,7 +882,7 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
                 </div>
               </section>}
 
-              <section className="prelaunch-checklist-card prelaunch-daily-card">
+              {activeStep === 7 && <section className="prelaunch-checklist-card prelaunch-daily-card">
                 <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE 7 · MÉTRICAS DE LANZAMIENTO</p><h2>Seguimiento diario de métricas y gasto</h2><p>Registra resultados por fecha y canal; el costo por resultado se calcula automáticamente para orientar los ajustes de pauta.</p></div>{canEdit && <button type="button" className="primary-button" onClick={addDailyMetric}>＋ Agregar registro</button>}</div>
                 {!canEdit && <p className="prelaunch-readonly-note">Puedes consultar el seguimiento. El equipo del estudio registra y ajusta estos datos.</p>}
                 {dailyMetricsError && <p className="prelaunch-save-error" role="alert">{dailyMetricsError}</p>}
@@ -866,9 +912,9 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
                   </article>)}
                   {dailyMetrics.length === 0 && <p className="prelaunch-readonly-note">Todavía no hay registros. Durante la semana de lanzamiento, agrega uno por canal y día.</p>}
                 </div>
-              </section>
+              </section>}
 
-              {postLaunchReport && <section className="prelaunch-form-card prelaunch-postlaunch-card">
+              {activeStep === 8 && postLaunchReport && <section className="prelaunch-form-card prelaunch-postlaunch-card">
                 <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE 8 · INFORME POST-LANZAMIENTO</p><h2>Resultados frente a objetivos</h2><p>Los resultados reales se agregan desde el seguimiento diario. Las sumas por canal pueden contar una misma audiencia en más de un canal.</p></div><span className="prelaunch-draft-badge">{reportSaving ? "Guardando…" : reportDirty ? "Cambios pendientes" : "Guardado automático"}</span></div>
                 {reportError && <p className="prelaunch-save-error" role="alert">{reportError}<button type="button" onClick={() => { if (postLaunchReport) void saveReport(postLaunchReport); }}>Reintentar</button></p>}
                 <div className="prelaunch-results-grid">
@@ -901,7 +947,7 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
                 </div>
               </section>}
 
-              <section className="prelaunch-checklist-card prelaunch-income-card">
+              {activeStep === 8 && <section className="prelaunch-checklist-card prelaunch-income-card">
                 <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE 8 · MAPA DE INGRESOS Y REGALÍAS</p><h2>Registra ingresos y cobros</h2><p>Separa lo esperado, pendiente y recibido por fuente para dar seguimiento a regalías y otras entradas.</p></div>{canEdit && <button type="button" className="primary-button" onClick={addIncomeEntry}>＋ Agregar ingreso</button>}</div>
                 {incomeError && <p className="prelaunch-save-error" role="alert">{incomeError}</p>}
                 <div className="prelaunch-income-map">{[...incomeBySource.entries()].length === 0 ? <p className="prelaunch-readonly-note">El mapa se completa al registrar ingresos.</p> : [...incomeBySource.entries()].map(([key, totals]) => <article key={key}><small>{key}</small><b>Recibido: {totals.currency} {totals.received.toFixed(2)}</b><span>Pendiente / esperado: {totals.currency} {totals.pending.toFixed(2)}</span></article>)}</div>
@@ -916,9 +962,9 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
                   <label className="prelaunch-income-notes">Notas<input disabled={!canEdit} maxLength={1500} value={entry.notes} onChange={(event) => updateIncomeEntry(entry.id, { notes: event.target.value })} placeholder="Distribuidora, periodo de regalías, comprobante…" /></label>
                   {canEdit && <button className="secondary-button" type="button" disabled={savingIncomeId === entry.id} onClick={() => void saveIncomeEntry(entry)}>{savingIncomeId === entry.id ? "Guardando…" : entry.isNew ? "Guardar ingreso" : "Guardar cambios"}</button>}
                 </article>)}</div>
-              </section>
+              </section>}
 
-              <section className="prelaunch-checklist-card prelaunch-release-review">
+              {activeStep === 10 && <section className="prelaunch-checklist-card prelaunch-release-review">
                 <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE 10 · REVISIÓN FINAL</p><h2>Puerta de aprobación para publicar</h2><p>Comprueba los indispensables, la ficha técnica y los respaldos antes de confirmar la salida.</p></div><span className={`prelaunch-review-badge ${releaseReview?.status === "approved" ? "is-approved" : ""}`}>{releaseReview?.status === "approved" ? "Aprobación vigente" : "Pendiente de aprobación"}</span></div>
                 {releaseReviewError && <p className="prelaunch-save-error" role="alert">{releaseReviewError}</p>}
                 {releaseReview?.status === "approved" && releaseReview.approved_at && <p className="prelaunch-review-approved">Aprobado por el estudio el {new Date(releaseReview.approved_at).toLocaleString("es-CO", { dateStyle: "long", timeStyle: "short" })}.</p>}
@@ -932,9 +978,16 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
                   {canEdit && releaseReview?.status === "approved" && <button type="button" className="secondary-button" disabled={savingReleaseReview} onClick={() => void updateReleaseReview("pending")}>{savingReleaseReview ? "Actualizando…" : "Reabrir revisión"}</button>}
                   {!canEdit && <span className="prelaunch-readonly-note">La aprobación final solo la puede registrar un responsable del estudio.</span>}
                 </div>
-              </section>
+              </section>}
 
-              <p className="prelaunch-footer-note">Los cambios pertenecen al estudio <b>{studioName}</b> y se guardan en el plan de esta canción.</p>
+                  <nav className="prelaunch-step-navigation" aria-label="Navegación entre pasos">
+                    <button type="button" className="secondary-button" disabled={activeStep === 1} onClick={() => setActiveStep((step) => Math.max(1, step - 1))}>← Anterior</button>
+                    <span>{saving || metadataSaving || reportSaving ? "Guardando cambios…" : "El progreso se conserva automáticamente"}</span>
+                    <button type="button" className="primary-button" disabled={activeStep === 10} onClick={() => setActiveStep((step) => Math.min(10, step + 1))}>{activeStep === 9 ? "Ir a revisión final" : "Siguiente paso"} <span aria-hidden="true">→</span></button>
+                  </nav>
+                  <p className="prelaunch-footer-note">Este espacio pertenece al estudio <b>{studioName}</b> y solo es visible para el equipo y los artistas participantes.</p>
+                </div>
+              </div>
             </>}
     </div>
   </main>;
