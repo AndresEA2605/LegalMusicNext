@@ -28,28 +28,9 @@ $$;
 revoke all on function private.can_access_work_prelaunch(uuid, uuid) from public, anon;
 grant execute on function private.can_access_work_prelaunch(uuid, uuid) to authenticated;
 
-drop policy work_prelaunch_plans_member_read on public.work_prelaunch_plans;
 create policy work_prelaunch_plans_scoped_read on public.work_prelaunch_plans
   for select to authenticated
   using (private.can_access_work_prelaunch(studio_id, work_id));
-
-drop policy work_prelaunch_plans_manager_insert on public.work_prelaunch_plans;
-create policy work_prelaunch_plans_manager_insert on public.work_prelaunch_plans
-  for insert to authenticated
-  with check (
-    private.has_studio_role(studio_id, array['owner', 'admin', 'production'])
-    and created_by = (select auth.uid())
-    and updated_by = (select auth.uid())
-  );
-
-drop policy work_prelaunch_plans_manager_update on public.work_prelaunch_plans;
-create policy work_prelaunch_plans_manager_update on public.work_prelaunch_plans
-  for update to authenticated
-  using (private.has_studio_role(studio_id, array['owner', 'admin', 'production']))
-  with check (
-    private.has_studio_role(studio_id, array['owner', 'admin', 'production'])
-    and updated_by = (select auth.uid())
-  );
 
 create table public.work_prelaunch_tasks (
   id uuid primary key default gen_random_uuid(),
