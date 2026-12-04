@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { createClient } from "../lib/supabase/client";
 import { workErrorText } from "../lib/work-error";
 import {
@@ -687,7 +688,7 @@ export function WorksExcelImport({
     );
   const rowsToRender = showAllRows ? visibleRows : visibleRows.slice(0, 25);
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop"
       role="presentation"
@@ -1390,6 +1391,7 @@ export function WorksExcelImport({
           )}
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

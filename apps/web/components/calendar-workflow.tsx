@@ -64,6 +64,7 @@ export function CalendarWorkflow() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
+  const personalEvents = useRef<CalendarEvent[] | null>(null);
 
   const days = useMemo(() => monthDays(viewMonth), [viewMonth]);
   const rangeStart = dateKey(days[0]);
@@ -75,13 +76,11 @@ export function CalendarWorkflow() {
     try {
       const supabase = createClient();
       if (isCollaborator) {
-        const { data, error: queryError } = await supabase.rpc("get_personal_dashboard");
-        if (queryError) throw queryError;
-        const personal = parsePersonalDashboard(data);
-        if (request !== requestId.current) return;
-        setEvents(personal.events
-          .filter((event) => event.eventDate >= rangeStart && event.eventDate <= rangeEnd)
-          .map((event, index) => ({
+        if (!personalEvents.current) {
+          const { data, error: queryError } = await supabase.rpc("get_personal_dashboard");
+          if (queryError) throw queryError;
+          const personal = parsePersonalDashboard(data);
+          personalEvents.current = personal.events.map((event, index) => ({
             id: `${event.studioName}:${event.eventDate}:${event.name}:${index}`,
             name: event.name,
             eventDate: event.eventDate,
@@ -90,7 +89,11 @@ export function CalendarWorkflow() {
             venue: event.venue,
             status: "scheduled",
             studioName: event.studioName,
-          })));
+          }));
+        }
+        if (request !== requestId.current) return;
+        setEvents(personalEvents.current
+          .filter((event) => event.eventDate >= rangeStart && event.eventDate <= rangeEnd));
         return;
       }
 

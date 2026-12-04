@@ -34,30 +34,19 @@ export async function GET(
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return errorResponse("Inicia sesión para escuchar este audio.", 401);
 
-  const { data: work, error: workError } = await supabase.from("works")
-    .select("studio_id")
-    .eq("id", workId)
-    .maybeSingle();
-  if (workError) return errorResponse("No se pudo validar el acceso a la obra.", 500);
-  if (!work) return errorResponse("No tienes acceso a esta obra.", 404);
-
   const { data: linkedFile, error: linkError } = await supabase.from("file_works")
-    .select("file_id")
-    .eq("studio_id", work.studio_id)
+    .select("studio_id, works!inner(id, studio_id), files!inner(storage_path, media_type, studio_id)")
     .eq("work_id", workId)
     .eq("file_id", fileId)
+    .like("files.media_type", "audio/%")
     .maybeSingle();
   if (linkError) return errorResponse("No se pudo validar el archivo de audio.", 500);
-  if (!linkedFile) return errorResponse("El archivo no está vinculado a esta obra.", 404);
-
-  const { data: file, error: fileError } = await supabase.from("files")
-    .select("storage_path, media_type")
-    .eq("studio_id", work.studio_id)
-    .eq("id", fileId)
-    .like("media_type", "audio/%")
-    .maybeSingle();
-  if (fileError) return errorResponse("No se pudo preparar el archivo de audio.", 500);
-  if (!file) return errorResponse("El archivo de audio no existe.", 404);
+  if (!linkedFile) return errorResponse("No tienes acceso a esta obra o el archivo no esta vinculado.", 404);
+  const workRelation = Array.isArray(linkedFile.works) ? linkedFile.works[0] : linkedFile.works;
+  const file = Array.isArray(linkedFile.files) ? linkedFile.files[0] : linkedFile.files;
+  if (!workRelation || !file || linkedFile.studio_id !== workRelation.studio_id || file.studio_id !== workRelation.studio_id) {
+    return errorResponse("No se pudo validar el archivo de audio.", 404);
+  }
 
   const { data: signedFile, error: signedUrlError } = await supabase.storage
     .from("legalmusic-private")

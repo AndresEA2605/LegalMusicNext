@@ -117,7 +117,9 @@ export function CollaboratorProfile() {
     try {
       const supabase = createClient();
       const [{ data: profileRow, error: profileError }, { data: dashboard, error: dashboardError }, { data: requestRows, error: requestError }, { data: documentRows, error: documentError }] = await Promise.all([
-        supabase.from("collaborator_profiles").select("*").eq("user_id", userId).maybeSingle(),
+        supabase.from("collaborator_profiles")
+          .select("artist_name, tagline, bio, city, country_code, genres, roles, links, primary_color, avatar_path, cover_path")
+          .eq("user_id", userId).maybeSingle(),
         supabase.rpc("get_personal_dashboard"),
         supabase.from("collaborator_requests").select("id, studio_id, request_type, message, status, response, created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(50),
         supabase.storage.from("collaborator-files").list(`${userId}/documents`, { limit: 50, sortBy: { column: "created_at", order: "desc" } }),
@@ -136,23 +138,25 @@ export function CollaboratorProfile() {
         : parsedDashboard.studios[0]?.studioId ?? "");
       setRequests((requestRows ?? []) as ArtistRequest[]);
 
-      const [nextAvatarUrl, nextCoverUrl] = await Promise.all([
-        nextProfile.avatar_path ? supabase.storage.from("collaborator-files").createSignedUrl(nextProfile.avatar_path, 3600) : Promise.resolve({ data: { signedUrl: "" }, error: null }),
-        nextProfile.cover_path ? supabase.storage.from("collaborator-files").createSignedUrl(nextProfile.cover_path, 3600) : Promise.resolve({ data: { signedUrl: "" }, error: null }),
-      ]);
-      if (nextAvatarUrl.error) throw nextAvatarUrl.error;
-      if (nextCoverUrl.error) throw nextCoverUrl.error;
-      setAvatarUrl(nextAvatarUrl.data.signedUrl);
-      setCoverUrl(nextCoverUrl.data.signedUrl);
-
-      const nextDocuments = await Promise.all((documentRows ?? [])
-        .filter((document) => document.id && document.name !== ".emptyFolderPlaceholder")
-        .map(async (document) => {
-          const path = `${userId}/documents/${document.name}`;
-          const { data, error: signedUrlError } = await supabase.storage.from("collaborator-files").createSignedUrl(path, 3600);
-          if (signedUrlError) throw signedUrlError;
-          return { name: document.name, path, created_at: document.created_at ?? "", url: data.signedUrl };
-        }));
+      const documentFiles = (documentRows ?? []).filter((document) => document.id && document.name !== ".emptyFolderPlaceholder");
+      const documentPaths = documentFiles.map((document) => `${userId}/documents/${document.name}`);
+      const signedPaths = [nextProfile.avatar_path, nextProfile.cover_path, ...documentPaths].filter((path): path is string => Boolean(path));
+      const signedResult = signedPaths.length
+        ? await supabase.storage.from("collaborator-files").createSignedUrls(signedPaths, 3600)
+        : { data: [], error: null };
+      if (signedResult.error) throw signedResult.error;
+      const signedUrls = signedResult.data ?? [];
+      let signedIndex = 0;
+      const nextAvatarUrl = nextProfile.avatar_path ? signedUrls[signedIndex++]?.signedUrl ?? "" : "";
+      const nextCoverUrl = nextProfile.cover_path ? signedUrls[signedIndex++]?.signedUrl ?? "" : "";
+      const nextDocuments = documentFiles.map((document, index) => ({
+        name: document.name,
+        path: documentPaths[index],
+        created_at: document.created_at ?? "",
+        url: signedUrls[signedIndex + index]?.signedUrl ?? "",
+      }));
+      setAvatarUrl(nextAvatarUrl);
+      setCoverUrl(nextCoverUrl);
       setDocuments(nextDocuments);
     } catch (loadError) {
       setError(errorMessage(loadError, "No se pudo cargar tu perfil y espacio artístico."));
@@ -241,8 +245,10 @@ export function CollaboratorProfile() {
       const supabase = createClient();
       const { error: uploadError } = await supabase.storage.from("collaborator-files").upload(path, file, { contentType: file.type, upsert: false });
       if (uploadError) throw uploadError;
+      const { data: signedFile, error: signedUrlError } = await supabase.storage.from("collaborator-files").createSignedUrl(path, 3600);
+      if (signedUrlError) throw signedUrlError;
+      setDocuments((current) => [{ name: path.split("/").pop() ?? safeName, path, created_at: new Date().toISOString(), url: signedFile.signedUrl }, ...current]);
       setNotice("Archivo privado cargado.");
-      await load();
     } catch (uploadError) {
       setError(errorMessage(uploadError, "No se pudo cargar el archivo."));
     } finally {
@@ -270,16 +276,16 @@ export function CollaboratorProfile() {
     setError(null);
     setNotice(null);
     try {
-      const { error: insertError } = await createClient().from("collaborator_requests").insert({
+      const { data: request, error: insertError } = await createClient().from("collaborator_requests").insert({
         studio_id: requestStudio,
         user_id: userId,
         request_type: requestType,
         message: requestMessage.trim(),
-      });
+      }).select("id, studio_id, request_type, message, status, response, created_at").single();
       if (insertError) throw insertError;
+      setRequests((current) => [request as ArtistRequest, ...current].slice(0, 50));
       setRequestMessage("");
       setNotice("Solicitud enviada al estudio.");
-      await load();
     } catch (requestError) {
       setError(errorMessage(requestError, "No se pudo enviar la solicitud."));
     } finally {

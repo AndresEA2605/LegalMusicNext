@@ -190,16 +190,9 @@ export function ArtistAnalytics() {
     setYoutubeError(null);
     fetch("/api/artist-metrics/youtube/mine", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const body = await response.json() as { artists?: Omit<PersonalYoutubeArtist, "connection">[]; error?: string };
+        const body = await response.json() as { artists?: PersonalYoutubeArtist[]; error?: string };
         if (!response.ok) throw new Error(body.error ?? "No se pudieron cargar tus perfiles.");
-        const artists = await Promise.all((body.artists ?? []).map(async (artist) => {
-          const query = new URLSearchParams({ studioId: artist.studioId, personId: artist.personId });
-          const metricsResponse = await fetch(`/api/artist-metrics/youtube?${query}`, { cache: "no-store", signal: controller.signal });
-          const connection = await metricsResponse.json() as YoutubeConnection & { error?: string };
-          if (!metricsResponse.ok) throw new Error(connection.error ?? "No se pudieron consultar las métricas.");
-          return { ...artist, connection };
-        }));
-        setPersonalYoutubeArtists(artists);
+        setPersonalYoutubeArtists(body.artists ?? []);
       })
       .catch((fetchError: unknown) => {
         if (!controller.signal.aborted) setYoutubeError(errorMessage(fetchError, "No se pudieron cargar tus métricas de YouTube."));

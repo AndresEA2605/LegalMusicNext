@@ -1,6 +1,6 @@
 ﻿import "server-only";
 
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 const oauthCookie = "lm_youtube_oauth_state";
 const scopes = ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly"];
@@ -113,7 +113,40 @@ export async function getYoutubeChannel(accessToken: string) {
   return { channelId: body.items[0].id, channelName: body.items[0].snippet?.title ?? "Canal de YouTube" };
 }
 
-export async function getYoutubeAnalytics(accessToken: string) {
+type YoutubeAnalyticsMetrics = { startDate: string; endDate: string; views: number; watchMinutes: number; subscribersGained: number; likes: number; shares: number };
+const analyticsCache = new Map<string, { expiresAt: number; result?: YoutubeAnalyticsMetrics; pending?: Promise<YoutubeAnalyticsMetrics> }>();
+const analyticsCacheTtlMs = 30 * 60_000;
+
+export async function getYoutubeAnalytics(accessToken: string, cacheKey?: string): Promise<YoutubeAnalyticsMetrics> {
+  const key = cacheKey ?? createHash("sha256").update(accessToken).digest("hex");
+  const cached = analyticsCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    if (cached.result) return cached.result;
+    if (cached.pending) return cached.pending;
+  }
+
+  const pending = fetchYoutubeAnalytics(accessToken);
+  analyticsCache.set(key, { expiresAt: Date.now() + analyticsCacheTtlMs, pending });
+  try {
+    const result = await pending;
+    analyticsCache.set(key, { expiresAt: Date.now() + analyticsCacheTtlMs, result });
+    if (analyticsCache.size > 256) {
+      const now = Date.now();
+      for (const [cacheKey, entry] of analyticsCache) if (entry.expiresAt <= now) analyticsCache.delete(cacheKey);
+      while (analyticsCache.size > 256) {
+        const oldestKey = analyticsCache.keys().next().value;
+        if (!oldestKey) break;
+        analyticsCache.delete(oldestKey);
+      }
+    }
+    return result;
+  } catch (error) {
+    analyticsCache.delete(key);
+    throw error;
+  }
+}
+
+async function fetchYoutubeAnalytics(accessToken: string): Promise<YoutubeAnalyticsMetrics> {
   const end = new Date();
   end.setUTCDate(end.getUTCDate() - 2);
   const start = new Date(end);

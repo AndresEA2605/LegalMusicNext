@@ -69,22 +69,17 @@ export async function GET(
     }
 
     const { data: links, error: linksError } = await supabase.from("file_works")
-      .select("file_id")
+      .select("files!inner(id, storage_path, media_type, created_at)")
       .eq("studio_id", studioId)
-      .eq("work_id", workId);
-    if (linksError) return statusResponse("unknown", "No se pudo comprobar el audio.", 500);
-    const fileIds = (links ?? []).map((link) => link.file_id);
-    if (!fileIds.length) return statusResponse("unavailable", "Esta obra no tiene un audio vinculado.");
-
-    const { data: files, error: filesError } = await supabase.from("files")
-      .select("id, storage_path")
-      .eq("studio_id", studioId)
-      .in("id", fileIds)
-      .like("media_type", "audio/%")
-      .order("created_at", { ascending: false })
+      .eq("work_id", workId)
+      .like("files.media_type", "audio/%")
+      .order("created_at", { referencedTable: "files", ascending: false })
       .limit(1);
-    if (filesError) return statusResponse("unknown", "No se pudo comprobar el audio.", 500);
-    const file = files?.[0];
+    if (linksError) return statusResponse("unknown", "No se pudo comprobar el audio.", 500);
+    const file = (links ?? [])
+      .map((link) => Array.isArray(link.files) ? link.files[0] : link.files)
+      .filter((candidate) => candidate && typeof candidate.media_type === "string" && candidate.media_type.startsWith("audio/"))
+      .sort((left, right) => String(right.created_at ?? "").localeCompare(String(left.created_at ?? "")))[0];
     if (!file) return statusResponse("unavailable", "Esta obra no tiene un audio vinculado.");
 
     const { data: signedFile, error: signedUrlError } = await supabase.storage

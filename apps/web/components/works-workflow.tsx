@@ -90,6 +90,22 @@ const participantRoles = [
 ];
 type WorkWorkflowDraft = { draft: WorkDraft; participants: ParticipantDraft[]; step: number };
 type PlaybackAvailability = "checking" | "available" | "unavailable" | "unknown";
+const playbackStatusCache = new Map<string, { status: Exclude<PlaybackAvailability, "checking">; message: string; expiresAt: number }>();
+
+function cachePlaybackStatus(key: string, value: { status: Exclude<PlaybackAvailability, "checking">; message: string; expiresAt: number }) {
+  playbackStatusCache.set(key, value);
+  if (playbackStatusCache.size > 500) {
+    const now = Date.now();
+    for (const [cachedKey, cachedValue] of playbackStatusCache) {
+      if (cachedValue.expiresAt <= now) playbackStatusCache.delete(cachedKey);
+    }
+    while (playbackStatusCache.size > 500) {
+      const oldestKey = playbackStatusCache.keys().next().value;
+      if (!oldestKey) break;
+      playbackStatusCache.delete(oldestKey);
+    }
+  }
+}
 
 function WorkPlaybackIndicator({ studioId, workId, audioDriveUrl }: { studioId: string; workId: string; audioDriveUrl: string | null }) {
   const indicatorRef = useRef<HTMLSpanElement | null>(null);
@@ -100,6 +116,13 @@ function WorkPlaybackIndicator({ studioId, workId, audioDriveUrl }: { studioId: 
     let active = true;
     const controller = new AbortController();
     const check = async () => {
+      const cacheKey = `${studioId}:${workId}:${audioDriveUrl ?? ""}`;
+      const cached = playbackStatusCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        setAvailability(cached.status);
+        setMessage(cached.message);
+        return;
+      }
       setAvailability("checking");
       setMessage("Comprobando acceso al audio…");
       try {
@@ -111,10 +134,20 @@ function WorkPlaybackIndicator({ studioId, workId, audioDriveUrl }: { studioId: 
         const result = await response.json() as { status?: PlaybackAvailability; message?: string };
         if (!active) return;
         const nextStatus = result.status === "available" || result.status === "unavailable" ? result.status : "unknown";
+        cachePlaybackStatus(cacheKey, {
+          status: nextStatus,
+          message: result.message ?? "No se pudo confirmar el acceso al audio.",
+          expiresAt: Date.now() + (nextStatus === "unknown" ? 15_000 : 120_000),
+        });
         setAvailability(nextStatus);
         setMessage(result.message ?? "No se pudo confirmar el acceso al audio.");
       } catch {
         if (!active || controller.signal.aborted) return;
+        cachePlaybackStatus(cacheKey, {
+          status: "unknown",
+          message: "No se pudo confirmar el acceso al audio. Inténtalo de nuevo.",
+          expiresAt: Date.now() + 15_000,
+        });
         setAvailability("unknown");
         setMessage("No se pudo confirmar el acceso al audio. Inténtalo de nuevo.");
       }
@@ -531,6 +564,13 @@ export function WorksWorkflow() {
 
       setEditorOpen(false);
       setSelected((current) => current?.id === workId ? nextEditing : current);
+      const artistNames = validParticipants.flatMap((participant) => {
+        const person = people.find((item) => item.id === participant.person_id);
+        return person ? [person.display_name] : [];
+      });
+      setWorks((current) => [...current.filter((item) => item.id !== workId), nextEditing]
+        .sort((left, right) => left.title.localeCompare(right.title, "es")));
+      setWorkArtistNames((current) => new Map(current).set(workId, artistNames));
       if (!editing) {
         clearDraft();
         setDraft(emptyWork);
@@ -538,7 +578,6 @@ export function WorksWorkflow() {
         setStep(0);
       }
       setNotice(editing ? "Obra actualizada." : "Obra creada.");
-      await loadWorks();
     } catch (saveError) {
       setError(errorText(saveError));
     } finally {
@@ -555,8 +594,33 @@ export function WorksWorkflow() {
         .delete().eq("id", work.id).eq("studio_id", activeStudio.id);
       if (deleteError) throw deleteError;
       setSelected(null);
+      setWorks((current) => current.filter((item) => item.id !== work.id));
+      setWorkArtistNames((current) => {
+        const next = new Map(current);
+        next.delete(work.id);
+        return next;
+      });
+      setPrelaunchProgressByWork((current) => {
+        const next = new Map(current);
+        next.delete(work.id);
+        return next;
+      });
+      setPrelaunchAccessibleWorkIds((current) => {
+        const next = new Set(current);
+        next.delete(work.id);
+        return next;
+      });
+      setSignedWorkIds((current) => {
+        const next = new Set(current);
+        next.delete(work.id);
+        return next;
+      });
+      setContractTitlesByWork((current) => {
+        const next = new Map(current);
+        next.delete(work.id);
+        return next;
+      });
       setNotice("Obra eliminada.");
-      await loadWorks();
     } catch (deleteError) {
       setError(errorText(deleteError));
     }
@@ -622,22 +686,17 @@ export function WorksWorkflow() {
       }
 
       const supabase = createClient();
-      const { data: links, error: linksError } = await supabase.from("file_works")
-        .select("file_id").eq("studio_id", activeStudio.id).eq("work_id", work.id);
-      if (linksError) throw linksError;
-      const fileIds = (links ?? []).map((link) => link.file_id);
-      if (!fileIds.length) throw new Error("Esta obra todavía no tiene un audio para reproducir.");
-
-      const { data: files, error: filesError } = await supabase.from("files")
-        .select("id, storage_path, file_name, media_type")
+      const { data: audioLinks, error: linksError } = await supabase.from("file_works")
+        .select("files!inner(id, file_name, media_type, created_at)")
         .eq("studio_id", activeStudio.id)
-        .in("id", fileIds)
-        .like("media_type", "audio/%")
-        .order("created_at", { ascending: false })
+        .eq("work_id", work.id)
+        .like("files.media_type", "audio/%")
+        .order("created_at", { referencedTable: "files", ascending: false })
         .limit(1);
-      if (filesError) throw filesError;
-      const file = files?.[0];
-      if (!file) throw new Error("Esta obra todavía no tiene un audio para reproducir.");
+      if (linksError) throw linksError;
+      const fileRelation = audioLinks?.[0]?.files;
+      const file = Array.isArray(fileRelation) ? fileRelation[0] : fileRelation;
+      if (!file) throw new Error("Esta obra todav\u00eda no tiene un audio para reproducir.");
 
       const query = new URLSearchParams({ fileId: file.id });
       const src = `/api/works/${work.id}/storage-audio?${query}`;

@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
       }).eq("studio_id", target.studioId).eq("person_id", target.personId).eq("platform", "youtube");
       if (updateError) throw new Error("connection_refresh_save_failed");
     }
-    const metrics = await getYoutubeAnalytics(accessToken);
+    const metrics = await getYoutubeAnalytics(accessToken, connection.external_account_id);
     return NextResponse.json({ connected: true, configured: true, accountName: connection.account_name, channelId: connection.external_account_id, connectedAt: connection.updated_at, metrics }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown";

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { formatDate, formatMoney } from "../lib/formatting";
@@ -219,7 +219,9 @@ export function ContractsWorkflow() {
   const [markingPaymentId, setMarkingPaymentId] = useState<string | null>(null);
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [peopleLoaded, setPeopleLoaded] = useState(false);
-  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const loadRequestId = useRef(0);
+  const loadAbort = useRef<AbortController | null>(null);
   const [search, setSearch] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -304,19 +306,27 @@ export function ContractsWorkflow() {
 
   const loadContracts = useCallback(async () => {
     if (!activeStudio) return;
+    loadAbort.current?.abort();
+    const controller = new AbortController();
+    loadAbort.current = controller;
+    const requestId = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
       let request = createClient().from("contracts")
-        .select("id, title, contract_type, person_id, people(display_name, phone, whatsapp, whatsapp_same_as_phone), amount_minor, currency, start_date, end_date, status, description, payment_frequency, installment_minor, first_installment_minor, payment_day, custom_days", { count: "exact" })
+        .select("id, title, contract_type, person_id, people(display_name, phone, whatsapp, whatsapp_same_as_phone), amount_minor, currency, start_date, end_date, status, description, payment_frequency, installment_minor, first_installment_minor, payment_day, custom_days")
         .eq("studio_id", activeStudio.id);
       if (searchQuery) request = request.ilike("title", `%${searchQuery}%`);
       if (statusFilter) request = request.eq("status", statusFilter);
-      const { data, error: queryError, count } = await request
+      const { data, error: queryError } = await request
         .order("updated_at", { ascending: false })
-        .range(page * pageSize, (page + 1) * pageSize - 1);
+        .range(page * pageSize, page * pageSize + pageSize)
+        .abortSignal(controller.signal);
       if (queryError) throw queryError;
-      setContracts((data ?? []).map((row) => {
+      if (requestId !== loadRequestId.current) return;
+      const rows = data ?? [];
+      setHasMore(rows.length > pageSize);
+      setContracts(rows.slice(0, pageSize).map((row) => {
         const relation = Array.isArray(row.people) ? row.people[0] : row.people;
         return {
           ...row,
@@ -326,17 +336,20 @@ export function ContractsWorkflow() {
           person_whatsapp_same_as_phone: relation?.whatsapp_same_as_phone ?? false,
         } as Contract;
       }));
-      setTotal(count ?? 0);
     } catch (loadError) {
+      if (controller.signal.aborted || requestId !== loadRequestId.current) return;
       setError(errorMessage(loadError, "No se pudieron cargar los contratos."));
       setContracts([]);
-      setTotal(0);
+      setHasMore(false);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
   }, [activeStudio, page, searchQuery, statusFilter]);
 
-  useEffect(() => { void loadContracts(); }, [loadContracts]);
+  useEffect(() => {
+    void loadContracts();
+    return () => loadAbort.current?.abort();
+  }, [loadContracts]);
   useEffect(() => {
     setPeople([]);
     setPeopleLoaded(false);
@@ -633,8 +646,8 @@ export function ContractsWorkflow() {
         setNotice("Contrato guardado. El siguiente empieza con la misma estructura; revisa los datos específicos.");
         setEditorOpen(true);
       }
-      setPage(0);
-      await loadContracts();
+      if (page === 0) await loadContracts();
+      else setPage(0);
     } catch (saveError) {
       setError(errorMessage(saveError, "No se pudo guardar el contrato."));
     } finally {
@@ -651,8 +664,9 @@ export function ContractsWorkflow() {
         .delete().eq("id", contract.id).eq("studio_id", activeStudio.id);
       if (deleteError) throw deleteError;
       setSelected(null);
+      setContracts((current) => current.filter((item) => item.id !== contract.id));
       setNotice("Contrato eliminado.");
-      await loadContracts();
+      if (contracts.length === 1 && page > 0) setPage((current) => current - 1);
     } catch (deleteError) {
       setError(errorMessage(deleteError, "No se pudo eliminar el contrato."));
     }
@@ -866,7 +880,7 @@ export function ContractsWorkflow() {
     <section className="workflow-panel contracts-panel" aria-label="Portafolio de contratos">
       <div className="contracts-panel-heading">
         <div><p className="eyebrow">PORTAFOLIO</p><h2>Tus acuerdos</h2><p>Consulta el valor, la contraparte y el estado de cada contrato.</p></div>
-        <span className="contracts-total"><b>{total}</b><span>{total === 1 ? "contrato" : "contratos"}</span></span>
+        <span className="contracts-total"><b>{contracts.length}{hasMore ? "+" : ""}</b><span>en esta p&aacute;gina</span></span>
       </div>
       <div className="workflow-toolbar contracts-toolbar">
         <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar contratos" placeholder="Buscar por nombre…" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
@@ -876,7 +890,7 @@ export function ContractsWorkflow() {
           </select>
         </label>
         {(search || statusFilter) && <button className="contracts-clear" type="button" onClick={() => { setSearch(""); setSearchQuery(""); setStatusFilter(""); setPage(0); }}>Limpiar filtros</button>}
-        <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${total} ${total === 1 ? "resultado" : "resultados"}`}</span>
+        <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${contracts.length}${hasMore ? "+" : ""} resultados cargados`}</span>
       </div>
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
@@ -977,7 +991,7 @@ export function ContractsWorkflow() {
             </div>}
           </article>;
         })}</div>}
-      {total > pageSize && <nav className="pagination" aria-label="Paginación de contratos"><button className="secondary-button" type="button" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1} de {Math.ceil(total / pageSize)}</span><button className="secondary-button" type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
+      {(page > 0 || hasMore) && <nav className="pagination" aria-label="Paginación de contratos"><button className="secondary-button" type="button" disabled={page === 0 || loading} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1}</span><button className="secondary-button" type="button" disabled={!hasMore || loading} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
     </section>
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) closeEditor(); }}>

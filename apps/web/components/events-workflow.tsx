@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
@@ -22,6 +22,7 @@ type EventRecord = {
   person_name: string | null;
   phone: string | null;
   rider: EventRider | null;
+  riderLoaded: boolean;
 };
 
 type PersonOption = { id: string; display_name: string; whatsapp: string | null; phone: string | null };
@@ -46,15 +47,26 @@ function isEmptyEventDraft(value: EventWorkflowDraft) {
   return value.step === 0 && Object.values(value.draft).every((field) => !field);
 }
 
+function localDateKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 export function EventsWorkflow() {
   const { activeStudio, userId } = useStudio();
+  const activeStudioId = activeStudio?.id;
   const canWriteEvents = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const canDeleteEvents = Boolean(activeStudio && ["owner", "admin"].includes(activeStudio.role));
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [peopleLoaded, setPeopleLoaded] = useState(false);
   const [page, setPage] = useState(0);
-  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [search, setSearch] = useState("");
+  const [dateScope, setDateScope] = useState<"upcoming" | "past">("upcoming");
+  const [viewFilter, setViewFilter] = useState<"all" | "rider">("all");
+  const loadRequestId = useRef(0);
+  const loadAbort = useRef<AbortController | null>(null);
+  const today = localDateKey();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -83,18 +95,30 @@ export function EventsWorkflow() {
   });
 
   const loadEvents = useCallback(async () => {
-    if (!activeStudio) return;
+    if (!activeStudioId) return;
+    loadAbort.current?.abort();
+    const controller = new AbortController();
+    loadAbort.current = controller;
+    const requestId = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
       const supabase = createClient();
-      const { data, error: eventError, count } = await supabase.from("events")
-        .select("id, name, venue, event_date, show_time, notes, person_id, people(display_name, whatsapp, phone), riders(id, pa, monitoring, backline, production, stage_notes, rider_microphones(id, name, quantity, intended_use, sort_order))", { count: "exact" })
-        .eq("studio_id", activeStudio.id)
-        .order("event_date", { ascending: true })
-        .range(page * pageSize, (page + 1) * pageSize - 1);
+      let request = supabase.from("events")
+        .select("id, name, venue, event_date, show_time, notes, person_id, people(display_name, whatsapp, phone), riders(id, rider_microphones(id))")
+        .eq("studio_id", activeStudioId);
+      request = dateScope === "upcoming"
+        ? request.gte("event_date", today)
+        : request.lt("event_date", today);
+      const { data, error: eventError } = await request
+        .order("event_date", { ascending: dateScope === "upcoming" })
+        .range(page * pageSize, page * pageSize + pageSize)
+        .abortSignal(controller.signal);
       if (eventError) throw eventError;
-      setEvents((data ?? []).map((row) => {
+      if (requestId !== loadRequestId.current) return;
+      const rows = data ?? [];
+      setHasMore(rows.length > pageSize);
+      setEvents(rows.slice(0, pageSize).map((row) => {
         const contact = Array.isArray(row.people) ? row.people[0] : row.people;
         const riderRelation = Array.isArray(row.riders) ? row.riders[0] : row.riders;
         return {
@@ -108,22 +132,32 @@ export function EventsWorkflow() {
           person_name: contact?.display_name ?? null,
           phone: contact?.whatsapp || contact?.phone || null,
           rider: riderRelation ? {
-            ...riderRelation,
+            id: riderRelation.id,
+            pa: "",
+            monitoring: "",
+            backline: "",
+            production: "",
+            stage_notes: "",
             rider_microphones: riderRelation.rider_microphones ?? [],
           } as EventRider : null,
+          riderLoaded: false,
         };
       }));
-      setTotal(count ?? 0);
+      setError(null);
     } catch (loadError) {
+      if (controller.signal.aborted || requestId !== loadRequestId.current) return;
       setError(errorMessage(loadError, "No se pudieron cargar los eventos."));
       setEvents([]);
-      setTotal(0);
+      setHasMore(false);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
-  }, [activeStudio, page]);
+  }, [activeStudioId, dateScope, page, today]);
 
-  useEffect(() => { void loadEvents(); }, [loadEvents]);
+  useEffect(() => {
+    void loadEvents();
+    return () => loadAbort.current?.abort();
+  }, [loadEvents]);
   useEffect(() => {
     setPeople([]);
     setPeopleLoaded(false);
@@ -165,6 +199,17 @@ export function EventsWorkflow() {
     if (editorOpen) void loadPeople();
   }, [editorOpen, loadPeople]);
 
+  const filteredEvents = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase("es");
+    return events.filter((event) => {
+      const matchesSearch = !query || [event.name, event.venue, event.person_name, event.notes]
+        .some((value) => value?.toLocaleLowerCase("es").includes(query));
+      const matchesFilter = viewFilter === "all" || Boolean(event.rider);
+      return matchesSearch && matchesFilter;
+    });
+  }, [events, search, viewFilter]);
+  const riderCount = events.filter((event) => Boolean(event.rider)).length;
+
   function startCreate() {
     setEditing(null);
     setError(null);
@@ -201,10 +246,28 @@ export function EventsWorkflow() {
     setStep(index);
   }
 
-  function openRiderEditor(event: EventRecord) {
+  async function openRiderEditor(event: EventRecord) {
     setError(null);
     setNotice(null);
-    setRiderEvent(event);
+    if (!event.rider || event.riderLoaded || !activeStudio) {
+      setRiderEvent(event);
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data, error: riderError } = await createClient().from("riders")
+        .select("id, pa, monitoring, backline, production, stage_notes, rider_microphones(id, name, quantity, intended_use, sort_order)")
+        .eq("studio_id", activeStudio.id)
+        .eq("id", event.rider.id)
+        .maybeSingle();
+      if (riderError) throw riderError;
+      if (!data) throw new Error("No se pudo cargar el rider técnico.");
+      setRiderEvent({ ...event, rider: { ...data, rider_microphones: data.rider_microphones ?? [] } as EventRider, riderLoaded: true });
+    } catch (loadError) {
+      setError(errorMessage(loadError, "No se pudo cargar el rider técnico."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveEvent(event: React.FormEvent<HTMLFormElement>) {
@@ -245,18 +308,45 @@ export function EventsWorkflow() {
         person_id: draft.person_id || null,
         notes: draft.notes.trim() || null,
       };
+      let savedId = editing?.id ?? "";
       if (editing) {
         const { data, error: updateError } = await supabase.from("events").update(eventPayload)
           .eq("id", editing.id).eq("studio_id", activeStudio.id).select("id").maybeSingle();
         if (updateError) throw updateError;
         if (!data) throw new Error("No se pudo actualizar el evento. Puede que ya no exista o que tu rol haya cambiado.");
       } else {
-        const { error: insertError } = await supabase.from("events").insert({
+        const { data, error: insertError } = await supabase.from("events").insert({
           ...eventPayload,
           studio_id: activeStudio.id,
           created_by: userId,
-        });
+        }).select("id").single();
         if (insertError) throw insertError;
+        savedId = data.id;
+      }
+      const person = people.find((item) => item.id === eventPayload.person_id);
+      const savedEvent: EventRecord = {
+        id: savedId,
+        ...eventPayload,
+        person_name: person?.display_name ?? null,
+        phone: person?.whatsapp || person?.phone || null,
+        rider: editing?.rider ?? null,
+        riderLoaded: editing?.riderLoaded ?? false,
+      };
+      const inCurrentScope = dateScope === "upcoming" ? savedEvent.event_date >= today : savedEvent.event_date < today;
+      if (editing) {
+        setEvents((current) => current.filter((item) => item.id !== editing.id || inCurrentScope)
+          .map((item) => item.id === editing.id ? savedEvent : item)
+          .sort((left, right) => (dateScope === "upcoming" ? 1 : -1) * left.event_date.localeCompare(right.event_date)));
+      } else if (!inCurrentScope) {
+        setPage(0);
+        setDateScope(savedEvent.event_date >= today ? "upcoming" : "past");
+      } else if (page > 0) {
+        setPage(0);
+      } else {
+        setEvents((current) => [savedEvent, ...current]
+          .sort((left, right) => (dateScope === "upcoming" ? 1 : -1) * left.event_date.localeCompare(right.event_date))
+          .slice(0, pageSize));
+        setHasMore((current) => current || events.length >= pageSize);
       }
       setEditorOpen(false);
       setEditing(null);
@@ -264,8 +354,6 @@ export function EventsWorkflow() {
       setDraft(emptyDraft);
       setStep(0);
       setNotice(editing ? "Evento actualizado." : "Evento creado.");
-      if (page > 0) setPage(0);
-      else await loadEvents();
     } catch (saveError) {
       setError(errorMessage(saveError, "No se pudo guardar el evento."));
     } finally {
@@ -287,9 +375,9 @@ export function EventsWorkflow() {
         .delete().eq("id", event.id).eq("studio_id", activeStudio.id).select("id").maybeSingle();
       if (deleteError) throw deleteError;
       if (!data) throw new Error("No se pudo eliminar el evento. Puede que ya no exista o que tu rol haya cambiado.");
+      setEvents((current) => current.filter((item) => item.id !== event.id));
       setNotice("Evento eliminado.");
       if (events.length === 1 && page > 0) setPage((current) => current - 1);
-      else await loadEvents();
     } catch (deleteError) {
       setError(errorMessage(deleteError, "No se pudo eliminar el evento."));
     } finally {
@@ -321,29 +409,120 @@ export function EventsWorkflow() {
     }
   }
 
-  return <div className="content module-content">
-    <div className="welcome-row">
-      <div><p className="eyebrow">AGENDA DEL ESTUDIO</p><h1>Eventos<span className="period">.</span></h1><p className="subheading">Fechas, lugares y producción.</p></div>
-      {canWriteEvents && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyEventDraft(workflowDraft) ? "Agregar evento" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyEventDraft(workflowDraft) ? "＋" : "›"}</span></button>}
-    </div>
-    <section className="workflow-panel">
-      {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
-      {notice && <p className="form-success" role="status">{notice}</p>}
-      {!canWriteEvents && <p className="inline-hint">Tu rol permite consultar los eventos, pero no crear ni editar.</p>}
-      {loading ? <LoadingState label="Cargando eventos…" rows={4} />
-        : events.length === 0 ? <div className="workflow-state"><span className="module-icon" aria-hidden="true">▦</span><h2>Tu agenda empieza aquí</h2><p>Crea un evento para añadirlo al calendario o preparar un mensaje para el contacto.</p>{canWriteEvents && <button className="secondary-button" type="button" onClick={startCreate}>{editing || isEmptyEventDraft(workflowDraft) ? "Agregar el primer evento" : "Continuar borrador"}</button>}</div>
-        : <div className="record-list">{events.map((event) => <article className="event-row" key={event.id}>
-          <div className="event-date"><b>{new Date(`${event.event_date}T00:00:00`).toLocaleDateString("es-CO", { day: "2-digit" })}</b><small>{new Date(`${event.event_date}T00:00:00`).toLocaleDateString("es-CO", { month: "short" })}</small></div>
-          <div className="event-copy"><b>{event.name}</b><small>{event.venue || "Lugar por confirmar"}{event.show_time ? ` · ${event.show_time.slice(0, 5)}` : ""}</small>{event.person_name && <small>Contacto: {event.person_name}</small>}{event.rider && <small>Rider técnico · {event.rider.rider_microphones.length} {event.rider.rider_microphones.length === 1 ? "micrófono" : "micrófonos"}</small>}</div>
-          <div className="event-actions">
-            {canWriteEvents && <button className="secondary-button" type="button" disabled={busy} onClick={() => startEdit(event)}>Editar</button>}
-            {activeStudio && ["owner", "admin", "production", "technical"].includes(activeStudio.role) && <button className="secondary-button" type="button" disabled={busy} onClick={() => openRiderEditor(event)}>{event.rider ? "Editar rider" : "Crear rider"}</button>}
-            <button className="secondary-button" type="button" disabled={busy} onClick={() => downloadCalendarEvent(icsCalendarProvider, { id: event.id, title: event.name, date: event.event_date, time: event.show_time, venue: event.venue, description: event.notes })}>Calendario</button>
-            <button className="secondary-button" type="button" disabled={busy} onClick={() => prepareMessage(event)}>WhatsApp</button>
-            {canDeleteEvents && <button className="danger-button" type="button" disabled={busy} onClick={() => void deleteEvent(event)}>Eliminar</button>}
+  return <div className="content module-content events-page">
+    <header className="events-hero">
+      <div className="events-hero-copy">
+        <p className="eyebrow">AGENDA DEL ESTUDIO</p>
+        <h1>Eventos<span className="period">.</span></h1>
+        <p className="subheading">Tu agenda, el equipo y la producci&oacute;n de cada fecha en un solo lugar.</p>
+      </div>
+      {canWriteEvents && <button className="primary-button events-create-button" type="button" onClick={startCreate}>
+        <span className="events-create-icon" aria-hidden="true">+</span>
+        <span>{editing || isEmptyEventDraft(workflowDraft) ? "Agregar evento" : "Continuar borrador"}</span>
+      </button>}
+    </header>
+
+    {error && !editorOpen && <div className="events-alert form-error" role="alert"><span>{error}</span><button className="secondary-button" type="button" onClick={() => void loadEvents()}>Reintentar</button></div>}
+    {notice && <p className="form-success events-notice" role="status">{notice}</p>}
+    {!canWriteEvents && <p className="events-permission-note">Tu rol permite consultar la agenda; un administrador o productor puede crear y editar eventos.</p>}
+
+    <section className="events-workspace" aria-label="Agenda de eventos">
+      <div className="events-overview" aria-label="Resumen de la p&aacute;gina cargada">
+        <article className="events-overview-card events-overview-featured">
+          <span className="events-overview-icon" aria-hidden="true">&#9719;</span>
+          <div><small>{dateScope === "upcoming" ? "PR\u00d3XIMOS EN ESTA P\u00c1GINA" : "HISTORIAL EN ESTA P\u00c1GINA"}</small><strong>{events.length}</strong></div>
+          <span className="events-overview-caption">de {events.length} eventos</span>
+        </article>
+        <article className="events-overview-card">
+          <span className="events-overview-icon" aria-hidden="true">&#9835;</span>
+          <div><small>CON RIDER</small><strong>{riderCount}</strong></div>
+          <span className="events-overview-caption">listos para producci&oacute;n</span>
+        </article>
+      </div>
+
+      <div className="events-panel">
+        <div className="events-panel-heading">
+          <div><p className="eyebrow">PLANIFICACI&Oacute;N</p><h2>Agenda del estudio</h2><p>La búsqueda es local; el historial se consulta al abrir esa vista.</p></div>
+          <span className="events-loaded-count"><b>{filteredEvents.length}</b><small>{filteredEvents.length === 1 ? "visible" : "visibles"}</small></span>
+        </div>
+        <div className="events-controls">
+          <label className="events-search"><span aria-hidden="true">&#8981;</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar en estos eventos" aria-label="Buscar eventos cargados" /></label>
+          <div className="events-filter-list" role="group" aria-label="Filtrar eventos cargados">
+            {([
+              ["upcoming", "Pr\u00f3ximos", dateScope === "upcoming" ? events.length : null],
+              ["past", "Historial", dateScope === "past" ? events.length : null],
+              ["rider", "Con rider", riderCount],
+            ] as const).map(([filter, label, count]) => <button
+              type="button"
+              className={`events-filter ${(filter === "rider" ? viewFilter === "rider" : dateScope === filter && viewFilter === "all") ? "is-active" : ""}`}
+              aria-pressed={filter === "rider" ? viewFilter === "rider" : dateScope === filter && viewFilter === "all"}
+              key={filter}
+              onClick={() => {
+                if (filter === "rider") setViewFilter((current) => current === "rider" ? "all" : "rider");
+                else {
+                  setViewFilter("all");
+                  if (dateScope !== filter) {
+                    setPage(0);
+                    setDateScope(filter);
+                  }
+                }
+              }}
+            >{label}{count !== null && <span>{count}</span>}</button>)}
           </div>
-        </article>)}</div>}
-      {total > pageSize && <nav className="pagination" aria-label="Paginación de eventos"><button className="secondary-button" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1} de {Math.ceil(total / pageSize)}</span><button className="secondary-button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
+        </div>
+
+        {loading ? <div className="events-loading"><LoadingState label="Cargando agenda..." rows={3} /></div>
+          : events.length === 0 ? <div className="events-empty">
+            <span className="events-empty-icon" aria-hidden="true">&#9719;</span>
+            <p className="eyebrow">{dateScope === "upcoming" ? "TU PR\u00d3XIMA FECHA EMPIEZA AQU\u00cd" : "SIN EVENTOS ANTERIORES"}</p>
+            <h2>{dateScope === "upcoming" ? "Organiza el pr\u00f3ximo evento del estudio" : "El historial aparecer\u00e1 aqu\u00ed"}</h2>
+            <p>{dateScope === "upcoming" ? "Guarda fecha, lugar, contacto y requerimientos t\u00e9cnicos. El equipo tendr\u00e1 todo preparado." : "Cuando termine un evento, podr\u00e1s encontrarlo en este historial."}</p>
+            {dateScope === "upcoming" && canWriteEvents && <button className="primary-button" type="button" onClick={startCreate}>Crear primer evento <span aria-hidden="true">+</span></button>}
+          </div>
+          : filteredEvents.length === 0 ? <div className="events-filter-empty"><b>No hay eventos que coincidan.</b><span>Prueba otro texto o cambia el filtro.</span><button type="button" className="text-button" onClick={() => { setSearch(""); setViewFilter("all"); }}>Limpiar b&uacute;squeda y filtros</button></div>
+            : <div className="events-grid" aria-live="polite">{filteredEvents.map((event) => {
+              const eventDate = new Date(`${event.event_date}T12:00:00`);
+              const isUpcoming = event.event_date >= today;
+              const riderMicrophoneCount = event.rider?.rider_microphones.length ?? 0;
+              const canManageRider = Boolean(activeStudio && ["owner", "admin", "production", "technical"].includes(activeStudio.role));
+              return <article className={`event-card ${isUpcoming ? "is-upcoming" : "is-past"}`} key={event.id}>
+                <div className="event-card-main">
+                  <time className="event-date-block" dateTime={event.event_date}>
+                    <b>{eventDate.toLocaleDateString("es-CO", { day: "2-digit" })}</b>
+                    <span>{eventDate.toLocaleDateString("es-CO", { month: "short" }).replace(".", "")}</span>
+                    <small>{eventDate.getFullYear()}</small>
+                  </time>
+                  <div className="event-card-copy">
+                    <div className="event-card-kicker"><span className={`event-state ${isUpcoming ? "is-upcoming" : "is-past"}`}>{isUpcoming ? "Pr\u00f3ximo" : "Realizado"}</span><span className="event-card-time">{event.show_time ? event.show_time.slice(0, 5) : "Hora por definir"}</span></div>
+                    <h3>{event.name}</h3>
+                    <p className="event-card-venue"><span aria-hidden="true">&#8982;</span>{event.venue || "Lugar por confirmar"}</p>
+                    {event.person_name && <p className="event-card-contact">Contacto &middot; <b>{event.person_name}</b></p>}
+                  </div>
+                </div>
+                {(event.notes || event.rider) && <div className="event-card-context">
+                  {event.rider && <span className="event-rider-badge">Rider listo &middot; {riderMicrophoneCount} {riderMicrophoneCount === 1 ? "micr&oacute;fono" : "micr&oacute;fonos"}</span>}
+                  {event.notes && <p>{event.notes}</p>}
+                </div>}
+                <footer className="event-card-actions">
+                  {canManageRider && <button className="event-action-primary" type="button" disabled={busy} onClick={() => void openRiderEditor(event)}>{event.rider ? "Abrir rider t\u00e9cnico" : "Preparar rider"}<span aria-hidden="true">&#8250;</span></button>}
+                  <button className="event-action-secondary" type="button" disabled={busy} onClick={() => downloadCalendarEvent(icsCalendarProvider, { id: event.id, title: event.name, date: event.event_date, time: event.show_time, venue: event.venue, description: event.notes })}>Calendario</button>
+                  <details className="event-more-actions">
+                    <summary aria-label={`M\u00e1s acciones para ${event.name}`} title="M&aacute;s acciones">&bull;&bull;&bull;</summary>
+                    <div className="event-more-menu">
+                      {canWriteEvents && <button type="button" disabled={busy} onClick={() => startEdit(event)}>Editar evento</button>}
+                      <button type="button" disabled={busy || !event.phone} title={!event.phone ? "Agrega un tel\u00e9fono al contacto" : undefined} onClick={() => prepareMessage(event)}>Preparar WhatsApp</button>
+                      {canDeleteEvents && <button className="is-danger" type="button" disabled={busy} onClick={() => void deleteEvent(event)}>Eliminar evento</button>}
+                    </div>
+                  </details>
+                </footer>
+              </article>;
+            })}</div>}
+        {(page > 0 || hasMore) && <nav className="events-pagination" aria-label="Paginaci&oacute;n de eventos">
+          <button type="button" className="secondary-button" disabled={page === 0 || loading} onClick={() => setPage((current) => current - 1)}>&#8592; Anterior</button>
+          <span>P&aacute;gina {page + 1} &middot; {events.length} eventos cargados</span>
+          <button type="button" className="secondary-button" disabled={!hasMore || loading} onClick={() => setPage((current) => current + 1)}>Siguiente &#8594;</button>
+        </nav>}
+      </div>
     </section>
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
@@ -386,7 +565,7 @@ export function EventsWorkflow() {
       canDelete={canDeleteEvents}
       onClose={() => setRiderEvent(null)}
       onSaved={(rider) => {
-        setEvents((current) => current.map((event) => event.id === riderEvent.id ? { ...event, rider } : event));
+        setEvents((current) => current.map((event) => event.id === riderEvent.id ? { ...event, rider, riderLoaded: true } : event));
         setRiderEvent(null);
         setNotice(rider ? "Rider guardado." : "Rider eliminado.");
         setError(null);

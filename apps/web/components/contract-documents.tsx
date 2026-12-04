@@ -69,7 +69,7 @@ export function ContractDocuments() {
       const supabase = createClient();
       const [{ data: contractRows, error: contractError }, { data: fileRows, error: fileError }] = await Promise.all([
         supabase.from("contracts").select("id, title").eq("studio_id", activeStudio.id).order("title").limit(500),
-        supabase.from("files").select("id, storage_path, file_name, media_type, size_bytes, created_at")
+        supabase.from("files").select("id, storage_path, file_name, media_type, size_bytes, created_at, file_contracts(contract_id, contracts(title))")
           .eq("studio_id", activeStudio.id).order("created_at", { ascending: false }).limit(100),
       ]);
       if (contractError) throw contractError;
@@ -77,17 +77,14 @@ export function ContractDocuments() {
       const nextContracts = (contractRows ?? []) as ContractOption[];
       const nextFiles = fileRows ?? [];
       setContracts(nextContracts);
-
-      const { data: links, error: linkError } = nextFiles.length
-        ? await supabase.from("file_contracts").select("file_id, contract_id").eq("studio_id", activeStudio.id)
-          .in("file_id", nextFiles.map((file) => file.id))
-        : { data: [], error: null };
-      if (linkError) throw linkError;
-      const contractById = new Map(nextContracts.map((contract) => [contract.id, contract.title]));
-      const contractByFile = new Map((links ?? []).map((link) => [link.file_id, contractById.get(link.contract_id) ?? null]));
       setDocuments(nextFiles.map((file) => ({
         ...file,
-        contract_title: contractByFile.get(file.id) ?? null,
+        contract_title: (() => {
+          const links = Array.isArray(file.file_contracts) ? file.file_contracts : file.file_contracts ? [file.file_contracts] : [];
+          const contract = links[0]?.contracts;
+          const relation = Array.isArray(contract) ? contract[0] : contract;
+          return relation?.title ?? null;
+        })(),
       })));
     } catch (loadError) {
       setError(errorMessage(loadError, "No se pudieron cargar los documentos."));
@@ -151,7 +148,15 @@ export function ContractDocuments() {
       }
 
       setNotice("Documento cargado de forma privada.");
-      await load();
+      setDocuments((current) => [{
+        id: fileId,
+        storage_path: storagePath,
+        file_name: file.name.slice(0, 255),
+        media_type: mediaType,
+        size_bytes: file.size,
+        created_at: new Date().toISOString(),
+        contract_title: contracts.find((contract) => contract.id === contractId)?.title ?? null,
+      }, ...current].slice(0, 100));
     } catch (uploadError) {
       const rollbackErrors: string[] = [];
       if (metadataCreated) {
@@ -193,8 +198,13 @@ export function ContractDocuments() {
       const { error: metadataError } = await supabase.from("files").delete()
         .eq("id", document.id).eq("studio_id", activeStudio.id);
       if (metadataError) throw new Error(`El archivo se quitó del almacenamiento, pero su registro no se pudo borrar: ${metadataError.message}`);
+      setDocuments((current) => current.filter((item) => item.id !== document.id));
+      setSignedUrls((current) => {
+        const next = { ...current };
+        delete next[document.id];
+        return next;
+      });
       setNotice("Documento eliminado.");
-      await load();
     } catch (deleteError) {
       setError(errorMessage(deleteError, "No se pudo eliminar el documento."));
     } finally {

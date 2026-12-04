@@ -102,23 +102,35 @@ export function CollaboratorStudioPanel() {
       const nextPeople = new Map((personRows as PersonLabel[] | null ?? []).map((person) => [person.id, person.display_name]));
       const personByUser = new Map(memberRows.filter((row) => row.person_id).map((row) => [row.user_id, nextPeople.get(row.person_id) ?? "Artista"]));
       const profiles = profileRows ?? [];
-      const nextArtists = await Promise.all(profiles.map(async (row) => {
-        const [avatar, cover, documentRows] = await Promise.all([
-          row.avatar_path ? supabase.storage.from("collaborator-files").createSignedUrl(row.avatar_path, 3600) : Promise.resolve({ data: { signedUrl: "" }, error: null }),
-          row.cover_path ? supabase.storage.from("collaborator-files").createSignedUrl(row.cover_path, 3600) : Promise.resolve({ data: { signedUrl: "" }, error: null }),
-          supabase.storage.from("collaborator-files").list(`${row.user_id}/documents`, { limit: 50, sortBy: { column: "created_at", order: "desc" } }),
-        ]);
-        if (avatar.error) throw avatar.error;
-        if (cover.error) throw cover.error;
-        if (documentRows.error) throw documentRows.error;
-        const documents = await Promise.all((documentRows.data ?? [])
-          .filter((document) => document.id && document.name !== ".emptyFolderPlaceholder")
-          .map(async (document) => {
-            const path = `${row.user_id}/documents/${document.name}`;
-            const { data, error: signedUrlError } = await supabase.storage.from("collaborator-files").createSignedUrl(path, 3600);
-            if (signedUrlError) throw signedUrlError;
-            return { name: document.name.replace(/^[0-9a-f-]{36}-/i, ""), url: data.signedUrl };
-          }));
+      const documentLists = await Promise.all(profiles.map((row) =>
+        supabase.storage.from("collaborator-files").list(`${row.user_id}/documents`, { limit: 50, sortBy: { column: "created_at", order: "desc" } }),
+      ));
+      const failedDocumentList = documentLists.find((result) => result.error);
+      if (failedDocumentList?.error) throw failedDocumentList.error;
+      const documentPathsByArtist = profiles.map((row, index) => (documentLists[index].data ?? [])
+        .filter((document) => document.id && document.name !== ".emptyFolderPlaceholder")
+        .map((document) => ({
+          name: document.name,
+          path: `${row.user_id}/documents/${document.name}`,
+        })));
+      const signedPaths = profiles.flatMap((row, index) => [
+        row.avatar_path,
+        row.cover_path,
+        ...documentPathsByArtist[index].map((document) => document.path),
+      ].filter((path): path is string => Boolean(path)));
+      const signedResult = signedPaths.length
+        ? await supabase.storage.from("collaborator-files").createSignedUrls(signedPaths, 3600)
+        : { data: [], error: null };
+      if (signedResult.error) throw signedResult.error;
+      const signedUrls = signedResult.data ?? [];
+      let signedIndex = 0;
+      const nextArtists = profiles.map((row, index) => {
+        const avatarUrl = row.avatar_path ? signedUrls[signedIndex++]?.signedUrl ?? "" : "";
+        const coverUrl = row.cover_path ? signedUrls[signedIndex++]?.signedUrl ?? "" : "";
+        const documents = documentPathsByArtist[index].map((document) => ({
+          name: document.name.replace(/^[0-9a-f-]{36}-/i, ""),
+          url: signedUrls[signedIndex++]?.signedUrl ?? "",
+        }));
         const links = Array.isArray(row.links) ? row.links.flatMap((link: unknown) => {
           if (typeof link !== "object" || link === null || Array.isArray(link)) return [];
           const item = link as Record<string, unknown>;
@@ -137,10 +149,10 @@ export function CollaboratorStudioPanel() {
           links,
           documents,
           color: /^#[0-9a-f]{6}$/i.test(row.primary_color ?? "") ? row.primary_color : "#d8ff45",
-          avatarUrl: avatar.data.signedUrl,
-          coverUrl: cover.data.signedUrl,
+          avatarUrl,
+          coverUrl,
         };
-      }));
+      });
       const nextRequests = (requestRows ?? []) as RequestRow[];
       setPeople(nextPeople);
       setArtists(nextArtists);
@@ -166,8 +178,12 @@ export function CollaboratorStudioPanel() {
         response: (responses[request.id] ?? "").trim(),
       }).eq("id", request.id);
       if (updateError) throw updateError;
+      setRequests((current) => current.map((item) => item.id === request.id ? {
+        ...item,
+        status: statusesById[request.id] ?? request.status,
+        response: (responses[request.id] ?? "").trim(),
+      } : item));
       setNotice("Respuesta guardada y visible para el artista.");
-      await load();
     } catch (saveError) {
       setError(errorMessage(saveError, "No se pudo actualizar la solicitud."));
     } finally {

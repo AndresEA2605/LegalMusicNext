@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
@@ -171,7 +171,9 @@ export function PeopleWorkflow() {
   const { activeStudio, userId } = useStudio();
   const canManagePeople = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const [people, setPeople] = useState<Person[]>([]);
-  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const loadRequestId = useRef(0);
+  const loadAbort = useRef<AbortController | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
@@ -237,31 +239,42 @@ export function PeopleWorkflow() {
 
   const loadPeople = useCallback(async () => {
     if (!activeStudio) return;
+    loadAbort.current?.abort();
+    const controller = new AbortController();
+    loadAbort.current = controller;
+    const requestId = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
       const supabase = createClient();
       let request = supabase.from("people")
-        .select("id, display_name, person_type, roles, email, phone, whatsapp, whatsapp_same_as_phone, city, country_code, company_name, notes, address, postal_code, birth_date, record_label, discography_category, soundexchange_id, pro, pro_ipi, publisher, publisher_ipi, document_id, tax_id, legal_representative", { count: "exact" })
+        .select("id, display_name, person_type, roles, email, phone, whatsapp, whatsapp_same_as_phone, city, country_code, company_name, notes, address, postal_code, birth_date, record_label, discography_category, soundexchange_id, pro, pro_ipi, publisher, publisher_ipi, document_id, tax_id, legal_representative")
         .eq("studio_id", activeStudio.id);
       if (debouncedSearch) request = request.ilike("display_name", `%${debouncedSearch}%`);
       if (typeFilter) request = request.eq("person_type", typeFilter);
-      const { data, error: queryError, count } = await request
+      const { data, error: queryError } = await request
         .order("display_name", { ascending: true })
-        .range(page * pageSize, (page + 1) * pageSize - 1);
+        .range(page * pageSize, page * pageSize + pageSize)
+        .abortSignal(controller.signal);
       if (queryError) throw queryError;
-      setPeople((data ?? []) as Person[]);
-      setTotal(count ?? 0);
+      if (requestId !== loadRequestId.current) return;
+      const rows = data ?? [];
+      setHasMore(rows.length > pageSize);
+      setPeople(rows.slice(0, pageSize) as Person[]);
     } catch (loadError) {
+      if (controller.signal.aborted || requestId !== loadRequestId.current) return;
       setError(errorMessage(loadError, "No se pudieron cargar las personas."));
       setPeople([]);
-      setTotal(0);
+      setHasMore(false);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
   }, [activeStudio, page, debouncedSearch, typeFilter]);
 
-  useEffect(() => { void loadPeople(); }, [loadPeople]);
+  useEffect(() => {
+    void loadPeople();
+    return () => loadAbort.current?.abort();
+  }, [loadPeople]);
 
   function startCreate() {
     setEditing(null);
@@ -363,9 +376,10 @@ export function PeopleWorkflow() {
     try {
       const supabase = createClient();
       const result = editing
-        ? await supabase.from("people").update(payload).eq("id", editing.id).eq("studio_id", activeStudio.id)
-        : await supabase.from("people").insert({ ...payload, studio_id: activeStudio.id, created_by: userId });
+        ? await supabase.from("people").update(payload).eq("id", editing.id).eq("studio_id", activeStudio.id).select("id").single()
+        : await supabase.from("people").insert({ ...payload, studio_id: activeStudio.id, created_by: userId }).select("id").single();
       if (result.error) throw result.error;
+      const savedPerson = { ...payload, id: editing?.id ?? result.data.id } as Person;
       setEditorOpen(false);
       if (!editing) {
         clearDraft();
@@ -373,8 +387,20 @@ export function PeopleWorkflow() {
         setStep(0);
       }
       setNotice(editing ? "Persona actualizada." : "Persona creada.");
-      setPage(0);
-      await loadPeople();
+      if (page > 0) {
+        setPage(0);
+      } else {
+        const query = debouncedSearch.trim().toLocaleLowerCase("es");
+        const matches = (!query || savedPerson.display_name.toLocaleLowerCase("es").includes(query))
+          && (!typeFilter || savedPerson.person_type === typeFilter);
+        setPeople((current) => {
+          const remaining = current.filter((person) => person.id !== savedPerson.id);
+          return matches
+            ? [savedPerson, ...remaining].sort((left, right) => left.display_name.localeCompare(right.display_name, "es")).slice(0, pageSize)
+            : remaining;
+        });
+        setHasMore((current) => current || people.length >= pageSize);
+      }
     } catch (saveError) {
       setError(errorMessage(saveError, "No se pudo guardar la persona."));
     } finally {
@@ -429,7 +455,8 @@ export function PeopleWorkflow() {
           ? `Persona eliminada (se desvinculó de ${workCount} ${workCount === 1 ? "obra" : "obras"}).`
           : "Persona eliminada.",
       );
-      await loadPeople();
+      setPeople((current) => current.filter((item) => item.id !== person.id));
+      if (people.length === 1 && page > 0) setPage((current) => current - 1);
     } catch (deleteError) {
       const code = typeof deleteError === "object" && deleteError !== null && "code" in deleteError
         ? String((deleteError as Record<string, unknown>).code)
@@ -490,7 +517,7 @@ export function PeopleWorkflow() {
             <option value="">Todos</option><option value="individual">Persona</option><option value="company">Empresa</option><option value="band">Banda</option><option value="other">Otro</option>
           </select>
         </label>
-        <span className="result-count">{total} {total === 1 ? "persona" : "personas"}</span>
+        <span className="result-count">{people.length} en esta p&aacute;gina{hasMore ? "+" : ""}</span>
       </div>
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
@@ -529,7 +556,7 @@ export function PeopleWorkflow() {
             <div className="record-actions"><button type="button" className="secondary-button" onClick={() => startEdit(person)}>Editar</button><button type="button" className="danger-button" onClick={() => void deletePerson(person)}>Eliminar</button></div>
           </div>}
         </article>)}</div>}
-      {total > pageSize && <nav className="pagination" aria-label="Paginación de personas"><button className="secondary-button" type="button" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1} de {Math.ceil(total / pageSize)}</span><button className="secondary-button" type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
+      {(page > 0 || hasMore) && <nav className="pagination" aria-label="Paginación de personas"><button className="secondary-button" type="button" disabled={page === 0 || loading} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1}</span><button className="secondary-button" type="button" disabled={!hasMore || loading} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
     </section>
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>

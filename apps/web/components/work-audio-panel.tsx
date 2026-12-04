@@ -324,6 +324,7 @@ export function WorkAudioPanel({
     const storagePath = `${studioId}/${fileId}/${safeName}`;
     let uploaded = false;
     let metadataCreated = false;
+    let linkCreated = false;
     try {
       const { error: uploadError } = await supabase.storage.from(bucket).upload(storagePath, file, {
         contentType: file.type,
@@ -350,10 +351,25 @@ export function WorkAudioPanel({
         work_id: workId,
       });
       if (linkError) throw linkError;
+      linkCreated = true;
 
-      await loadFiles();
+      const { data: signedFile, error: signedUrlError } = await supabase.storage.from(bucket).createSignedUrl(storagePath, 3600);
+      if (signedUrlError || !signedFile?.signedUrl) throw signedUrlError ?? new Error("No se pudo preparar la vista previa del audio.");
+      setFiles((current) => [{
+        id: fileId,
+        storage_path: storagePath,
+        file_name: file.name.slice(0, 255),
+        media_type: file.type,
+        size_bytes: file.size,
+        url: signedFile.signedUrl,
+      }, ...current].slice(0, 12));
     } catch (uploadError) {
       const rollbackErrors: string[] = [];
+      if (linkCreated) {
+        const { error: linkRollbackError } = await supabase.from("file_works")
+          .delete().eq("studio_id", studioId).eq("file_id", fileId).eq("work_id", workId);
+        if (linkRollbackError) rollbackErrors.push(`No se pudo limpiar el vínculo del audio: ${linkRollbackError.message}`);
+      }
       if (metadataCreated) {
         const { error: metadataRollbackError } = await supabase.from("files")
           .delete().eq("id", fileId).eq("studio_id", studioId);

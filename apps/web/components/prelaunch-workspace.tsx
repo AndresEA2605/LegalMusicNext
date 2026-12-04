@@ -286,40 +286,26 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
         }
 
         let loadedTasks: PrelaunchTask[] = [];
-        if (loadedPlan) {
-          const { data: taskRows, error: tasksError } = await supabase.from("work_prelaunch_tasks")
-            .select("id, task_key, phase, sort_order, title, is_required, is_financial, is_file_spec, status, responsible, due_date, notes, budget_estimate, actual_cost, budget_currency, support_reference")
-            .eq("studio_id", work.studio_id).eq("work_id", workId)
-            .order("phase", { ascending: true }).order("sort_order", { ascending: true });
-          if (tasksError) throw tasksError;
-          loadedTasks = (taskRows ?? []) as PrelaunchTask[];
-        }
         let loadedMetadata: MetadataRecord | null = null;
-        if (loadedPlan) {
-          const { data: metadataRow, error: metadataError } = await supabase.from("work_prelaunch_distribution_metadata")
-            .select("*").eq("studio_id", work.studio_id).eq("work_id", workId).maybeSingle();
-          if (metadataError) throw metadataError;
-          loadedMetadata = metadataRow as MetadataRecord | null;
-        }
         let loadedMetrics: DailyMetricRow[] = [];
-        if (loadedPlan) {
-          const { data: metricRows, error: metricsError } = await supabase.from("work_prelaunch_daily_metrics")
-            .select("id, metric_date, channel, spend, currency, followers, streams, listeners, presaves, clicks, attributed_revenue, notes, support_reference")
-            .eq("studio_id", work.studio_id).eq("work_id", workId)
-            .order("metric_date", { ascending: false }).order("channel", { ascending: true });
-          if (metricsError) throw metricsError;
-          loadedMetrics = (metricRows ?? []).map((row) => dailyMetricForm(row as Record<string, unknown>));
-        }
         let loadedReport: PostLaunchReport | null = null;
         let loadedIncome: IncomeEntry[] = [];
         let loadedReview: ReleaseReview | null = null;
         if (loadedPlan) {
-          const [
-            { data: reportRow, error: reportLoadError },
-            { data: incomeRows, error: incomeLoadError },
-            { data: reviewRow, error: reviewLoadError },
-          ] = await Promise.all([
-            supabase.from("work_prelaunch_postlaunch_reports").select("*")
+          const [tasksResult, metadataResult, metricsResult, reportResult, incomeResult, reviewResult] = await Promise.all([
+            supabase.from("work_prelaunch_tasks")
+              .select("id, task_key, phase, sort_order, title, is_required, is_financial, is_file_spec, status, responsible, due_date, notes, budget_estimate, actual_cost, budget_currency, support_reference")
+              .eq("studio_id", work.studio_id).eq("work_id", workId)
+              .order("phase", { ascending: true }).order("sort_order", { ascending: true }),
+            supabase.from("work_prelaunch_distribution_metadata")
+              .select("id, studio_id, work_id, distributor, distribution_plan, commission_details, release_title, release_version, primary_artists, featured_artists, composers_legal_names, splits_percentages, producer_credits, mix_master_credits, musician_credits, genre, subgenre, lyrics_language, is_explicit, isrc, upc, label, phonogram_copyright, composition_copyright, territories, presave_date, spotify_profile, apple_profile, amazon_profile, youtube_profile, editorial_pitch, lyrics_sync_notes, updated_at")
+              .eq("studio_id", work.studio_id).eq("work_id", workId).maybeSingle(),
+            supabase.from("work_prelaunch_daily_metrics")
+              .select("id, metric_date, channel, spend, currency, followers, streams, listeners, presaves, clicks, attributed_revenue, notes, support_reference")
+              .eq("studio_id", work.studio_id).eq("work_id", workId)
+              .order("metric_date", { ascending: false }).order("channel", { ascending: true }),
+            supabase.from("work_prelaunch_postlaunch_reports")
+              .select("id, studio_id, work_id, updated_at, target_followers, target_streams, target_listeners, target_presaves, target_clicks, target_spend, budget_currency, revenue_split_agreement, tax_invoice_notes, payout_calendar, next_release_budget, next_release_currency, lessons_learned")
               .eq("studio_id", work.studio_id).eq("work_id", workId).maybeSingle(),
             supabase.from("work_prelaunch_income_entries")
               .select("id, source, period_start, period_end, received_at, amount, currency, status, notes")
@@ -328,12 +314,18 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
             supabase.from("work_prelaunch_release_reviews").select("id, status, approved_by, approved_at, notes, updated_at")
               .eq("studio_id", work.studio_id).eq("work_id", workId).maybeSingle(),
           ]);
-          if (reportLoadError) throw reportLoadError;
-          if (incomeLoadError) throw incomeLoadError;
-          if (reviewLoadError) throw reviewLoadError;
-          loadedReport = reportRow ? reportForm(reportRow as Record<string, unknown>) : null;
-          loadedIncome = (incomeRows ?? []).map((row) => incomeForm(row as Record<string, unknown>));
-          loadedReview = reviewRow as ReleaseReview | null;
+          if (tasksResult.error) throw tasksResult.error;
+          if (metadataResult.error) throw metadataResult.error;
+          if (metricsResult.error) throw metricsResult.error;
+          if (reportResult.error) throw reportResult.error;
+          if (incomeResult.error) throw incomeResult.error;
+          if (reviewResult.error) throw reviewResult.error;
+          loadedTasks = (tasksResult.data ?? []) as PrelaunchTask[];
+          loadedMetadata = metadataResult.data as MetadataRecord | null;
+          loadedMetrics = (metricsResult.data ?? []).map((row) => dailyMetricForm(row as Record<string, unknown>));
+          loadedReport = reportResult.data ? reportForm(reportResult.data as Record<string, unknown>) : null;
+          loadedIncome = (incomeResult.data ?? []).map((row) => incomeForm(row as Record<string, unknown>));
+          loadedReview = reviewResult.data as ReleaseReview | null;
         }
 
         if (cancelled) return;
