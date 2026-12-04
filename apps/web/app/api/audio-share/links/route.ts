@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Audio share link creation failed:", error instanceof Error ? error.message : "Unknown error");
-    return jsonError(error instanceof Error ? error.message : "No se pudo crear el enlace.", 503);
+    return jsonError("No se pudo crear el enlace de escucha. Inténtalo de nuevo.", 503);
   }
 }
 
@@ -122,6 +122,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Audio share link retrieval failed:", error instanceof Error ? error.message : "Unknown error");
-    return jsonError(error instanceof Error ? error.message : "No se pudo recuperar el enlace.", 503);
+    return jsonError("No se pudo recuperar el enlace de escucha. Inténtalo de nuevo.", 503);
   }
 }

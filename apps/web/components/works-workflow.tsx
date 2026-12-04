@@ -153,7 +153,7 @@ export function WorksWorkflow() {
   const [loadingPlayWorkId, setLoadingPlayWorkId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Work | null>(null);
-  const { track: playback, loading: playbackLoading, playing: playbackPlaying, playTrack, toggle: togglePlayback, close: closePlayback } = useCatalogAudioPlayer();
+  const { track: playback, loading: playbackLoading, playing: playbackPlaying, playTrack, prepareAudio, toggle: togglePlayback, close: closePlayback } = useCatalogAudioPlayer();
   const playRequestId = useRef(0);
   const loadRequestId = useRef(0);
   const workflowDraft = { draft, participants, step };
@@ -508,6 +508,7 @@ export function WorksWorkflow() {
     }
 
     if (!activeStudio) return;
+    prepareAudio();
     const requestId = ++playRequestId.current;
     setLoadingPlayWorkId(work.id);
     setError(null);
@@ -527,7 +528,7 @@ export function WorksWorkflow() {
       if (!fileIds.length) throw new Error("Esta obra todavía no tiene un audio para reproducir.");
 
       const { data: files, error: filesError } = await supabase.from("files")
-        .select("storage_path, file_name, media_type")
+        .select("id, storage_path, file_name, media_type")
         .eq("studio_id", activeStudio.id)
         .in("id", fileIds)
         .like("media_type", "audio/%")
@@ -537,12 +538,8 @@ export function WorksWorkflow() {
       const file = files?.[0];
       if (!file) throw new Error("Esta obra todavía no tiene un audio para reproducir.");
 
-      const { data: signedUrls, error: signedUrlError } = await supabase.storage
-        .from("legalmusic-private")
-        .createSignedUrls([file.storage_path], 3600);
-      if (signedUrlError) throw signedUrlError;
-      const src = signedUrls?.[0]?.signedUrl;
-      if (!src) throw new Error("No se pudo preparar el audio para reproducir.");
+      const query = new URLSearchParams({ fileId: file.id });
+      const src = `/api/works/${work.id}/storage-audio?${query}`;
       if (requestId === playRequestId.current) playTrack({ workId: work.id, title: work.title, fileName: file.file_name, src });
     } catch (playError) {
       if (requestId === playRequestId.current) setError(playError instanceof Error ? playError.message : "No se pudo cargar el audio.");

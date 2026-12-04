@@ -30,6 +30,10 @@ function LegalMusicMark() {
   </span>;
 }
 
+function SearchIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="6.3" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="m15.5 15.5 4.2 4.2" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" /></svg>;
+}
+
 const roleSummaries: Record<StudioRole, string> = {
   owner: "Acceso total: estudio, equipo, finanzas, catálogo y eventos.",
   admin: "Administración completa de estudio, equipo y módulos.",
@@ -189,8 +193,8 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
           <div className="top-actions">
             <button className="icon-button mobile-menu-toggle" type="button" aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-panel" onClick={() => { setSearchOpen(false); setMobileMenuOpen((open) => !open); }}><span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span><small>Menú</small></button>
             <div className={`search-wrap ${searchOpen ? "search-is-open" : ""}`}>
-              <button className="icon-button search-trigger" type="button" aria-label={searchOpen ? "Cerrar búsqueda" : "Buscar secciones"} aria-expanded={searchOpen} onClick={() => { setMobileMenuOpen(false); setSearchOpen((open) => !open); }}><span aria-hidden="true">{String.fromCharCode(8983)}</span></button>
-              <div className={`search-box ${searchOpen ? "search-box-mobile-open" : ""}`} role="search"><span aria-hidden="true">{String.fromCharCode(8983)}</span><input ref={searchInputRef} aria-label="Buscar secciones" placeholder="Buscar sección…" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") { setSearchOpen(false); setSearch(""); } }} /></div>
+              <button className="icon-button search-trigger" type="button" aria-label={searchOpen ? "Cerrar búsqueda" : "Buscar secciones"} aria-expanded={searchOpen} onClick={() => { setMobileMenuOpen(false); setSearchOpen((open) => !open); }}><SearchIcon /></button>
+              <div className={`search-box ${searchOpen ? "search-box-mobile-open" : ""}`} role="search"><SearchIcon /><input ref={searchInputRef} aria-label="Buscar secciones" placeholder="Buscar sección…" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") { setSearchOpen(false); setSearch(""); } }} /></div>
               {searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>{String.fromCharCode(8599)}</small></Link>) : <p>No se encontraron secciones.</p>}</div>}
             </div>
             {isCollaborator

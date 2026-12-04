@@ -14,6 +14,7 @@ type CatalogAudioPlayerValue = {
   loading: boolean;
   playing: boolean;
   playTrack: (track: CatalogTrack) => void;
+  prepareAudio: () => void;
   toggle: () => void;
   close: () => void;
 };
@@ -27,6 +28,9 @@ function timeLabel(seconds: number) {
 
 export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const gainNodeRef = useRef<GainNode | null>(null);
+  const volumeRef = useRef(0.8);
   const [track, setTrack] = useState<CatalogTrack | null>(null);
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -34,6 +38,31 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(0.8);
   const [error, setError] = useState<string | null>(null);
+
+  const ensureAudioGraph = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || typeof window === "undefined" || !window.AudioContext) return null;
+    if (!audioContextRef.current || !gainNodeRef.current) {
+      const context = new window.AudioContext();
+      const source = context.createMediaElementSource(audio);
+      const gain = context.createGain();
+      gain.gain.value = volumeRef.current;
+      source.connect(gain);
+      gain.connect(context.destination);
+      audioContextRef.current = context;
+      gainNodeRef.current = gain;
+    }
+    return audioContextRef.current;
+  }, []);
+
+  const prepareAudio = useCallback(() => {
+    try {
+      const context = ensureAudioGraph();
+      if (context?.state === "suspended") void context.resume().catch(() => undefined);
+    } catch {
+      // Keep normal HTML audio playback available if Web Audio is unavailable.
+    }
+  }, [ensureAudioGraph]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -52,10 +81,19 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
   }, [track]);
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
+    const context = audioContextRef.current;
+    const gain = gainNodeRef.current;
+    volumeRef.current = volume;
+    if (context && gain) {
+      gain.gain.setTargetAtTime(volume, context.currentTime, 0.015);
+      if (audioRef.current) audioRef.current.volume = 1;
+    } else if (audioRef.current) {
+      audioRef.current.volume = volume;
+    }
   }, [volume]);
 
   const playTrack = useCallback((nextTrack: CatalogTrack) => {
+    prepareAudio();
     const audio = audioRef.current;
     if (track?.workId === nextTrack.workId && track.src === nextTrack.src && audio) {
       if (audio.paused) {
@@ -69,9 +107,10 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
     setTrack(nextTrack);
     setError(null);
     setLoading(true);
-  }, [track]);
+  }, [prepareAudio, track]);
 
   const toggle = useCallback(() => {
+    prepareAudio();
     const audio = audioRef.current;
     if (!audio || !track) return;
     if (audio.paused) {
@@ -80,7 +119,7 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
     } else {
       audio.pause();
     }
-  }, [track]);
+  }, [prepareAudio, track]);
 
   const close = useCallback(() => {
     audioRef.current?.pause();
@@ -98,17 +137,21 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
     audio.currentTime = Math.min(audio.duration || 0, Math.max(0, audio.currentTime + seconds));
   }, []);
 
-  const setVolume = useCallback((nextVolume: number) => setVolumeState(Math.min(1, Math.max(0, nextVolume))), []);
+  const setVolume = useCallback((nextVolume: number) => {
+    const normalized = Math.min(1, Math.max(0, nextVolume));
+    volumeRef.current = normalized;
+    setVolumeState(normalized);
+  }, []);
 
-  const contextValue = useMemo(() => ({ track, loading, playing, playTrack, toggle, close }), [track, loading, playing, playTrack, toggle, close]);
+  const contextValue = useMemo(() => ({ track, loading, playing, playTrack, prepareAudio, toggle, close }), [track, loading, playing, playTrack, prepareAudio, toggle, close]);
 
   return <CatalogAudioPlayerContext.Provider value={contextValue}>
     <div className={track ? "catalog-audio-active" : undefined}>{children}</div>
-    {track && <>
-      <audio
+    <audio
         ref={audioRef}
         className="catalog-player-audio"
-        src={track.src}
+        src={track?.src}
+        crossOrigin="anonymous"
         preload="metadata"
         onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
         onDurationChange={(event) => setDuration(event.currentTarget.duration)}
@@ -120,6 +163,7 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
         onEnded={() => { setPlaying(false); setCurrentTime(0); }}
         onError={() => { setLoading(false); setPlaying(false); setError("No se pudo cargar el audio de esta obra."); }}
       />
+    {track && <>
       <aside className="catalog-player" aria-label="Reproductor de audio">
         <div className="catalog-player-track">
           <span className="catalog-player-art" aria-hidden="true">♫</span>
@@ -136,7 +180,7 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
           <input aria-label="Posición del audio" type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!duration} onChange={(event) => { if (audioRef.current) audioRef.current.currentTime = Number(event.target.value); }} />
           <span>{timeLabel(duration)}</span>
         </div>
-        <label className="catalog-player-volume"><span aria-hidden="true">◖))</span><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label>
+        <label className="catalog-player-volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Z" /><path d="M16 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11" /></svg><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label>
         {error && <p className="catalog-player-error" role="alert">{error}</p>}
       </aside>
     </>}
