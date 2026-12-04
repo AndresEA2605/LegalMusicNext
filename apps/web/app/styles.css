@@ -5451,6 +5451,13 @@ a.dash-mov-row:hover { background: var(--accent-surface); }
   font-weight: 600;
 }
 .work-card-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.work-prelaunch-progress { width: 100%; padding: 7px 9px; border: 1px solid color-mix(in srgb, var(--lime) 22%, var(--line)); border-radius: 10px; display: grid; gap: 5px; background: color-mix(in srgb, var(--lime) 5%, var(--surface)); }
+.work-prelaunch-progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.work-prelaunch-progress-heading small { color: var(--muted); font-size: 8px; font-weight: 750; letter-spacing: .1em; }
+.work-prelaunch-progress-heading b { color: var(--lime); font-size: 10px; }
+.work-prelaunch-progress-bar { height: 4px; border-radius: 99px; display: block; overflow: hidden; background: var(--line-strong); }
+.work-prelaunch-progress-bar i { height: 100%; border-radius: inherit; display: block; background: var(--lime); transition: width .25s ease; }
+.work-prelaunch-progress > small { color: var(--muted); font-size: 8px; }
 .work-meta-badge {
   display: inline-flex;
   align-items: center;

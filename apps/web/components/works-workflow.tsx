@@ -34,6 +34,15 @@ type Work = {
 };
 
 type PersonOption = { id: string; display_name: string };
+type WorkPrelaunchProgress = {
+  work_id: string;
+  has_plan: boolean;
+  total_tasks: number;
+  completed_tasks: number;
+  progress_percent: number;
+  required_tasks: number;
+  completed_required_tasks: number;
+};
 type ParticipantDraft = {
   person_id: string;
   roles: string;
@@ -141,6 +150,7 @@ export function WorksWorkflow() {
   const [groupBy, setGroupBy] = useState<"status" | "signed" | "isrc" | "artist" | "none">("artist");
   const [workArtistNames, setWorkArtistNames] = useState<Map<string, string[]>>(new Map());
   const [prelaunchAccessibleWorkIds, setPrelaunchAccessibleWorkIds] = useState<Set<string>>(new Set());
+  const [prelaunchProgressByWork, setPrelaunchProgressByWork] = useState<Map<string, WorkPrelaunchProgress>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -206,12 +216,14 @@ export function WorksWorkflow() {
         ? supabase.from("studio_memberships").select("person_id")
           .eq("studio_id", activeStudio.id).eq("user_id", userId).eq("status", "active").maybeSingle()
         : Promise.resolve({ data: null, error: null });
+      const prelaunchProgressPromise = supabase.rpc("get_work_prelaunch_progress", { target_studio_id: activeStudio.id });
 
-      const [{ data, error: queryError }, contractRes, { data: participantRows, error: participantsError }, ownMembership] = await Promise.all([
+      const [{ data, error: queryError }, contractRes, { data: participantRows, error: participantsError }, ownMembership, progressResult] = await Promise.all([
         request.order("title", { ascending: true }).limit(500),
         contractPromise,
         participantsPromise,
         ownMembershipPromise,
+        prelaunchProgressPromise,
       ]);
       if (queryError) throw queryError;
       if (participantsError) throw participantsError;
@@ -219,6 +231,13 @@ export function WorksWorkflow() {
       const linkedWorkIds = activeStudio.role === "collaborator" && ownMembership.data?.person_id
         ? new Set((participantRows ?? []).filter((participant) => participant.person_id === ownMembership.data?.person_id).map((participant) => participant.work_id))
         : new Set<string>();
+      const nextPrelaunchProgress = new Map<string, WorkPrelaunchProgress>();
+      if (!progressResult.error) {
+        for (const row of progressResult.data ?? []) {
+          const progress = row as WorkPrelaunchProgress;
+          nextPrelaunchProgress.set(progress.work_id, progress);
+        }
+      }
       const personIds = [...new Set((participantRows ?? []).map((participant) => participant.person_id))];
       const peopleResult = personIds.length
         ? await supabase.from("people").select("id, display_name").eq("studio_id", activeStudio.id).in("id", personIds)
@@ -256,8 +275,12 @@ export function WorksWorkflow() {
         setWorks((data ?? []) as Work[]);
         setWorkArtistNames(nextArtistNames);
         setPrelaunchAccessibleWorkIds(linkedWorkIds);
+        setPrelaunchProgressByWork(nextPrelaunchProgress);
         setSignedWorkIds(nextSigned);
         setContractTitlesByWork(nextTitles);
+        if (progressResult.error) {
+          setError("El catálogo se cargó, pero el progreso de prelanzamiento no está disponible. Actualiza la página o inténtalo de nuevo.");
+        }
       }
     } catch (loadError) {
       if (requestId === loadRequestId.current) {
@@ -265,6 +288,7 @@ export function WorksWorkflow() {
         setWorks([]);
         setWorkArtistNames(new Map());
         setPrelaunchAccessibleWorkIds(new Set());
+        setPrelaunchProgressByWork(new Map());
         setSignedWorkIds(new Set());
         setContractTitlesByWork(new Map());
       }
@@ -652,6 +676,8 @@ export function WorksWorkflow() {
     const isSigned = signedWorkIds.has(work.id);
     const signedContracts = contractTitlesByWork.get(work.id) ?? [];
     const hasIsrc = Boolean(work.isrc?.trim());
+    const prelaunchProgress = prelaunchProgressByWork.get(work.id);
+    const canSeePrelaunch = Boolean(activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id);
     return (
       <article className={`work-card ${selected?.id === work.id ? "work-card-open" : ""}`} key={work.id}>
         <div className="work-card-top">
@@ -673,6 +699,11 @@ export function WorksWorkflow() {
                 {hasIsrc ? `ISRC · ${work.isrc}` : "Sin ISRC"}
               </span>
             </span>
+            {canSeePrelaunch && prelaunchProgress && <span className="work-prelaunch-progress" aria-label={prelaunchProgress.has_plan ? `Prelanzamiento ${prelaunchProgress.progress_percent}% completado` : "Prelanzamiento sin iniciar"}>
+              <span className="work-prelaunch-progress-heading"><small>PRELANZAMIENTO</small><b>{prelaunchProgress.has_plan ? `${prelaunchProgress.progress_percent}%` : "Sin iniciar"}</b></span>
+              <span className="work-prelaunch-progress-bar" aria-hidden="true"><i style={{ width: `${prelaunchProgress.progress_percent}%` }} /></span>
+              <small>{prelaunchProgress.has_plan ? `${prelaunchProgress.completed_tasks}/${prelaunchProgress.total_tasks} tareas · ${prelaunchProgress.completed_required_tasks}/${prelaunchProgress.required_tasks} indispensables` : "Plan por iniciar"}</small>
+            </span>}
             <span className="work-card-footer">
               <span>{work.release_date ? `Fecha · ${formatDate(work.release_date, true)}` : "Sin fecha"}</span>
               <span className="work-card-code">
