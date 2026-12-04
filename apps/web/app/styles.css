@@ -4606,6 +4606,8 @@ a.dash-mov-row:hover { background: var(--accent-surface); }
 .catalog-player-volume { min-width: 0; display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px; color: var(--muted); font-size: 16px; }
 .catalog-player-volume > svg { width: 18px; height: 18px; fill: currentColor; }
 .catalog-player-volume > svg path:last-child { fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.7; }
+.catalog-player-native-volume { min-height: 44px; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; font-size: 10px; line-height: 1.25; }
+.catalog-player-native-volume small { color: var(--muted); }
 .catalog-player-error { position: absolute; right: 14px; bottom: calc(100% + 8px); max-width: min(440px, calc(100vw - 40px)); margin: 0; padding: 10px 13px; border: 1px solid var(--danger-border); border-radius: 12px; background: var(--surface); color: var(--danger); box-shadow: 0 10px 30px var(--shadow); font-size: 12px; }
 
 @media (max-width: 760px) {

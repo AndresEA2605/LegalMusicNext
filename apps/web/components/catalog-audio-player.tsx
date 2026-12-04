@@ -26,6 +26,16 @@ function timeLabel(seconds: number) {
   return `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
 }
 
+function isIOSBrowser() {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function VolumeIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Z" /><path d="M16 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11" /></svg>;
+}
+
 export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -37,7 +47,12 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(0.8);
+  const [nativeVolumeOnly, setNativeVolumeOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNativeVolumeOnly(isIOSBrowser());
+  }, []);
 
   const ensureAudioGraph = useCallback(() => {
     const audio = audioRef.current;
@@ -56,6 +71,8 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
   }, []);
 
   const prepareAudio = useCallback(() => {
+    // WebKit may suspend Web Audio when an iPhone locks; keep native media playback intact.
+    if (isIOSBrowser()) return;
     try {
       const context = ensureAudioGraph();
       if (context?.state === "suspended") void context.resume().catch(() => undefined);
@@ -87,7 +104,7 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
     if (context && gain) {
       gain.gain.setTargetAtTime(volume, context.currentTime, 0.015);
       if (audioRef.current) audioRef.current.volume = 1;
-    } else if (audioRef.current) {
+    } else if (audioRef.current && !isIOSBrowser()) {
       audioRef.current.volume = volume;
     }
   }, [volume]);
@@ -240,7 +257,9 @@ export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: Re
           <input aria-label="Posición del audio" type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!duration} onChange={(event) => { if (audioRef.current) audioRef.current.currentTime = Number(event.target.value); }} />
           <span>{timeLabel(duration)}</span>
         </div>
-        <label className="catalog-player-volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Z" /><path d="M16 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11" /></svg><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label>
+        {nativeVolumeOnly
+          ? <div className="catalog-player-volume catalog-player-native-volume"><VolumeIcon /><small>Volumen del teléfono</small></div>
+          : <label className="catalog-player-volume"><VolumeIcon /><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label>}
         {error && <p className="catalog-player-error" role="alert">{error}</p>}
       </aside>
     </>}
