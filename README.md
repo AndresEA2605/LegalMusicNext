@@ -1,81 +1,202 @@
 # LegalMusic Next
 
-Nueva aplicación para web, Android y iOS. `../Legalmusic` se conserva como referencia funcional; esta carpeta es el proyecto nuevo.
+Monorepo de LegalMusic Next: una aplicación de gestión para estudios y profesionales de la música. Incluye una aplicación web conectada a Supabase y un cliente móvil Expo en desarrollo.
 
-## Estructura
+> **Estado del producto:** la web ofrece los flujos conectados descritos abajo. El cliente móvil tiene navegación y pantallas base, pero todavía no inicia sesión ni sincroniza datos del estudio; sus módulos muestran ese estado explícitamente.
 
-- `apps/web`: aplicación web y escritorio con Next.js App Router.
-- `apps/mobile`: aplicación nativa Android/iOS con Expo Router; también puede abrirse en web.
-- `packages/domain`: tipos y datos de demostración compartidos.
-- `packages/design`: tokens de color y temas compartidos.
-- `PLAN.md`, `ARCHITECTURE.md`, `design/`: alcance, decisiones y prototipo.
+## Contenido
 
-## Requisitos y arranque
+- [Qué incluye](#qué-incluye)
+- [Tecnologías y estructura](#tecnologías-y-estructura)
+- [Requisitos](#requisitos)
+- [Inicio rápido](#inicio-rápido)
+- [Variables de entorno](#variables-de-entorno)
+- [Supabase](#supabase)
+- [Pruebas y compilación](#pruebas-y-compilación)
+- [Importar datos anteriores](#importar-datos-anteriores)
+- [Seguridad y modelo de datos](#seguridad-y-modelo-de-datos)
+- [Documentación](#documentación)
 
-Usa Node.js LTS (Next.js requiere al menos Node 20.9).
+## Qué incluye
+
+### Aplicación web
+
+- Acceso para estudios y colaboradores, con inicio de sesión por correo o nombre de usuario para colaboradores.
+- Espacios multiestudio con roles y políticas de acceso basadas en Supabase RLS.
+- Panel del estudio con resumen de actividad, cobros, pagos, contratos recientes y agenda.
+- Gestión de obras musicales, participantes, porcentajes de derechos y audio asociado.
+- Personas y equipos, contratos con planes de cuotas, eventos y riders técnicos.
+- Recordatorios de cuotas y eventos preparados para WhatsApp. La app abre WhatsApp con el mensaje listo; el usuario revisa y lo envía.
+- Calendario mensual y enlaces privados para escuchar audio compartido. Un reproductor permanece disponible al navegar por las secciones.
+- Métricas de campañas mediante importación de CSV. Las conexiones OAuth de plataformas no están habilitadas; no se muestran cifras simuladas.
+- Perfil de marca del estudio, portal de colaborador, preferencias de apariencia e importación de respaldos de la versión anterior.
+
+### Aplicación móvil
+
+El cliente Expo incluye navegación para Inicio, Contratos, Obras, Personas, Eventos y Opciones, con temas claro y oscuro. La autenticación y la sincronización de los módulos todavía están pendientes; no sustituye aún la web para gestionar datos reales.
+
+## Tecnologías y estructura
+
+| Ruta | Responsabilidad |
+| --- | --- |
+| `apps/web` | Aplicación web Next.js App Router, autenticación y flujos de gestión. |
+| `apps/mobile` | Cliente Expo Router para Android e iOS; experiencia base en desarrollo. |
+| `packages/domain` | Tipos compartidos de acceso y dominio. |
+| `packages/design` | Tokens de tema compartidos entre clientes. |
+| `supabase/migrations` | Esquema PostgreSQL, funciones RPC, RLS y configuración de Storage mediante migraciones. |
+| `design` | Prototipo y guía visual. |
+
+La web usa Next.js 16, React 19 y TypeScript. La app móvil usa Expo 58 y React Native. Los paquetes se gestionan con npm workspaces.
+
+## Requisitos
+
+- Node.js 20.9 o posterior y npm.
+- Un proyecto de Supabase para probar autenticación y datos conectados.
+- Para ejecutar Supabase localmente: Docker Desktop y Supabase CLI.
+- Para ejecutar el cliente móvil en un dispositivo: Expo Go o un emulador Android/iOS compatible.
+
+## Inicio rápido
+
+### 1. Instalar dependencias
+
+Desde la raíz del repositorio:
 
 ```sh
 npm install
+```
+
+En Windows PowerShell, los comandos de npm también se pueden ejecutar como `npm.cmd`.
+
+### 2. Configurar la web
+
+Crea `apps/web/.env.local` a partir de `apps/web/.env.example` y completa las variables necesarias. Consulta [Variables de entorno](#variables-de-entorno).
+
+### 3. Iniciar la web
+
+```sh
 npm run dev:web
 ```
 
-La web abre en `http://localhost:3000`. En otra terminal:
+Abre [http://localhost:3000](http://localhost:3000). La pantalla de acceso está en `/access`.
+
+### 4. Iniciar el cliente móvil (opcional)
+
+En otra terminal:
 
 ```sh
 npm run dev:mobile
 ```
 
-Los enlaces compartidos de audio usan `NEXT_PUBLIC_APP_URL` si está configurada; define ahí el dominio público de la web desplegada (por ejemplo, `https://tu-dominio.com`). Si no se configura, se usa el origen actual del navegador, por lo que en desarrollo se generarán enlaces `localhost` que solo funcionan en esa máquina.
+Usa Expo Go o un emulador. El cliente móvil actual es una base de navegación y no está conectado a Auth ni a los datos del estudio.
 
-La descarga de audio se habilita individualmente para cada enlace compartido y está desactivada por defecto. Aplica también la migración `20261203203000_work_audio_share_downloads.sql` para guardar este permiso por enlace.
+## Variables de entorno
 
-Para permitir volver a mostrar enlaces compartidos, configura el secreto de servidor `AUDIO_SHARE_ENCRYPTION_KEY` con 32 bytes aleatorios codificados como 64 caracteres hexadecimales. No lo compartas ni lo pongas en una variable `NEXT_PUBLIC_*`. Los enlaces creados antes de habilitar el almacenamiento cifrado no se pueden reconstruir desde su hash: hay que revocarlos y crear enlaces nuevos.
+La web carga las variables desde `apps/web/.env.local`. El cliente Expo usa `apps/mobile/.env.local`; hay plantillas `.env.example` en ambos directorios.
 
-La sección **Métricas** muestra los artistas asociados a las obras de cada estudio y, en una cuenta colaboradora, únicamente las obras vinculadas a su perfil. Los perfiles con permisos de gestión pueden importar reportes CSV de cualquier plataforma con la plantilla disponible en la página; las filas se vinculan a las obras por su título exacto. No hay conexiones OAuth activas: YouTube y Meta requieren configurar apps y permisos; TikTok requiere acceso aprobado. Spotify for Artists y Apple Music for Artists no exponen sus métricas privadas en una API pública general, por lo que sus informes se importan desde CSV. No se simulan datos conectados. La migración `20261203203647_campaign_analytics.sql` prepara el almacenamiento de reportes y el acceso privado del artista.
+| Variable | Cliente | Uso |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Web | URL del proyecto Supabase. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Web | Clave publicable para el cliente Supabase. RLS debe proteger los datos. |
+| `NEXT_PUBLIC_APP_URL` | Web | Origen público usado para crear enlaces compartidos. En producción, configura el dominio HTTPS real. |
+| `AUDIO_SHARE_ENCRYPTION_KEY` | Servidor web | Clave hexadecimal aleatoria de 64 caracteres para cifrar tokens recuperables de audio compartido. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Servidor web | Operaciones administrativas necesarias para el acceso por nombre de usuario. Es un secreto privilegiado. |
+| `EXPO_PUBLIC_SUPABASE_URL` | Expo | URL de Supabase reservada para la futura conexión del cliente móvil. |
+| `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Expo | Clave publicable reservada para la futura conexión del cliente móvil. |
 
-La plantilla CSV de métricas contiene las columnas `work_title,platform,campaign_name,period_start,period_end,reach,impressions,clicks,streams,saves,spend,currency`. Las cinco primeras son obligatorias; las demás métricas pueden omitirse o dejarse vacías. `spend` se expresa en unidades mayores de la moneda (por ejemplo, `12.50`) y `currency` usa un código de tres letras. Se aceptan hasta 500 filas y 2 MB por archivo.
+Para generar `AUDIO_SHARE_ENCRYPTION_KEY`:
 
-Ejecuta `npm test` para las pruebas unitarias actuales y `npm run typecheck` para revisar los tipos de web y móvil. La batería de pruebas aún no sustituye pruebas de autorización con cuentas de distintos roles ni la verificación de Storage.
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
 
-Expo permite abrir el cliente en Android/iOS con Expo Go o iniciar su versión web desde el menú de la terminal.
+No publiques secretos, claves de servicio ni archivos `.env.local`. Nunca uses `SUPABASE_SERVICE_ROLE_KEY` en una variable `NEXT_PUBLIC_*` o `EXPO_PUBLIC_*`. La clave de servicio omite RLS y solo puede usarse en código de servidor.
 
-Las pantallas de módulos usan Supabase cuando hay una sesión activa y una membresía de estudio. El dashboard de inicio aún conserva datos demostrativos.
+La función de inicio de sesión por nombre de usuario requiere `SUPABASE_SERVICE_ROLE_KEY`. Sin ella, el acceso por correo sigue disponible y la web informa que falta configurar el secreto.
 
-### Migrar datos desde la app anterior
+## Supabase
 
-1. En `Legalmusic`, inicia sesión y usa **Exportar** en la barra superior. El JSON contiene solo los datos de trabajo del usuario activo; no incluye usuarios ni contraseñas.
-2. En esta app, abre **Opciones → Importar desde LegalMusic anterior**, selecciona el JSON y revisa la vista previa y las advertencias.
-3. Confirma la importación en el estudio correcto. Se envía en una sola llamada atómica; la misma fuente solo puede importarse una vez por estudio para prevenir duplicados.
+### Vincular un proyecto remoto
 
-La importación conserva información extendida no modelada como texto en las notas; no sube adjuntos al Storage. Revisa esas notas y carga manualmente los documentos importantes después.
-
-## Datos y backend
-
-La migración PostgreSQL inicial y el modelo de permisos se describen en [`DATA_MODEL.md`](DATA_MODEL.md). La migración inicial ya está aplicada al proyecto LegalMusic configurado; prepara otro proyecto de desarrollo para validar roles y Storage sin tocar datos de producción. El cliente no debe recibir nunca la clave `service_role`.
-
-### Configurar Supabase
-
-Las variables locales están en `apps/web/.env.local` y `apps/mobile/.env.local`; ambos archivos están excluidos de Git. Usa únicamente la URL del proyecto y la clave publicable. Nunca pongas una clave `service_role` o un secreto de servidor en una variable `NEXT_PUBLIC_*` o `EXPO_PUBLIC_*`.
-
-Para vincular este workspace y comprobar/desplegar migraciones pendientes en el proyecto configurado:
+Usa primero un proyecto de desarrollo. Inicia sesión en Supabase CLI, enlaza el proyecto que quieras administrar y revisa las migraciones pendientes antes de aplicarlas:
 
 ```sh
 npx supabase login
-npx supabase link --project-ref gsfdkvujgidwcdhgxteu
+npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase migration list
 npx supabase db push
 ```
 
-`db push` aplica solo migraciones locales que aún no estén registradas remotamente. La migración inicial crea el esquema de negocio, sus políticas RLS y el bucket privado definidos en `supabase/migrations`. Después, en Supabase Dashboard configura Authentication → URL Configuration:
+`db push` aplica las migraciones locales pendientes al proyecto enlazado. Verifica cuidadosamente el proyecto activo antes de ejecutarlo, especialmente si tienes acceso a producción.
 
-- Site URL: `http://localhost:3000` (cámbiala por el dominio web de producción al desplegar).
-- Redirect URLs: `http://localhost:3000/**`, `http://127.0.0.1:3000/**` y `legalmusic://**` para el esquema de Expo.
-- Configura SMTP antes de habilitar confirmación de correo en producción; el servicio de correo de prueba no es para uso real.
+### Ejecutar Supabase local
 
-Para Supabase local se requiere Docker Desktop y Supabase CLI:
+Con Docker Desktop y Supabase CLI instalados:
 
 ```sh
 npx supabase start
 npx supabase db reset
 ```
 
-La configuración local de Auth y redirects está en `supabase/config.toml`. Los valores de URL Configuration del proyecto alojado deben establecerse por separado en su Dashboard.
+`db reset` reconstruye la base local y elimina sus datos locales. No lo uses contra un proyecto remoto.
+
+### Configuración de Auth
+
+En **Supabase Dashboard → Authentication → URL Configuration**, configura:
+
+- **Site URL:** `http://localhost:3000` durante el desarrollo web.
+- **Redirect URLs:** `http://localhost:3000/**`, `http://127.0.0.1:3000/**` y `legalmusic://**` para los enlaces de Expo.
+- Configura un proveedor SMTP antes de habilitar confirmación de correo en producción.
+
+Actualiza las URL al dominio real cuando despliegues. El esquema del proyecto local de Supabase está en `supabase/config.toml`; la configuración del proyecto alojado se administra por separado en su Dashboard.
+
+## Métricas de campañas
+
+Los perfiles con permisos de gestión pueden importar reportes CSV desde la sección de métricas. La plantilla contiene estas columnas:
+
+```text
+work_title,platform,campaign_name,period_start,period_end,reach,impressions,clicks,streams,saves,spend,currency
+```
+
+`work_title`, `platform`, `campaign_name`, `period_start` y `period_end` son obligatorias. El título de la obra debe coincidir exactamente con el registrado en el estudio. Las métricas restantes se pueden omitir; `spend` se expresa en unidades mayores de la moneda y `currency` usa un código ISO 4217 de tres letras. Se aceptan hasta 500 filas y 2 MB por archivo.
+
+No hay conexiones OAuth activas. Spotify for Artists y Apple Music for Artists no ofrecen una API pública general para sus métricas privadas; otras plataformas requieren credenciales, permisos o acceso aprobado. La app no simula datos de plataformas.
+
+## Pruebas y compilación
+
+Desde la raíz del repositorio:
+
+```sh
+npm test
+npm run typecheck
+npm run build --workspace @legalmusic/web
+```
+
+En Windows PowerShell puedes usar `npm.cmd` en lugar de `npm`. Las pruebas unitarias actuales están en `apps/web/lib/*.test.mjs`; el typecheck comprueba los workspaces web y móvil.
+
+## Importar datos anteriores
+
+1. En la versión anterior de LegalMusic, inicia sesión y elige **Exportar**. El JSON contiene los datos de trabajo de la cuenta, no usuarios ni contraseñas.
+2. En esta app, abre **Opciones → Importar desde LegalMusic anterior** y selecciona el JSON.
+3. Revisa la vista previa y las advertencias, elige el estudio correcto y confirma la importación.
+
+La importación se realiza de forma atómica y cada archivo de origen se acepta una sola vez por estudio. Los adjuntos no se copian a Storage; cierta información extendida se conserva en notas para que puedas revisarla y cargar manualmente los documentos importantes.
+
+## Seguridad y modelo de datos
+
+- Los registros de negocio pertenecen a un estudio y están protegidos por Row Level Security (RLS).
+- Los roles de estudio son `owner`, `admin`, `production`, `finance`, `technical` y `viewer`.
+- Las cuentas `collaborator` ven su espacio personal y los registros asociados a su perfil, mediante RPC y políticas específicas.
+- Los importes se almacenan como `bigint` en unidades menores y con código ISO 4217; no se usan números de punto flotante para dinero.
+- Los archivos privados usan políticas de Storage. Las claves privilegiadas y secretos de integraciones permanecen en el servidor.
+- Los enlaces de escucha son independientes de los permisos de descarga; la descarga está desactivada por defecto y se configura por enlace.
+- Los tokens recuperables de audio requieren `AUDIO_SHARE_ENCRYPTION_KEY`. Los enlaces creados antes de habilitar el almacenamiento cifrado deben revocarse y volver a crearse si se necesita recuperarlos.
+
+Más detalles en [DATA_MODEL.md](DATA_MODEL.md) y [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Documentación
+
+- [Modelo de datos y permisos](DATA_MODEL.md)
+- [Arquitectura](ARCHITECTURE.md)
+- [Plan de producto](PLAN.md)
+- [Guía visual](design/GUIA_VISUAL.md)
+- [Prototipo visual](design/preview.html)

@@ -2215,6 +2215,66 @@ a { color: inherit; }
   }
 }
 
+/* Audio in the works catalog: stack playback and share controls on phones. */
+@media (max-width: 760px) {
+  .work-audio-panel { margin: 16px 0; padding: 15px; }
+  .work-audio-item { gap: 15px; padding-top: 15px; margin-top: 15px; }
+  .drive-audio-player { gap: 14px; }
+  .drive-audio-controls {
+    grid-template-columns: 40px 42px 40px minmax(0, 1fr);
+    grid-template-areas: "back play forward current" "seek seek seek duration";
+    align-items: center;
+    gap: 10px 8px;
+  }
+  .drive-audio-controls > :nth-child(1) { grid-area: back; }
+  .drive-audio-controls > :nth-child(2) { grid-area: play; }
+  .drive-audio-controls > :nth-child(3) { grid-area: forward; }
+  .drive-audio-controls > :nth-child(4) { grid-area: current; justify-self: end; }
+  .drive-audio-controls > :nth-child(5) { grid-area: seek; }
+  .drive-audio-controls > :nth-child(6) { grid-area: duration; justify-self: end; }
+  .drive-audio-controls .audio-skip-button { width: 40px; height: 42px; }
+  .drive-audio-controls .audio-play-button { width: 42px; height: 42px; }
+  .drive-audio-controls input[type="range"] { min-height: 32px; }
+  .drive-audio-volume { width: 100%; grid-template-columns: auto minmax(0, 1fr) 42px; gap: 10px; font-size: 13px; }
+  .drive-audio-volume input[type="range"] { min-height: 32px; }
+  .audio-share-panel { gap: 13px; padding: 14px; }
+  .audio-share-heading { gap: 10px; }
+  .audio-share-heading > div { gap: 6px; }
+  .audio-share-heading b { font-size: 13px; }
+  .audio-share-heading small, .audio-share-note { font-size: 12px; line-height: 1.55; }
+  .audio-share-heading > button { min-height: 48px; }
+  .audio-share-link { gap: 9px; }
+  .audio-share-link input { height: 46px; font-size: 13px; }
+  .audio-share-list { gap: 10px; }
+  .audio-share-list li {
+    min-width: 0;
+    padding: 11px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "meta meta" "download actions";
+    align-items: center;
+    gap: 10px 8px;
+    font-size: 12px;
+  }
+  .audio-share-list li > span { grid-area: meta; line-height: 1.45; }
+  .audio-share-download-setting { grid-area: download; min-height: 40px; gap: 7px; }
+  .audio-share-download-setting input { width: 18px; height: 18px; }
+  .audio-share-link-actions { grid-area: actions; justify-content: flex-end; flex-wrap: wrap; gap: 8px 12px; white-space: normal; }
+  .audio-share-link-actions .text-button { min-height: 40px; }
+  .audio-share-note { display: block; }
+}
+@media (max-width: 380px) {
+  .work-audio-panel { padding: 12px; }
+  .drive-audio-controls { grid-template-columns: 36px 40px 36px minmax(0, 1fr); gap: 9px 6px; }
+  .drive-audio-controls .audio-skip-button { width: 36px; }
+  .drive-audio-controls .audio-play-button { width: 40px; height: 40px; }
+  .audio-share-panel { padding: 11px; }
+  .audio-share-list li { padding: 9px; }
+  .audio-share-link-actions { gap: 6px; }
+}
+
 /* Studio profile: persistent preview and clear editing workspace. */
 .studio-profile-content { max-width: 1320px; padding-top: 36px; }
 .studio-profile-content .welcome-row { margin-bottom: 24px; justify-content: flex-start; text-align: left; }
