@@ -167,6 +167,7 @@ export function WorksWorkflow() {
   const { track: playback, loading: playbackLoading, playing: playbackPlaying, playTrack, prepareAudio, toggle: togglePlayback, close: closePlayback } = useCatalogAudioPlayer();
   const playRequestId = useRef(0);
   const loadRequestId = useRef(0);
+  const previousStudioIdRef = useRef<string | null>(null);
   const workflowDraft = { draft, participants, step };
   const participantShareTotals = shareTotals(participants);
   const { warning: draftWarning, clear: clearDraft } = useWorkflowDraft({
@@ -307,13 +308,15 @@ export function WorksWorkflow() {
   }, [activeStudio?.id]);
 
   useEffect(() => {
+    const currentStudioId = activeStudio?.id ?? null;
+    if (previousStudioIdRef.current !== null && previousStudioIdRef.current !== currentStudioId) closePlayback();
+    previousStudioIdRef.current = currentStudioId;
     setSelected(null);
     setEditorOpen(false);
     setExcelOpen(false);
     setEditing(null);
     setLoadingParticipants(false);
     setLoadingPlayWorkId(null);
-    if (playback) closePlayback();
   }, [activeStudio?.id, closePlayback]);
 
   useEffect(() => {
