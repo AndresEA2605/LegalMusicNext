@@ -699,10 +699,9 @@ export function WorksWorkflow() {
                 {hasIsrc ? `ISRC · ${work.isrc}` : "Sin ISRC"}
               </span>
             </span>
-            {canSeePrelaunch && prelaunchProgress && <span className="work-prelaunch-progress" aria-label={prelaunchProgress.has_plan ? `Prelanzamiento ${prelaunchProgress.progress_percent}% completado` : "Prelanzamiento sin iniciar"}>
-              <span className="work-prelaunch-progress-heading"><small>PRELANZAMIENTO</small><b>{prelaunchProgress.has_plan ? `${prelaunchProgress.progress_percent}%` : "Sin iniciar"}</b></span>
+            {canSeePrelaunch && prelaunchProgress && <span className="work-prelaunch-progress" role="img" title={prelaunchProgress.has_plan ? `${prelaunchProgress.completed_tasks} de ${prelaunchProgress.total_tasks} tareas completadas` : "Plan de prelanzamiento sin iniciar"} aria-label={prelaunchProgress.has_plan ? `Prelanzamiento: ${prelaunchProgress.progress_percent}% completado` : "Prelanzamiento: 0%, sin iniciar"}>
               <span className="work-prelaunch-progress-bar" aria-hidden="true"><i style={{ width: `${prelaunchProgress.progress_percent}%` }} /></span>
-              <small>{prelaunchProgress.has_plan ? `${prelaunchProgress.completed_tasks}/${prelaunchProgress.total_tasks} tareas · ${prelaunchProgress.completed_required_tasks}/${prelaunchProgress.required_tasks} indispensables` : "Plan por iniciar"}</small>
+              <b>{prelaunchProgress.progress_percent}%</b>
             </span>}
             <span className="work-card-footer">
               <span>{work.release_date ? `Fecha · ${formatDate(work.release_date, true)}` : "Sin fecha"}</span>
