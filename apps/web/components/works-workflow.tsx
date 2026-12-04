@@ -135,6 +135,7 @@ export function WorksWorkflow() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [artistFilter, setArtistFilter] = useState("");
   const [signedFilter, setSignedFilter] = useState<"" | "signed" | "unsigned">("");
   const [isrcFilter, setIsrcFilter] = useState<"" | "with_isrc" | "without_isrc">("");
   const [groupBy, setGroupBy] = useState<"status" | "signed" | "isrc" | "artist" | "none">("artist");
@@ -571,6 +572,7 @@ export function WorksWorkflow() {
 
   const filteredWorks = useMemo(() => works.filter((work) => {
     if (statusFilter && work.status !== statusFilter) return false;
+    if (artistFilter && !(workArtistNames.get(work.id) ?? []).includes(artistFilter)) return false;
     const isSigned = signedWorkIds.has(work.id);
     if (signedFilter === "signed" && !isSigned) return false;
     if (signedFilter === "unsigned" && isSigned) return false;
@@ -584,9 +586,17 @@ export function WorksWorkflow() {
       if (!titleMatches && !artistMatches) return false;
     }
     return true;
-  }), [works, statusFilter, signedFilter, isrcFilter, signedWorkIds, debouncedSearch, workArtistNames]);
+  }), [works, statusFilter, artistFilter, signedFilter, isrcFilter, signedWorkIds, debouncedSearch, workArtistNames]);
+
+  const artistOptions = useMemo(() => [...new Set([...workArtistNames.values()].flat())]
+    .sort((left, right) => left.localeCompare(right, "es")), [workArtistNames]);
 
   const workSections = useMemo(() => {
+    if (artistFilter) {
+      return filteredWorks.length
+        ? [{ id: "selected-artist", label: artistFilter, items: filteredWorks }]
+        : [];
+    }
     if (groupBy === "none") {
       return [{ id: "all", label: "Todas las obras", items: filteredWorks }];
     }
@@ -625,9 +635,9 @@ export function WorksWorkflow() {
         items: filteredWorks.filter((work) => work.status === statusKey),
       }))
       .filter((section) => section.items.length > 0);
-  }, [filteredWorks, groupBy, signedWorkIds, workArtistNames]);
+  }, [artistFilter, filteredWorks, groupBy, signedWorkIds, workArtistNames]);
 
-  const hasActiveFilters = Boolean(search || statusFilter || signedFilter || isrcFilter);
+  const hasActiveFilters = Boolean(search || statusFilter || artistFilter || signedFilter || isrcFilter);
 
   function renderWorkCard(work: Work) {
     const isSigned = signedWorkIds.has(work.id);
@@ -727,6 +737,12 @@ export function WorksWorkflow() {
             <option value="archivada">Archivada ({catalogStats.byStatus.archivada ?? 0})</option>
           </select>
         </label>
+        <label className="filter-label"><span>Artista</span>
+          <select aria-label="Filtrar obras por artista" value={artistFilter} onChange={(event) => setArtistFilter(event.target.value)}>
+            <option value="">Todos</option>
+            {artistOptions.map((artist) => <option key={artist} value={artist}>{artist}</option>)}
+          </select>
+        </label>
         <label className="filter-label"><span>Separar por</span>
           <select value={groupBy} onChange={(event) => setGroupBy(event.target.value as "status" | "signed" | "isrc" | "artist" | "none")}>
             <option value="status">Etapa de proceso</option>
@@ -736,7 +752,7 @@ export function WorksWorkflow() {
             <option value="none">Lista continua</option>
           </select>
         </label>
-        {hasActiveFilters && <button type="button" className="works-clear-filters" onClick={() => { setSearch(""); setStatusFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Limpiar filtros</button>}
+        {hasActiveFilters && <button type="button" className="works-clear-filters" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Limpiar filtros</button>}
         <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${filteredWorks.length} ${filteredWorks.length === 1 ? "resultado" : "resultados"}`}</span>
       </div>
       {!loading && works.length > 0 && (
@@ -758,7 +774,7 @@ export function WorksWorkflow() {
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
       {loading ? <LoadingState label="Cargando tu catálogo…" rows={4} />
-        : filteredWorks.length === 0 ? <div className="works-empty-state"><span className="works-empty-art" aria-hidden="true">♫</span><p className="eyebrow">{hasActiveFilters ? "SIN RESULTADOS" : "EMPIEZA TU CATÁLOGO"}</p><h2>{hasActiveFilters ? "No encontramos obras con esos filtros" : "Tu música merece un buen catálogo"}</h2><p>{hasActiveFilters ? "Prueba otro nombre o limpia alguno de los filtros." : "Registra canciones, créditos y porcentajes, o sube un Excel con tu catálogo."}</p>{hasActiveFilters ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Ver todas las obras</button> : <div className="works-empty-actions">{canManageWorks && <button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>⇧ Importar Excel</button>}<button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button></div>}</div>
+        : filteredWorks.length === 0 ? <div className="works-empty-state"><span className="works-empty-art" aria-hidden="true">♫</span><p className="eyebrow">{hasActiveFilters ? "SIN RESULTADOS" : "EMPIEZA TU CATÁLOGO"}</p><h2>{hasActiveFilters ? "No encontramos obras con esos filtros" : "Tu música merece un buen catálogo"}</h2><p>{hasActiveFilters ? "Prueba otro nombre o limpia alguno de los filtros." : "Registra canciones, créditos y porcentajes, o sube un Excel con tu catálogo."}</p>{hasActiveFilters ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Ver todas las obras</button> : <div className="works-empty-actions">{canManageWorks && <button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>⇧ Importar Excel</button>}<button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button></div>}</div>
         : <div className="works-sections-stack" aria-live="polite">
           {workSections.map((section) => (
             <section className="works-group-section" key={section.id} aria-label={section.label}>
