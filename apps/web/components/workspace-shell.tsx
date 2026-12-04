@@ -60,6 +60,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [quickNavigationOpen, setQuickNavigationOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const guideRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -124,6 +125,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
 
   useEffect(() => {
     setMobileMenuOpen(false);
+    setQuickNavigationOpen(false);
     setSearchOpen(false);
     setGuideOpen(false);
   }, [pathname]);
@@ -135,10 +137,11 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   }, [searchOpen]);
 
   useEffect(() => {
-    if (!mobileMenuOpen && !guideOpen) return;
+    if (!mobileMenuOpen && !quickNavigationOpen && !guideOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMobileMenuOpen(false);
+        setQuickNavigationOpen(false);
         setGuideOpen(false);
       }
     };
@@ -153,7 +156,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
       window.removeEventListener("keydown", closeOnEscape);
       window.removeEventListener("mousedown", closeOnOutsideClick);
     };
-  }, [mobileMenuOpen, guideOpen]);
+  }, [mobileMenuOpen, quickNavigationOpen, guideOpen]);
 
   const submitSearch = () => {
     const destination = matches[0];
@@ -191,9 +194,9 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
           <Link className="mobile-brand" href="/" aria-label="LegalMusic, inicio"><LegalMusicMark /></Link>
           <div className="breadcrumbs"><span className="breadcrumbs-prefix">{isCollaborator ? "Portal personal" : (activeStudio?.name ?? "Mi estudio")} <span>/</span> </span>{activeLabel}</div>
           <div className="top-actions">
-            <button className="icon-button mobile-menu-toggle" type="button" aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-panel" onClick={() => { setSearchOpen(false); setMobileMenuOpen((open) => !open); }}><span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span><small>Menú</small></button>
+            <button className="icon-button mobile-menu-toggle" type="button" aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-panel" onClick={() => { setSearchOpen(false); setQuickNavigationOpen(false); setMobileMenuOpen((open) => !open); }}><span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span><small>Menú</small></button>
             <div className={`search-wrap ${searchOpen ? "search-is-open" : ""}`}>
-              <button className="icon-button search-trigger" type="button" aria-label={searchOpen ? "Cerrar búsqueda" : "Buscar secciones"} aria-expanded={searchOpen} onClick={() => { setMobileMenuOpen(false); setSearchOpen((open) => !open); }}><SearchIcon /></button>
+              <button className="icon-button search-trigger" type="button" aria-label={searchOpen ? "Cerrar búsqueda" : "Buscar secciones"} aria-expanded={searchOpen} onClick={() => { setMobileMenuOpen(false); setQuickNavigationOpen(false); setSearchOpen((open) => !open); }}><SearchIcon /></button>
               <div className={`search-box ${searchOpen ? "search-box-mobile-open" : ""}`} role="search"><SearchIcon /><input ref={searchInputRef} aria-label="Buscar secciones" placeholder="Buscar sección…" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") { setSearchOpen(false); setSearch(""); } }} /></div>
               {searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>{String.fromCharCode(8599)}</small></Link>) : <p>No se encontraron secciones.</p>}</div>}
             </div>
@@ -234,6 +237,23 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
             </nav>
           </section>
         </div>}
+        <div className={`mobile-quick-nav ${quickNavigationOpen ? "is-open" : ""}`}>
+          <nav className="mobile-quick-nav-list" id="mobile-quick-nav-list" aria-label="Accesos rápidos" hidden={!quickNavigationOpen}>
+            {navItems.map((item) => <Link className={`mobile-quick-nav-link ${pathname === item.href ? "active" : ""}`} href={item.href} key={item.href} aria-current={pathname === item.href ? "page" : undefined} onClick={() => setQuickNavigationOpen(false)}>
+              <span>{item.label}</span><span className="mobile-quick-nav-icon" aria-hidden="true">{item.icon}</span>
+            </Link>)}
+          </nav>
+          <button
+            className="mobile-quick-nav-toggle"
+            type="button"
+            aria-label={quickNavigationOpen ? "Cerrar accesos rápidos" : "Abrir accesos rápidos"}
+            aria-expanded={quickNavigationOpen}
+            aria-controls="mobile-quick-nav-list"
+            onClick={() => { setMobileMenuOpen(false); setSearchOpen(false); setQuickNavigationOpen((open) => !open); }}
+          >
+            <span aria-hidden="true">{quickNavigationOpen ? "×" : "+"}</span>
+          </button>
+        </div>
         {loading ? <LoadingState label="Cargando tu espacio…" rows={4} /> : isCollaborator
           ? pathname === "/options" || pathname === "/artists" || pathname === "/calendar" || pathname === "/my-profile" ? children : <PersonalDashboard />
           : <><StudioRequired />{activeStudio && children}</>}
