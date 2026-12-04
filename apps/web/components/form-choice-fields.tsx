@@ -50,7 +50,10 @@ type RoleChoicesProps = {
 
 export function RoleChoices({ label, value, options, onChange }: RoleChoicesProps) {
   const [customRole, setCustomRole] = useState("");
+  const [showAllRoles, setShowAllRoles] = useState(false);
   const allOptions = [...new Set([...options, ...value])];
+  const quickOptions = [...new Set([...value, ...options.slice(0, 8)])];
+  const visibleOptions = showAllRoles ? allOptions : quickOptions;
 
   function addCustomRole() {
     const role = customRole.trim();
@@ -62,7 +65,7 @@ export function RoleChoices({ label, value, options, onChange }: RoleChoicesProp
   return <div className="role-choice-field">
     <span className="role-choice-label">{label}</span>
     <div className="role-choice-options" role="group" aria-label={label}>
-      {allOptions.map((option) => {
+      {visibleOptions.map((option) => {
         const selected = value.includes(option);
         return <button
           key={option}
@@ -73,6 +76,7 @@ export function RoleChoices({ label, value, options, onChange }: RoleChoicesProp
         >{selected ? "✓ " : "＋ "}{option}</button>;
       })}
     </div>
+    {allOptions.length > quickOptions.length && <button className="role-choice-more" type="button" aria-expanded={showAllRoles} onClick={() => setShowAllRoles((current) => !current)}>{showAllRoles ? "Mostrar menos" : `Ver todos los roles (${allOptions.length})`}</button>}
     <div className="role-choice-add">
       <input
         aria-label={`Agregar un rol personalizado (${label.toLocaleLowerCase()})`}

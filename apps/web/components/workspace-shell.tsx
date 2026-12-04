@@ -2,47 +2,73 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { roleLabels, type StudioRole } from "@legalmusic/domain/access";
 import { StudioProvider, StudioRequired, useStudio } from "./studio-context";
+import { CatalogAudioPlayerProvider } from "./catalog-audio-player";
 import { PersonalDashboard } from "./personal-dashboard";
 import { LoadingState } from "./loading-state";
+import { useTheme } from "./theme-provider";
 import { createClient } from "../lib/supabase/client";
 
 const navigation = [
-  { href: "/", icon: "⌂", label: "Inicio" },
-  { href: "/works", icon: "♫", label: "Obras" },
-  { href: "/contracts", icon: "▤", label: "Contratos" },
-  { href: "/events", icon: "▦", label: "Eventos" },
-  { href: "/calendar", icon: "◷", label: "Calendario" },
-  { href: "/people", icon: "◉", label: "Artistas" },
-  { href: "/artists", icon: "♫", label: "Métricas" },
+  { href: "/", icon: "⌂", label: "Inicio", hint: "Resumen del estudio", keywords: "panel dashboard resumen" },
+  { href: "/works", icon: "♫", label: "Obras", hint: "Catálogo y porcentajes", keywords: "canciones música splits participaciones isrc iswc" },
+  { href: "/contracts", icon: "▤", label: "Contratos", hint: "Acuerdos y cobros", keywords: "acuerdos pagos cobrar cuotas documentos" },
+  { href: "/events", icon: "▦", label: "Eventos", hint: "Agenda y riders", keywords: "conciertos shows presentaciones técnico" },
+  { href: "/calendar", icon: "◷", label: "Calendario", hint: "Vista mensual", keywords: "fechas agenda vencimientos" },
+  { href: "/people", icon: "◉", label: "Artistas", hint: "Contactos y equipo", keywords: "personas contactos músicos equipo proveedores" },
+  { href: "/artists", icon: "✦", label: "Métricas", hint: "Campañas y reportes", keywords: "analítica analytics rendimiento reportes" },
 ];
 
+const roleSummaries: Record<StudioRole, string> = {
+  owner: "Acceso total: estudio, equipo, finanzas, catálogo y eventos.",
+  admin: "Administración completa de estudio, equipo y módulos.",
+  production: "Gestión de artistas, obras, contratos, eventos y riders.",
+  finance: "Gestión de pagos, cuentas por pagar y documentos.",
+  technical: "Edición de riders técnicos y consulta de agenda.",
+  viewer: "Solo lectura en los módulos del estudio.",
+};
+
+function friendlyRole(role: string | undefined): string {
+  if (!role) return "Espacio de trabajo";
+  return (roleLabels as Record<string, string>)[role] ?? role;
+}
+
 export function WorkspaceShell({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <StudioProvider><WorkspaceChrome>{children}</WorkspaceChrome></StudioProvider>;
+  return <StudioProvider><CatalogAudioPlayerProvider><WorkspaceChrome>{children}</WorkspaceChrome></CatalogAudioPlayerProvider></StudioProvider>;
 }
 
 function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) {
   const pathname = usePathname();
   const router = useRouter();
+  const { resolved } = useTheme();
   const { studios, activeStudio, selectStudio, accountType, username, studioBranding, loading } = useStudio();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const guideRef = useRef<HTMLDivElement | null>(null);
   const isCollaborator = accountType === "collaborator";
   const navItems = isCollaborator
-    ? [{ href: "/", icon: "◉", label: "Mi trabajo" }, { href: "/my-profile", icon: "◎", label: "Mi perfil" }, { href: "/artists", icon: "♫", label: "Métricas" }, { href: "/calendar", icon: "◷", label: "Calendario" }]
+      ? [
+      { href: "/", icon: "◉", label: "Mi trabajo", hint: "Obras, contratos y pagos", keywords: "canciones participaciones cobros" },
+      { href: "/my-profile", icon: "◎", label: "Mi perfil", hint: "Datos y solicitudes", keywords: "cuenta datos personales" },
+      { href: "/artists", icon: "✦", label: "Métricas", hint: "Rendimiento de tus obras", keywords: "analítica analytics reportes" },
+      { href: "/calendar", icon: "◷", label: "Calendario", hint: "Fechas asignadas", keywords: "agenda eventos" },
+    ]
     : navigation;
   const destinations = navItems;
   const current = navItems.find((item) => item.href === pathname);
   const activeLabel = pathname === "/options" ? "Opciones" : pathname === "/profile" ? "Perfil del estudio" : current?.label ?? (pathname === "/my-profile" ? "Mi perfil" : "Inicio");
-  const matches = destinations.filter((item) => item.label.toLowerCase().includes(search.trim().toLowerCase()));
+  const matches = destinations.filter((item) => `${item.label} ${item.hint} ${item.keywords}`.toLowerCase().includes(search.trim().toLowerCase()));
   const studioLogoUrl = useMemo(
     () => studioBranding.logoPath
       ? createClient().storage.from("studio-brand-assets").getPublicUrl(studioBranding.logoPath).data.publicUrl
       : null,
     [studioBranding.logoPath],
   );
+  const activeRole = activeStudio?.role as StudioRole | undefined;
 
   useEffect(() => {
     if (isCollaborator && pathname !== "/" && pathname !== "/options" && pathname !== "/artists" && pathname !== "/calendar" && pathname !== "/my-profile") router.replace("/");
@@ -51,34 +77,63 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
 
   useEffect(() => {
     const root = document.documentElement.style;
-    const primary = /^#[0-9a-f]{6}$/i.test(studioBranding.primaryColor) ? studioBranding.primaryColor : "#d8ff45";
-    const accent = /^#[0-9a-f]{6}$/i.test(studioBranding.accentColor) ? studioBranding.accentColor : "#191d18";
+    const defaultPrimary = resolved === "light" ? "#2a9a89" : "#2ea190";
+    const legacyDefaults = new Set(["#d8ff45", "#cef93c", "#b5ea1d"]);
+    const rawPrimary = studioBranding.primaryColor.toLowerCase();
+    const primary = /^#[0-9a-f]{6}$/i.test(studioBranding.primaryColor) && !legacyDefaults.has(rawPrimary)
+      ? studioBranding.primaryColor
+      : defaultPrimary;
+    const accent = /^#[0-9a-f]{6}$/i.test(studioBranding.accentColor) && studioBranding.accentColor.toLowerCase() !== "#191d18"
+      ? studioBranding.accentColor
+      : "#1b695e";
     const red = Number.parseInt(primary.slice(1, 3), 16) / 255;
     const green = Number.parseInt(primary.slice(3, 5), 16) / 255;
     const blue = Number.parseInt(primary.slice(5, 7), 16) / 255;
     const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
     root.setProperty("--lime", primary);
-    root.setProperty("--lime-soft", luminance > 0.55
-      ? `color-mix(in srgb, ${primary} 72%, white)`
-      : `color-mix(in srgb, ${primary} 28%, var(--text))`);
-    root.setProperty("--ink", luminance > 0.55 ? "#171b14" : "#f8faef");
-    root.setProperty("--accent-surface", `color-mix(in srgb, ${primary} 14%, transparent)`);
+    root.setProperty("--lime-deep", `color-mix(in srgb, ${primary} 72%, #0b2621)`);
+    if (resolved === "light") {
+      root.setProperty("--lime-soft", luminance > 0.36
+        ? `color-mix(in srgb, ${primary} 66%, #0d2b26)`
+        : primary);
+    } else {
+      root.setProperty("--lime-soft", luminance > 0.52
+        ? `color-mix(in srgb, ${primary} 80%, white)`
+        : `color-mix(in srgb, ${primary} 64%, white)`);
+    }
+    root.setProperty("--ink", luminance > 0.54 ? "#10211d" : "#ffffff");
+    root.setProperty("--accent-surface", resolved === "light"
+      ? `color-mix(in srgb, ${primary} 15%, transparent)`
+      : `color-mix(in srgb, ${primary} 18%, transparent)`);
     root.setProperty("--studio-accent", accent);
-  }, [studioBranding.primaryColor, studioBranding.accentColor]);
+  }, [studioBranding.primaryColor, studioBranding.accentColor, resolved]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
     setSearchOpen(false);
+    setGuideOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!mobileMenuOpen && !guideOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileMenuOpen(false);
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+        setGuideOpen(false);
+      }
+    };
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (guideOpen && guideRef.current && !guideRef.current.contains(event.target as Node)) {
+        setGuideOpen(false);
+      }
     };
     window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [mobileMenuOpen]);
+    window.addEventListener("mousedown", closeOnOutsideClick);
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("mousedown", closeOnOutsideClick);
+    };
+  }, [mobileMenuOpen, guideOpen]);
 
   const submitSearch = () => {
     const destination = matches[0];
@@ -95,7 +150,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
         <Link className="brand" href="/" aria-label="LegalMusic, inicio"><span className="brand-mark">L</span><span>legal<span className="brand-light">music</span></span></Link>
         <p className="nav-label">{isCollaborator ? "TU ESPACIO" : "ESTUDIO"}</p>
         <nav className="side-navigation" aria-label="Navegación principal">
-          {navItems.map((item) => <Link className={`nav-item ${pathname === item.href ? "active" : ""}`} href={item.href} key={item.href} aria-current={pathname === item.href ? "page" : undefined}><span aria-hidden="true">{item.icon}</span>{item.label}</Link>)}
+          {navItems.map((item) => <Link className={`nav-item ${pathname === item.href ? "active" : ""}`} href={item.href} key={item.href} aria-current={pathname === item.href ? "page" : undefined} title={item.hint}><span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-copy">{item.label}</span></Link>)}
         </nav>
         <div className="sidebar-bottom">
           {isCollaborator
@@ -103,7 +158,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
             : <>
               <Link className={`workspace-switch ${pathname === "/profile" ? "workspace-switch-active" : ""}`} href="/profile" aria-label="Abrir perfil del estudio">
                 <span className="avatar studio-switch-avatar">{studioLogoUrl ? <img src={studioLogoUrl} alt="" /> : activeStudio?.name.slice(0, 2).toUpperCase() ?? "LM"}</span>
-                <span className="workspace-switch-copy"><b>{activeStudio?.name ?? "Sin estudio"}</b><small>{activeStudio?.role ?? "Espacio de trabajo"} · Perfil</small></span>
+                <span className="workspace-switch-copy"><b>{activeStudio?.name ?? "Sin estudio"}</b><small>{friendlyRole(activeStudio?.role)} · Perfil</small></span>
                 <span className="workspace-profile-arrow" aria-hidden="true">↗</span>
               </Link>
               {studios.length > 1 && <select className="workspace-studio-select" aria-label="Cambiar de estudio" value={activeStudio?.id ?? ""} onChange={(event) => selectStudio(event.target.value)}>{studios.map((studio) => <option key={studio.id} value={studio.id}>{studio.name}</option>)}</select>}
@@ -114,8 +169,29 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
       <section className="main-area">
         <header className="topbar">
           <Link className="mobile-brand" href="/" aria-label="LegalMusic, inicio"><span className="brand-mark">L</span></Link>
-          <div className="breadcrumbs"><span className="breadcrumbs-prefix">Mi estudio <span>/</span> </span>{activeLabel}</div>
-          <div className="top-actions"><button className="icon-button mobile-menu-toggle" type="button" aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-panel" onClick={() => { setSearchOpen(false); setMobileMenuOpen((open) => !open); }}><span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span><small>Menú</small></button><div className="search-wrap"><div className="search-box" role="search"><span aria-hidden="true">⌕</span><input aria-label="Buscar secciones" placeholder="Buscar secciones" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") setSearchOpen(false); }} /></div>{searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span>{item.label}<small>↗</small></Link>) : <p>No se encontraron secciones.</p>}</div>}</div>{isCollaborator ? <Link className="icon-button notification-button" href="/my-profile#requests" aria-label="Solicitudes y avisos">♧</Link> : <button className="icon-button notification-button" aria-label="Notificaciones" type="button">♧</button>}<Link className="avatar user-avatar settings-shortcut" href="/options" aria-label="Opciones" title="Opciones">⚙</Link></div>
+          <div className="breadcrumbs"><span className="breadcrumbs-prefix">{isCollaborator ? "Portal personal" : (activeStudio?.name ?? "Mi estudio")} <span>/</span> </span>{activeLabel}</div>
+          <div className="top-actions">
+            <button className="icon-button mobile-menu-toggle" type="button" aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-panel" onClick={() => { setSearchOpen(false); setMobileMenuOpen((open) => !open); }}><span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span><small>Menú</small></button>
+            <div className="search-wrap"><div className="search-box" role="search"><span aria-hidden="true">⌕</span><input aria-label="Buscar secciones" placeholder="Buscar sección…" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") setSearchOpen(false); }} /></div>{searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>↗</small></Link>) : <p>No se encontraron secciones.</p>}</div>}</div>
+            {isCollaborator
+              ? <Link className="icon-button notification-button" href="/my-profile#requests" aria-label="Solicitudes y avisos" title="Solicitudes y avisos">?</Link>
+              : <div className="topbar-guide-wrap" ref={guideRef}>
+                <button className="icon-button notification-button" aria-label="Ayuda y permisos del estudio" aria-expanded={guideOpen} title="Guía rápida y tu rol" type="button" onClick={() => setGuideOpen((open) => !open)}>?</button>
+                {guideOpen && <div className="topbar-guide-popover" role="dialog" aria-label="Guía rápida del estudio">
+                  <p className="eyebrow">TU ESPACIO ACTUAL</p>
+                  <b>{activeStudio?.name ?? "Sin estudio"}</b>
+                  <span className="guide-role-pill">{friendlyRole(activeStudio?.role)}</span>
+                  <p>{activeRole && roleSummaries[activeRole] ? roleSummaries[activeRole] : "Selecciona o crea un estudio para comenzar a operar."}</p>
+                  <div className="topbar-guide-links">
+                    <Link href="/people" onClick={() => setGuideOpen(false)}>1. Artistas y contactos <span>↗</span></Link>
+                    <Link href="/works" onClick={() => setGuideOpen(false)}>2. Obras y porcentajes <span>↗</span></Link>
+                    <Link href="/contracts" onClick={() => setGuideOpen(false)}>3. Contratos y cobros <span>↗</span></Link>
+                    <Link href="/options" onClick={() => setGuideOpen(false)}>Apariencia y equipo <span>↗</span></Link>
+                  </div>
+                </div>}
+              </div>}
+            <Link className="avatar user-avatar settings-shortcut" href="/options" aria-label="Opciones" title="Opciones y apariencia">⚙</Link>
+          </div>
         </header>
         {mobileMenuOpen && <div className="mobile-menu-layer">
           <button className="mobile-menu-backdrop" type="button" aria-label="Cerrar menú" onClick={() => setMobileMenuOpen(false)} />
@@ -129,7 +205,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
             </Link>}
             <nav className="mobile-menu-grid" aria-label="Secciones">
               {navItems.map((item) => <Link className={`mobile-menu-item ${pathname === item.href ? "active" : ""}`} href={item.href} key={item.href} aria-current={pathname === item.href ? "page" : undefined} onClick={() => setMobileMenuOpen(false)}>
-                <span className="mobile-menu-icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span><small aria-hidden="true">↗</small>
+                <span className="mobile-menu-icon" aria-hidden="true">{item.icon}</span><span className="mobile-menu-copy">{item.label}</span><small className="mobile-menu-arrow" aria-hidden="true">↗</small>
               </Link>)}
             </nav>
           </section>

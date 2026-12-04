@@ -1,6 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+function clearSupabaseCookies(request: NextRequest, target: NextResponse) {
+  for (const cookie of request.cookies.getAll()) {
+    if (cookie.name.startsWith("sb-")) {
+      target.cookies.delete(cookie.name);
+    }
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -18,24 +26,52 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data, error } = await supabase.auth.getClaims();
-  if (error) throw error;
-  const claims = data?.claims;
+  let claims = null;
+  let clearAuthCookies = false;
+  try {
+    const { data, error } = await supabase.auth.getClaims();
+    if (error) {
+      clearAuthCookies = true;
+    } else {
+      claims = data?.claims ?? null;
+    }
+  } catch {
+    clearAuthCookies = true;
+  }
+
+  if (clearAuthCookies) {
+    clearSupabaseCookies(request, response);
+  }
+
   const isAccessPage = request.nextUrl.pathname.startsWith("/access");
   const isUsernameLoginRoute = request.nextUrl.pathname === "/api/auth/username-login";
   const isAudioSharePage = request.nextUrl.pathname === "/listen";
   const isAudioShareRoute = request.nextUrl.pathname === "/api/audio-share/session"
     || request.nextUrl.pathname === "/api/audio-share/audio";
+
   if (!claims && !isAccessPage && !isUsernameLoginRoute && !isAudioSharePage && !isAudioShareRoute) {
     const target = request.nextUrl.clone();
     target.pathname = "/access";
-    return NextResponse.redirect(target);
+    const redirect = NextResponse.redirect(target);
+    for (const cookie of response.cookies.getAll()) {
+      redirect.cookies.set(cookie);
+    }
+    if (clearAuthCookies) {
+      clearSupabaseCookies(request, redirect);
+    }
+    return redirect;
   }
+
   if (claims && isAccessPage) {
     const target = request.nextUrl.clone();
     target.pathname = "/";
-    return NextResponse.redirect(target);
+    const redirect = NextResponse.redirect(target);
+    for (const cookie of response.cookies.getAll()) {
+      redirect.cookies.set(cookie);
+    }
+    return redirect;
   }
+
   return response;
 }
 

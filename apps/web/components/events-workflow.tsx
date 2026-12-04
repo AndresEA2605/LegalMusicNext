@@ -27,6 +27,11 @@ type EventRecord = {
 type PersonOption = { id: string; display_name: string; whatsapp: string | null; phone: string | null };
 const pageSize = 20;
 const eventSteps = ["Evento", "Lugar y contacto", "Revisión"];
+const eventStepDescriptions = [
+  "Nombre, fecha del evento y horario estimado del show.",
+  "Ubicación del venue, persona de contacto para avisos y notas internas.",
+  "Verifica todos los detalles antes de agregar el evento al calendario.",
+];
 const emptyDraft = { name: "", venue: "", event_date: "", show_time: "", person_id: "", notes: "" };
 type EventWorkflowDraft = { draft: typeof emptyDraft; step: number };
 
@@ -325,11 +330,11 @@ export function EventsWorkflow() {
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
       <section className="workflow-editor" role="dialog" aria-modal="true" aria-labelledby="event-editor-title">
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR EVENTO" : `NUEVO EVENTO · PASO ${step + 1} DE ${eventSteps.length}`}</p><h2 id="event-editor-title">{editing ? "Editar evento" : "Agregar evento"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
-        <GuidedProgress steps={eventSteps} currentStep={step} onSelectStep={editSection} />
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR EVENTO" : "NUEVO EVENTO"}</p><h2 id="event-editor-title">{editing ? "Editar evento" : "Agregar evento"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
+        <GuidedProgress steps={eventSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} descriptions={eventStepDescriptions} />
         <form className="editor-form" onSubmit={(event) => void saveEvent(event)}>
           {step === 0 && <div className="wizard-content"><h3>¿Qué evento vas a agendar?</h3><p>Indica el nombre y la fecha. La hora se puede completar después.</p><div className="editor-grid">
-            <label className="field-wide">Nombre del evento<input required maxLength={240} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} autoFocus /></label>
+            <label className="field-wide">Nombre del evento *<input required maxLength={240} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Ej. Showcase de lanzamiento" autoFocus /></label>
             <label>Fecha<input type="date" required value={draft.event_date} onChange={(event) => setDraft({ ...draft, event_date: event.target.value })} /></label>
             <label>Hora<input type="time" value={draft.show_time} onChange={(event) => setDraft({ ...draft, show_time: event.target.value })} /></label>
           </div></div>}

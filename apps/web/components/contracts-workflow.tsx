@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
-import { formatMoney } from "../lib/formatting";
+import { formatDate, formatMoney } from "../lib/formatting";
 import { buildPaymentSchedule, type PaymentFrequency, type PaymentSchedule } from "../lib/contract-schedule";
 import { createContractPdf } from "../lib/contract-pdf";
+import { whatsappProvider } from "../lib/integrations/messaging";
+import { GuidedProgress } from "./guided-progress";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 
@@ -15,6 +18,9 @@ type Contract = {
   contract_type: string;
   person_id: string | null;
   person_name: string | null;
+  person_phone: string | null;
+  person_whatsapp: string | null;
+  person_whatsapp_same_as_phone: boolean;
   amount_minor: number;
   currency: string;
   start_date: string | null;
@@ -28,7 +34,7 @@ type Contract = {
   custom_days: number | null;
 };
 
-type ContractDraft = Omit<Contract, "id" | "person_name"> & {
+type ContractDraft = Omit<Contract, "id" | "person_name" | "person_phone" | "person_whatsapp" | "person_whatsapp_same_as_phone"> & {
   amount: string;
   installment: string;
   first_installment: string;
@@ -37,30 +43,29 @@ type ContractDraft = Omit<Contract, "id" | "person_name"> & {
 };
 
 type PersonOption = { id: string; display_name: string };
+type ContractPaymentRow = {
+  id: string;
+  concept: string;
+  amount_minor: number;
+  currency: string;
+  due_date: string;
+  status: string;
+  paid_at: string | null;
+};
 type ContractStructure = Pick<ContractDraft, "contract_type" | "currency" | "payment_frequency" | "installment" | "first_installment" | "custom_days_input">;
 type SavedContractDraft = { draft: ContractDraft; step: number };
 const pageSize = 20;
 const stepTitles = [
-  "Nombre del proyecto",
-  "Contraparte",
-  "Tipo de contrato",
-  "Alcance del trabajo",
-  "Fecha de inicio",
-  "Vigencia del contrato",
-  "Valor total",
-  "Plan de cobro",
-  "Resumen y confirmación",
+  "Acuerdo",
+  "Alcance y fechas",
+  "Valor y cobros",
+  "Confirmación",
 ];
 const stepDescriptions = [
-  "Identifica el proyecto",
-  "Elige una persona",
-  "Define el servicio",
-  "Describe lo esencial",
-  "Define el inicio",
-  "Define el plazo",
-  "Indica el valor",
-  "Frecuencia y primer vencimiento",
-  "Revisa y confirma",
+  "Identifica el proyecto, elige la contraparte y clasifica el tipo de contrato.",
+  "Describe lo esencial del trabajo y define las fechas de inicio y vigencia.",
+  "Indica el valor total, moneda y genera el plan de cuotas automáticamente.",
+  "Revisa cada bloque antes de guardar. Puedes volver a editar cualquier sección.",
 ];
 const statuses = [
   ["borrador", "Borrador"],
@@ -81,14 +86,14 @@ const frequencies = [
   ["anual", "Anual (cada 12 meses)"],
   ["personalizado", "Personalizado"],
 ];
-const contractTypes = [
-  ["artist", "Artista"],
-  ["production", "Producción"],
-  ["licensing", "Licencia"],
-  ["distribution", "Distribución"],
-  ["publishing", "Publishing"],
-  ["services", "Servicios"],
-  ["other", "Otro"],
+const contractTypes: readonly [string, string, string][] = [
+  ["artist", "Artista", "Acuerdo artístico, management o 360°"],
+  ["production", "Producción", "Grabación, beats, mezcla o máster"],
+  ["licensing", "Licencia", "Uso o sincronización de una obra"],
+  ["distribution", "Distribución", "Lanzamiento y distribución digital"],
+  ["publishing", "Publishing", "Administración editorial y regalías"],
+  ["services", "Servicios", "Honorarios técnicos, shows o sesiones"],
+  ["other", "Otro", "Otro tipo de acuerdo del estudio"],
 ];
 const contractTemplates: { label: string; description: string; structure: ContractStructure & { scope: string } }[] = [
   {
@@ -162,7 +167,7 @@ function isPaymentFrequency(value: string): value is PaymentFrequency {
 function isSavedDraft(value: unknown): value is SavedContractDraft {
   if (typeof value !== "object" || value === null || !("draft" in value) || !("step" in value)) return false;
   const saved = value as { draft: unknown; step: unknown };
-  if (typeof saved.step !== "number" || !Number.isInteger(saved.step) || saved.step < 0 || saved.step >= stepTitles.length) return false;
+  if (typeof saved.step !== "number" || !Number.isInteger(saved.step) || saved.step < 0 || saved.step > 8) return false;
   if (typeof saved.draft !== "object" || saved.draft === null) return false;
   const draft = saved.draft as Record<string, unknown>;
   return typeof draft.title === "string"
@@ -170,6 +175,11 @@ function isSavedDraft(value: unknown): value is SavedContractDraft {
     && typeof draft.currency === "string"
     && typeof draft.amount === "string"
     && typeof draft.first_payment_date === "string";
+}
+
+function normalizeSavedStep(savedStep: number): number {
+  if (savedStep < stepTitles.length) return savedStep;
+  return [0, 0, 0, 1, 1, 1, 2, 2, 3][savedStep] ?? 0;
 }
 
 function structureFromDraft(draft: ContractDraft): ContractStructure {
@@ -202,7 +212,11 @@ function emptyDraftWithStructure(structure: ContractStructure): ContractDraft {
 export function ContractsWorkflow() {
   const { activeStudio, userId } = useStudio();
   const canUpdateContracts = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
+  const canManagePayments = Boolean(activeStudio && ["owner", "admin", "finance"].includes(activeStudio.role));
   const [contracts, setContracts] = useState<Contract[]>([]);
+  const [contractPayments, setContractPayments] = useState<Record<string, ContractPaymentRow[]>>({});
+  const [paymentsLoadingId, setPaymentsLoadingId] = useState<string | null>(null);
+  const [markingPaymentId, setMarkingPaymentId] = useState<string | null>(null);
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [peopleLoaded, setPeopleLoaded] = useState(false);
   const [total, setTotal] = useState(0);
@@ -294,7 +308,7 @@ export function ContractsWorkflow() {
     setError(null);
     try {
       let request = createClient().from("contracts")
-        .select("id, title, contract_type, person_id, people(display_name), amount_minor, currency, start_date, end_date, status, description, payment_frequency, installment_minor, first_installment_minor, payment_day, custom_days", { count: "exact" })
+        .select("id, title, contract_type, person_id, people(display_name, phone, whatsapp, whatsapp_same_as_phone), amount_minor, currency, start_date, end_date, status, description, payment_frequency, installment_minor, first_installment_minor, payment_day, custom_days", { count: "exact" })
         .eq("studio_id", activeStudio.id);
       if (searchQuery) request = request.ilike("title", `%${searchQuery}%`);
       if (statusFilter) request = request.eq("status", statusFilter);
@@ -304,7 +318,13 @@ export function ContractsWorkflow() {
       if (queryError) throw queryError;
       setContracts((data ?? []).map((row) => {
         const relation = Array.isArray(row.people) ? row.people[0] : row.people;
-        return { ...row, person_name: relation?.display_name ?? null } as Contract;
+        return {
+          ...row,
+          person_name: relation?.display_name ?? null,
+          person_phone: relation?.phone ?? null,
+          person_whatsapp: relation?.whatsapp ?? null,
+          person_whatsapp_same_as_phone: relation?.whatsapp_same_as_phone ?? false,
+        } as Contract;
       }));
       setTotal(count ?? 0);
     } catch (loadError) {
@@ -354,7 +374,7 @@ export function ContractsWorkflow() {
           const parsed: unknown = JSON.parse(saved);
           if (!isSavedDraft(parsed)) throw new Error("El borrador guardado tiene un formato inválido.");
           setDraft(parsed.draft);
-          setStep(parsed.step);
+          setStep(normalizeSavedStep(parsed.step));
           setHasSavedDraft(true);
           restored = true;
           setNotice("Se recuperó el borrador que dejaste pendiente.");
@@ -475,23 +495,25 @@ export function ContractsWorkflow() {
   function validateStep(currentStep: number) {
     if (currentStep === 0) {
       if (!draft.title.trim()) return "Escribe el nombre del proyecto.";
-    }
-    if (currentStep === 2) {
       if (!draft.contract_type) return "Selecciona el tipo de contrato.";
     }
-    if (currentStep === 4 && draft.start_date && Number.isNaN(Date.parse(`${draft.start_date}T00:00:00`))) {
-      return "Selecciona una fecha de inicio válida.";
+    if (currentStep === 1) {
+      if (draft.start_date && Number.isNaN(Date.parse(`${draft.start_date}T00:00:00`))) {
+        return "Selecciona una fecha de inicio válida.";
+      }
+      if (draft.start_date && draft.end_date && draft.end_date < draft.start_date) {
+        return "La fecha final no puede ser anterior a la fecha de inicio.";
+      }
+      if (draft.end_date && Number.isNaN(Date.parse(`${draft.end_date}T00:00:00`))) {
+        return "Selecciona una fecha final válida.";
+      }
     }
-    if (currentStep === 5) {
-      if (draft.start_date && draft.end_date && draft.end_date < draft.start_date) return "La fecha final no puede ser anterior a la fecha de inicio.";
-      if (draft.end_date && Number.isNaN(Date.parse(`${draft.end_date}T00:00:00`))) return "Selecciona una fecha final válida.";
-    }
-    if (currentStep === 6) {
+    if (currentStep === 2) {
       const amount = toMinorUnits(draft.amount);
       if (amount === null || amount < 0) return "Ingresa un valor válido igual o mayor que cero.";
-    }
-    if (currentStep === 7 && !editing && draft.payment_frequency && paymentPreview.error) {
-      return paymentPreview.error;
+      if (!editing && draft.payment_frequency && paymentPreview.error) {
+        return paymentPreview.error;
+      }
     }
     return null;
   }
@@ -512,10 +534,10 @@ export function ContractsWorkflow() {
       nextStep();
       return;
     }
-    const earlierStepError = [0, 2, 4, 5, 6, 7].map(validateStep).find(Boolean);
+    const earlierStepError = [0, 1, 2].map(validateStep).find(Boolean);
     if (earlierStepError) {
       setError(earlierStepError);
-      setStep([0, 2, 4, 5, 6, 7].find((index) => validateStep(index) !== null) ?? 0);
+      setStep([0, 1, 2].find((index) => validateStep(index) !== null) ?? 0);
       return;
     }
     if (!activeStudio || !userId) {
@@ -736,85 +758,227 @@ export function ContractsWorkflow() {
     setStep(index);
   }
 
+  async function loadPaymentsForContract(contractId: string) {
+    if (!activeStudio) return;
+    setPaymentsLoadingId(contractId);
+    try {
+      const { data, error: queryError } = await createClient().from("payments")
+        .select("id, concept, amount_minor, currency, due_date, status, paid_at")
+        .eq("studio_id", activeStudio.id)
+        .eq("contract_id", contractId)
+        .order("due_date", { ascending: true })
+        .limit(100);
+      if (queryError) throw queryError;
+      setContractPayments((current) => ({ ...current, [contractId]: (data ?? []) as ContractPaymentRow[] }));
+    } catch (loadError) {
+      setError(errorMessage(loadError, "No se pudieron cargar las cuotas del contrato."));
+    } finally {
+      setPaymentsLoadingId((current) => current === contractId ? null : current);
+    }
+  }
+
+  function toggleContract(contract: Contract) {
+    const next = selected?.id === contract.id ? null : contract;
+    setSelected(next);
+    if (next && !contractPayments[next.id]) {
+      void loadPaymentsForContract(next.id);
+    }
+  }
+
+  async function markPaymentPaid(contractId: string, payment: ContractPaymentRow) {
+    if (!activeStudio || !canManagePayments || payment.status === "paid") return;
+    setMarkingPaymentId(payment.id);
+    setError(null);
+    setNotice(null);
+    const paidAt = new Date().toISOString();
+    try {
+      const { data, error: updateError } = await createClient().from("payments")
+        .update({ status: "paid", paid_at: paidAt })
+        .eq("studio_id", activeStudio.id)
+        .eq("id", payment.id)
+        .select("id")
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!data) throw new Error("No se pudo actualizar la cuota.");
+      setContractPayments((current) => ({
+        ...current,
+        [contractId]: (current[contractId] ?? []).map((item) => item.id === payment.id ? { ...item, status: "paid", paid_at: paidAt } : item),
+      }));
+      setNotice(`Cuota «${payment.concept}» marcada como pagada.`);
+    } catch (updateError) {
+      setError(errorMessage(updateError, "No se pudo marcar la cuota como pagada."));
+    } finally {
+      setMarkingPaymentId(null);
+    }
+  }
+
+  function notifyPaymentByWhatsApp(contract: Contract, payment: ContractPaymentRow) {
+    const phone = contract.person_whatsapp?.trim()
+      || (contract.person_whatsapp_same_as_phone ? contract.person_phone?.trim() : "")
+      || "";
+    if (!contract.person_id || !phone) {
+      setError(contract.person_id
+        ? `«${contract.person_name ?? "La persona vinculada"}» no tiene un WhatsApp registrado. Actualiza sus datos en Personas.`
+        : "Vincula una persona al contrato para enviarle el recordatorio de cuota.");
+      return;
+    }
+    try {
+      const url = whatsappProvider.createMessageUrl(
+        { phone, displayName: contract.person_name ?? "" },
+        `Hola${contract.person_name ? ` ${contract.person_name}` : ""}, te recordamos la cuota «${payment.concept}» del contrato «${contract.title}». Valor: ${formatMoney(payment.amount_minor, payment.currency, 2)}. Fecha de vencimiento: ${formatDate(payment.due_date)}.`,
+      );
+      window.open(url, "_blank", "noopener,noreferrer");
+      setNotice(`Recordatorio preparado para ${contract.person_name ?? "la persona vinculada"} en WhatsApp.`);
+      setError(null);
+    } catch (whatsappError) {
+      setError(errorMessage(whatsappError, "El WhatsApp registrado no es válido. Corrige el número con indicativo internacional en Personas."));
+    }
+  }
+
   const personName = people.find((person) => person.id === draft.person_id)?.display_name
     ?? contracts.find((contract) => contract.id === editing?.id)?.person_name
     ?? "Sin persona vinculada";
   const frequencyLabel = frequencies.find(([value]) => value === draft.payment_frequency)?.[1] ?? "Sin frecuencia definida";
   const formatOptionalMoney = (value: string) => value ? formatMoney(toMinorUnits(value) ?? 0, draft.currency, 2) : "Sin definir";
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   return <div className="contracts-workflow">
     <div className="welcome-row">
-      <div><p className="eyebrow">ACUERDOS DEL ESTUDIO</p><h1>Contratos<span className="period">.</span></h1><p className="subheading">Crea y administra acuerdos y sus condiciones.</p></div>
+      <div><p className="eyebrow">ACUERDOS DEL ESTUDIO</p><h1>Contratos<span className="period">.</span></h1><p className="subheading">Acuerdos, vigencias, cuotas y documentos en un solo lugar.</p></div>
       <button className="primary-button" type="button" onClick={startCreate}>Nuevo contrato <span aria-hidden="true">＋</span></button>
     </div>
 
-    <section className="workflow-panel">
-      <div className="workflow-toolbar">
-        <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar contratos" placeholder="Buscar por nombre" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
-        <label className="filter-label">Estado
+    <section className="workflow-panel contracts-panel" aria-label="Portafolio de contratos">
+      <div className="contracts-panel-heading">
+        <div><p className="eyebrow">PORTAFOLIO</p><h2>Tus acuerdos</h2><p>Consulta el valor, la contraparte y el estado de cada contrato.</p></div>
+        <span className="contracts-total"><b>{total}</b><span>{total === 1 ? "contrato" : "contratos"}</span></span>
+      </div>
+      <div className="workflow-toolbar contracts-toolbar">
+        <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar contratos" placeholder="Buscar por nombre…" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
+        <label className="filter-label"><span>Estado</span>
           <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
             <option value="">Todos</option>{statuses.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
           </select>
         </label>
-        <span className="result-count">{total} {total === 1 ? "contrato" : "contratos"}</span>
+        {(search || statusFilter) && <button className="contracts-clear" type="button" onClick={() => { setSearch(""); setSearchQuery(""); setStatusFilter(""); setPage(0); }}>Limpiar filtros</button>}
+        <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${total} ${total === 1 ? "resultado" : "resultados"}`}</span>
       </div>
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
       {loading ? <LoadingState label="Cargando contratos…" rows={4} />
-        : contracts.length === 0 ? <div className="workflow-state"><span className="module-icon" aria-hidden="true">▤</span><h2>{searchQuery || statusFilter ? "No hay coincidencias" : "Aún no hay contratos"}</h2><p>{searchQuery || statusFilter ? "Prueba con otros términos o filtros." : "Crea el primer contrato de este estudio. No se guardará nada hasta que confirmes el resumen."}</p>{!searchQuery && !statusFilter && <button className="secondary-button" type="button" onClick={startCreate}>Crear el primer contrato</button>}</div>
-        : <div className="record-list" aria-live="polite">{contracts.map((contract) => <article className={`record-row ${selected?.id === contract.id ? "record-selected" : ""}`} key={contract.id}>
-          <button type="button" className="contract-record-main" onClick={() => setSelected(selected?.id === contract.id ? null : contract)} aria-expanded={selected?.id === contract.id}>
-            <span className="record-avatar" aria-hidden="true">▤</span>
-            <span className="record-copy"><b>{contract.title}</b><small>{contract.person_name ?? "Sin persona vinculada"} · {contractTypes.find(([value]) => value === contract.contract_type)?.[1] ?? contract.contract_type}</small></span>
-            <span className={`status-pill status-${contract.status}`}>{statusLabel(contract.status)}</span>
-            <span className="contract-record-amount">{formatMoney(contract.amount_minor, contract.currency, 2)}</span>
-            <span className="record-chevron" aria-hidden="true">{selected?.id === contract.id ? "⌃" : "›"}</span>
-          </button>
-          {selected?.id === contract.id && <div className="record-detail">
-            <p><b>Vigencia:</b> {contract.start_date ?? "Sin inicio"}{contract.end_date ? ` — ${contract.end_date}` : ""}</p>
-            {contract.payment_frequency && <p><b>Forma de pago:</b> {frequencies.find(([value]) => value === contract.payment_frequency)?.[1] ?? contract.payment_frequency}</p>}
-            {contract.description && <p><b>Descripción:</b> {contract.description}</p>}
-            {canUpdateContracts && <div className="contract-status-editor">
-              <label htmlFor={`contract-status-${contract.id}`}>Estado del contrato
-                <select
-                  id={`contract-status-${contract.id}`}
-                  value={statusDraft?.contractId === contract.id ? statusDraft.status : contract.status}
-                  disabled={statusSavingId === contract.id}
-                  onChange={(event) => setStatusDraft({ contractId: contract.id, status: event.target.value })}
+        : contracts.length === 0 ? <div className="contracts-empty"><span className="contracts-empty-mark" aria-hidden="true">◇</span><p className="eyebrow">{searchQuery || statusFilter ? "SIN RESULTADOS" : "PORTAFOLIO VACÍO"}</p><h2>{searchQuery || statusFilter ? "No encontramos ese contrato" : "Empieza con tu primer acuerdo"}</h2><p>{searchQuery || statusFilter ? "Prueba otro nombre o limpia los filtros para volver a ver todos tus contratos." : "Registra la contraparte, el alcance y las condiciones de pago. Podrás revisar las cuotas desde cada contrato."}</p>{searchQuery || statusFilter ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setSearchQuery(""); setStatusFilter(""); }}>Ver todos los contratos</button> : <button className="primary-button" type="button" onClick={startCreate}>Crear primer contrato <span aria-hidden="true">＋</span></button>}</div>
+        : <div className="contracts-grid" aria-live="polite">{contracts.map((contract) => {
+          const payments = contractPayments[contract.id];
+          const isLoadingPayments = paymentsLoadingId === contract.id;
+          const contractTypeLabel = contractTypes.find(([value]) => value === contract.contract_type)?.[1] ?? contract.contract_type;
+          const paymentFrequencyLabel = frequencies.find(([value]) => value === contract.payment_frequency)?.[1] ?? "Cobro por definir";
+          return <article className={`contract-item ${selected?.id === contract.id ? "contract-item-open" : ""}`} key={contract.id}>
+            <button type="button" className="contract-card-trigger" onClick={() => toggleContract(contract)} aria-expanded={selected?.id === contract.id}>
+              <span className="contract-card-symbol" aria-hidden="true">◇</span>
+              <span className="contract-card-copy">
+                <span className="contract-card-topline"><span className="contract-type-tag">{contractTypeLabel}</span><span className={`status-pill status-${contract.status}`}>{statusLabel(contract.status)}</span></span>
+                <strong title={contract.title}>{contract.title}</strong>
+                <span className="contract-card-counterparty"><span aria-hidden="true">◉</span>{contract.person_name ?? "Sin persona vinculada"}</span>
+                <span className="contract-card-meta"><span>{contract.start_date ? `Desde ${formatDate(contract.start_date, true)}` : "Inicio sin definir"}</span><span>{paymentFrequencyLabel}</span></span>
+              </span>
+              <span className="contract-card-value"><small>VALOR DEL ACUERDO</small><b>{formatMoney(contract.amount_minor, contract.currency, 2)}</b><span>{contract.end_date ? `Hasta ${formatDate(contract.end_date, true)}` : "Vigencia abierta"}</span></span>
+              <span className="record-chevron" aria-hidden="true">{selected?.id === contract.id ? "⌃" : "›"}</span>
+            </button>
+            {selected?.id === contract.id && <div className="contract-expanded">
+              <div className="contract-summary-grid">
+                <div><small>VIGENCIA</small><b>{contract.start_date ? formatDate(contract.start_date, true) : "Sin inicio"}{contract.end_date ? ` · ${formatDate(contract.end_date, true)}` : " · Abierta"}</b></div>
+                <div><small>PLAN DE COBRO</small><b>{paymentFrequencyLabel}</b></div>
+              </div>
+              {contract.description && <p className="contract-scope"><b>Alcance</b>{contract.description}</p>}
+
+              <div className="contract-payments-box">
+                <div className="contract-payments-heading">
+                  <b>Cuotas registradas</b>
+                  {payments && payments.length > 0 && (
+                    <small>{payments.filter((item) => item.status === "paid").length} de {payments.length} pagadas</small>
+                  )}
+                </div>
+                {isLoadingPayments ? <p className="inline-hint">Cargando cuotas…</p>
+                  : !payments || payments.length === 0 ? <p className="inline-hint">Este contrato no tiene cuotas registradas.</p>
+                  : <ul className="contract-payments-list">
+                    {payments.map((payment) => {
+                      const isOverdue = payment.status !== "paid" && payment.status !== "cancelled" && payment.due_date < todayIso;
+                      const label = payment.status === "paid" ? "Pagada" : payment.status === "cancelled" ? "Cancelada" : isOverdue ? "Vencida" : "Pendiente";
+                      const pillClass = payment.status === "paid" ? "status-completado" : payment.status === "cancelled" ? "status-cancelado" : isOverdue ? "status-cancelado" : "status-borrador";
+                      return <li key={payment.id}>
+                        <div className="contract-payment-copy">
+                          <b>{payment.concept}</b>
+                          <small>Vence {formatDate(payment.due_date)}{payment.paid_at ? ` · Pagada ${formatDate(payment.paid_at, true)}` : ""}</small>
+                        </div>
+                        <span className={`status-pill ${pillClass}`}>{label}</span>
+                        <strong className="contract-payment-amount">{formatMoney(payment.amount_minor, payment.currency, 2)}</strong>
+                        {payment.status !== "paid" && payment.status !== "cancelled" && (
+                          <button type="button" className="secondary-button contract-whatsapp-button" onClick={() => notifyPaymentByWhatsApp(contract, payment)}>
+                            Notificar por WhatsApp
+                          </button>
+                        )}
+                        {canManagePayments && payment.status !== "paid" && payment.status !== "cancelled" && (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            disabled={markingPaymentId === payment.id}
+                            onClick={() => void markPaymentPaid(contract.id, payment)}
+                          >
+                            {markingPaymentId === payment.id ? "Guardando…" : "Marcar pagada"}
+                          </button>
+                        )}
+                      </li>;
+                    })}
+                  </ul>}
+              </div>
+
+              {canUpdateContracts && <div className="contract-status-editor">
+                <label htmlFor={`contract-status-${contract.id}`}>Estado del contrato
+                  <select
+                    id={`contract-status-${contract.id}`}
+                    value={statusDraft?.contractId === contract.id ? statusDraft.status : contract.status}
+                    disabled={statusSavingId === contract.id}
+                    onChange={(event) => setStatusDraft({ contractId: contract.id, status: event.target.value })}
+                  >
+                    {statuses.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={statusSavingId === contract.id || statusDraft?.contractId !== contract.id || statusDraft.status === contract.status}
+                  onClick={() => void saveContractStatus(contract)}
                 >
-                  {statuses.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={statusSavingId === contract.id || statusDraft?.contractId !== contract.id || statusDraft.status === contract.status}
-                onClick={() => void saveContractStatus(contract)}
-              >
-                {statusSavingId === contract.id ? "Guardando…" : "Actualizar estado"}
-              </button>
+                  {statusSavingId === contract.id ? "Guardando…" : "Actualizar estado"}
+                </button>
+              </div>}
+              <div className="record-actions contract-expanded-actions">
+                <button type="button" className="secondary-button" onClick={() => startEdit(contract)}>Editar</button>
+                <button type="button" className="secondary-button" disabled={sharingContractId !== null} onClick={() => void shareContractPdf(contract)}>
+                  {sharingContractId === contract.id ? "Preparando PDF…" : "Enviar PDF por WhatsApp"}
+                </button>
+                <button type="button" className="danger-button" onClick={() => void deleteContract(contract)}>Eliminar</button>
+              </div>
             </div>}
-            <div className="record-actions"><button type="button" className="secondary-button" onClick={() => startEdit(contract)}>Editar</button><button type="button" className="danger-button" onClick={() => void deleteContract(contract)}>Eliminar</button></div>
-            <div className="record-actions">
-              <button type="button" className="secondary-button" disabled={sharingContractId !== null} onClick={() => void shareContractPdf(contract)}>
-                {sharingContractId === contract.id ? "Preparando PDF…" : "Enviar PDF por WhatsApp"}
-              </button>
-            </div>
-          </div>}
-        </article>)}</div>}
+          </article>;
+        })}</div>}
       {total > pageSize && <nav className="pagination" aria-label="Paginación de contratos"><button className="secondary-button" type="button" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1} de {Math.ceil(total / pageSize)}</span><button className="secondary-button" type="button" disabled={(page + 1) * pageSize >= total} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
     </section>
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) closeEditor(); }}>
       <section className="workflow-editor workflow-editor-wide" role="dialog" aria-modal="true" aria-labelledby="contract-editor-title">
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR CONTRATO" : "NUEVO CONTRATO"} · PASO {step + 1} DE {stepTitles.length}</p><h2 id="contract-editor-title">{editing ? "Editar contrato" : stepTitles[step]}</h2><p className="wizard-subtitle" aria-live="polite">{stepDescriptions[step]}</p></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={closeEditor}>×</button></div>
-        <div className="contract-progress" role="progressbar" aria-valuemin={1} aria-valuemax={stepTitles.length} aria-valuenow={step + 1} aria-valuetext={`Paso ${step + 1}: ${stepTitles[step]}`} aria-label={`Paso ${step + 1} de ${stepTitles.length}`}>
-          {stepTitles.map((title, index) => <span key={title} className={index <= step ? "contract-progress-active" : ""} />)}
-        </div>
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR CONTRATO" : "NUEVO CONTRATO"}</p><h2 id="contract-editor-title">{editing ? `Editar: ${stepTitles[step]}` : stepTitles[step]}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={closeEditor}>×</button></div>
+        <GuidedProgress
+          steps={stepTitles}
+          currentStep={step}
+          onSelectStep={editSection}
+          allowFutureSteps={Boolean(editing)}
+          descriptions={stepDescriptions}
+        />
         <form className="editor-form" onSubmit={(event) => void saveContract(event)}>
           {step === 0 && <div key={step} className="wizard-content">
-            <h3>¿Cómo se llama el proyecto?</h3>
-            <p>Un nombre para reconocer el contrato en tu estudio.</p>
+            <h3>¿Qué acuerdo vas a registrar?</h3>
+            <p>Define el nombre del proyecto, el tipo de acuerdo y la contraparte.</p>
             {!editing && <div className="quick-start">
               <button type="button" onClick={() => setQuickStart(quickStart === "template" ? null : "template")}>✦ Usar plantilla</button>
               <button type="button" onClick={() => setQuickStart(quickStart === "repeat" ? null : "repeat")}>↻ Repetir anterior</button>
@@ -826,61 +990,54 @@ export function ContractsWorkflow() {
               <p>Se copiará solo la estructura del contrato anterior. El nombre del proyecto, contraparte, alcance, fechas y valor quedarán vacíos.</p>
               <button type="button" onClick={applyPreviousStructure}><b>Usar estructura anterior</b><small>Tipo, moneda y configuración del cobro</small></button>
             </div>}
-            <label className="wizard-single-field">¿Cómo se llama el proyecto?<input autoFocus required maxLength={240} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} placeholder="Ej. Producción de un EP" /></label>
+            <div className="editor-grid">
+              <label className="field-wide">Nombre del proyecto *<input autoFocus required maxLength={240} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} placeholder="Ej. Producción EP Noche" /></label>
+              <label className="field-wide">Contraparte <small>Opcional — puedes vincular a una persona o empresa existente</small>
+                <select value={draft.person_id ?? ""} onChange={(event) => updateDraft("person_id", event.target.value || null)}>
+                  <option value="">Elegir después</option>{people.map((person) => <option value={person.id} key={person.id}>{person.display_name}</option>)}
+                </select>
+              </label>
+            </div>
+            {!peopleLoaded && <p className="inline-hint">Cargando contactos…</p>}
+            {peopleLoaded && people.length === 0 && <p className="inline-hint">Aún no hay contactos en tu estudio. Puedes continuar ahora o <Link href="/people">agregar uno en Artistas ↗</Link></p>}
+            <div className="contract-type-field">
+              <span className="role-choice-label">Tipo de contrato *</span>
+              <div className="contract-type-options">
+                {contractTypes.map(([value, label, hint]) => <button key={value} type="button" className={draft.contract_type === value ? "contract-type-selected" : ""} aria-pressed={draft.contract_type === value} onClick={() => updateDraft("contract_type", value)}><b>{label}</b><small>{hint}</small></button>)}
+              </div>
+            </div>
             {hasSavedDraft && <button className="text-button wizard-discard" type="button" onClick={discardDraft}>Descartar borrador guardado</button>}
           </div>}
+
           {step === 1 && <div key={step} className="wizard-content">
-            <h3>¿Quién es la contraparte?</h3>
-            <p>Elige una persona guardada para no volver a escribir sus datos.</p>
-            <label className="wizard-single-field">Contraparte
-              <select autoFocus value={draft.person_id ?? ""} onChange={(event) => updateDraft("person_id", event.target.value || null)}>
-                <option value="">Elegir después</option>{people.map((person) => <option value={person.id} key={person.id}>{person.display_name}</option>)}
-              </select>
-            </label>
-            {!peopleLoaded && <p className="inline-hint">Cargando contactos…</p>}
-            {peopleLoaded && people.length === 0 && <p className="inline-hint">Aún no hay contactos. Puedes continuar y vincular una persona después.</p>}
+            <h3>¿Qué incluye y cuándo aplica?</h3>
+            <p>Describe el alcance esencial y define las fechas de inicio y cierre del contrato.</p>
+            <div className="editor-grid">
+              <label className="field-wide">Alcance del trabajo<textarea autoFocus rows={4} maxLength={4000} value={draft.description ?? ""} onChange={(event) => updateDraft("description", event.target.value)} placeholder="Ej. Producción, grabación, mezcla y entrega de 4 sencillos…" /></label>
+              <label>Fecha de inicio <small>Opcional</small><input type="date" value={draft.start_date ?? ""} onChange={(event) => updateDraft("start_date", event.target.value)} /></label>
+              <label>Fecha final del contrato <small>Necesaria para cuotas periódicas</small><input type="date" min={draft.start_date || undefined} value={draft.end_date ?? ""} onChange={(event) => updateDraft("end_date", event.target.value)} /></label>
+            </div>
+            <div className="wizard-helper-box"><b>Tip de vigencia</b><span>Si en el siguiente paso eliges cobros periódicos (mensual, quincenal, etc.), la fecha final determina automáticamente cuántas cuotas se crean.</span></div>
           </div>}
+
           {step === 2 && <div key={step} className="wizard-content">
-            <h3>¿Qué tipo de contrato necesitas?</h3>
-            <p>El tipo ayuda a reconocer el acuerdo en el estudio.</p>
-            <div className="contract-type-options">
-              {contractTypes.map(([value, label]) => <button key={value} type="button" className={draft.contract_type === value ? "contract-type-selected" : ""} aria-pressed={draft.contract_type === value} onClick={() => updateDraft("contract_type", value)}>{label}</button>)}
-            </div>
-          </div>}
-          {step === 3 && <div key={step} className="wizard-content">
-            <h3>¿Qué trabajo incluye?</h3>
-            <p>Escribe solo lo esencial. Las cláusulas y archivos se agregan después.</p>
-            <label className="wizard-single-field">Alcance del trabajo<textarea autoFocus rows={5} maxLength={4000} value={draft.description ?? ""} onChange={(event) => updateDraft("description", event.target.value)} placeholder="Producción y mezcla de cuatro temas…" /></label>
-          </div>}
-          {step === 4 && <div key={step} className="wizard-content">
-            <h3>¿Cuándo empieza?</h3><p>Fecha de inicio del contrato. Es opcional.</p>
-            <label className="wizard-single-field">Fecha de inicio<input autoFocus type="date" value={draft.start_date ?? ""} onChange={(event) => updateDraft("start_date", event.target.value)} /></label>
-          </div>}
-          {step === 5 && <div key={step} className="wizard-content">
-            <h3>¿Hasta cuándo estará vigente?</h3><p>La fecha final del contrato es opcional, salvo que programes cobros recurrentes. En ese caso determina automáticamente cuántas cuotas caben.</p>
-            <label className="wizard-single-field">Fecha final del contrato<input autoFocus type="date" min={draft.start_date || undefined} value={draft.end_date ?? ""} onChange={(event) => updateDraft("end_date", event.target.value)} /></label>
-          </div>}
-          {step === 6 && <div key={step} className="wizard-content">
-            <h3>¿Cuál es el valor total?</h3><p>El saldo y las cuotas se calcularán con este valor.</p>
-            {editing && <p className="schedule-edit-note">Cambiar el valor del contrato no ajusta cuotas ya registradas; revísalas desde el módulo de pagos.</p>}
+            <h3>Valor total y plan de cobro</h3>
+            <p>Indica el valor acordado y define si se cobra de una vez o en cuotas programadas.</p>
+            {editing && <p className="schedule-edit-note">Editar el valor o el plan del contrato no modifica cuotas ya registradas anteriormente; puedes marcar cuotas pagadas desde la ficha del contrato.</p>}
             <div className="wizard-amount-fields">
-              <label className="wizard-single-field">Valor total<input autoFocus required type="number" min="0" step="0.01" value={draft.amount} onChange={(event) => updateDraft("amount", event.target.value)} placeholder="0" /></label>
-              <label className="wizard-single-field">Moneda<select value={draft.currency} onChange={(event) => updateDraft("currency", event.target.value)}><option value="COP">COP · Peso colombiano</option><option value="USD">USD · Dólar estadounidense</option><option value="EUR">EUR · Euro</option><option value="MXN">MXN · Peso mexicano</option><option value="ARS">ARS · Peso argentino</option><option value="CLP">CLP · Peso chileno</option><option value="PEN">PEN · Sol peruano</option></select></label>
+              <label>Valor total *<input autoFocus required type="number" min="0" step="0.01" value={draft.amount} onChange={(event) => updateDraft("amount", event.target.value)} placeholder="0" /></label>
+              <label>Moneda<select value={draft.currency} onChange={(event) => updateDraft("currency", event.target.value)}><option value="COP">COP · Peso colombiano</option><option value="USD">USD · Dólar estadounidense</option><option value="EUR">EUR · Euro</option><option value="MXN">MXN · Peso mexicano</option><option value="ARS">ARS · Peso argentino</option><option value="CLP">CLP · Peso chileno</option><option value="PEN">PEN · Sol peruano</option></select></label>
             </div>
-          </div>}
-          {step === 7 && <div key={step} className="wizard-content">
-            <h3>¿Cómo prefieres cobrar?</h3><p>La frecuencia define cada cuánto vence una cuota. El número de cuotas se calcula hasta la fecha final del contrato.</p>
-            {editing
-              ? <div className="schedule-edit-note">La edición conserva este plan y no modifica las cuotas ya registradas. Para ajustar fechas o importes, usa el módulo de pagos.</div>
-              : <div className="wizard-schedule-fields">
-                <label className="wizard-single-field">Plan de cobro<select autoFocus value={draft.payment_frequency ?? ""} onChange={(event) => {
+            {!editing && (
+              <div className="wizard-schedule-fields">
+                <label className="wizard-single-field">Plan de cobro<select value={draft.payment_frequency ?? ""} onChange={(event) => {
                   const frequency = event.target.value || null;
                   updateDraft("payment_frequency", frequency);
                 }}><option value="">Definir cuotas después</option>{frequencies.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
                 {draft.payment_frequency && <>
-                  <label className="wizard-single-field">¿Cuándo vence la primera cuota?<input type="date" required value={draft.first_payment_date} onChange={(event) => updateDraft("first_payment_date", event.target.value)} /><small>Las siguientes fechas y la cantidad total se calculan automáticamente.</small></label>
-                  {draft.payment_frequency === "personalizado" && <label className="wizard-single-field">¿Cada cuántos días?<input required type="number" min="1" max="3650" value={draft.custom_days_input} onChange={(event) => updateDraft("custom_days_input", event.target.value)} /></label>}
-                  {draft.payment_frequency !== "unico" && <details className="schedule-customize"><summary>Personalizar valores de las cuotas</summary>
+                  <label className="wizard-single-field">¿Cuándo vence la primera cuota? *<input type="date" required value={draft.first_payment_date} onChange={(event) => updateDraft("first_payment_date", event.target.value)} /><small>Las siguientes fechas se calculan automáticamente hasta la fecha final del contrato.</small></label>
+                  {draft.payment_frequency === "personalizado" && <label className="wizard-single-field">¿Cada cuántos días? *<input required type="number" min="1" max="3650" value={draft.custom_days_input} onChange={(event) => updateDraft("custom_days_input", event.target.value)} /></label>}
+                  {draft.payment_frequency !== "unico" && <details className="schedule-customize"><summary>Personalizar valores de las cuotas (opcional)</summary>
                     <div className="editor-grid">
                       <label>Primera cuota <small>Opcional</small><input type="number" min="0" step="0.01" value={draft.first_installment} onChange={(event) => updateDraft("first_installment", event.target.value)} /></label>
                       <label>Cuota regular <small>Opcional; el saldo se ajusta en la última.</small><input type="number" min="0" step="0.01" value={draft.installment} onChange={(event) => updateDraft("installment", event.target.value)} /></label>
@@ -894,22 +1051,29 @@ export function ContractsWorkflow() {
                       <p>Las cuotas se guardarán junto con el contrato.</p>
                     </div>}
                 </>}
-                {!draft.payment_frequency && <p className="inline-hint">No se crearán cuotas todavía; podrás registrarlas más adelante.</p>}
-              </div>}
+                {!draft.payment_frequency && <p className="inline-hint">No se crearán cuotas todavía; podrás gestionarlas más adelante.</p>}
+              </div>
+            )}
           </div>}
-          {step === 8 && <div key={step} className="wizard-content">
-            <h3>¿Estás seguro de crear este contrato?</h3><p>Confirma los datos. Puedes editar cada sección antes de guardar.</p>
+
+          {step === 3 && <div key={step} className="wizard-content">
+            <h3>Revisa y confirma el contrato</h3><p>Verifica cada sección antes de guardar. Haz clic en Editar para volver directo a ese paso.</p>
             <div className="wizard-review">
-              <section><div><h4>Proyecto</h4><button type="button" className="text-button" onClick={() => editSection(0)}>Editar</button></div><p><b>{draft.title || "Sin nombre"}</b></p></section>
-              <section><div><h4>Contraparte</h4><button type="button" className="text-button" onClick={() => editSection(1)}>Editar</button></div><p>{personName}</p></section>
-              <section><div><h4>Tipo de contrato</h4><button type="button" className="text-button" onClick={() => editSection(2)}>Editar</button></div><p>{contractTypes.find(([value]) => value === draft.contract_type)?.[1] ?? draft.contract_type}</p></section>
-              <section><div><h4>Alcance</h4><button type="button" className="text-button" onClick={() => editSection(3)}>Editar</button></div><p>{draft.description?.trim() || "Sin descripción"}</p></section>
-              <section><div><h4>Inicio</h4><button type="button" className="text-button" onClick={() => editSection(4)}>Editar</button></div><p>{draft.start_date || "Sin fecha definida"}</p></section>
-              <section><div><h4>Vigencia</h4><button type="button" className="text-button" onClick={() => editSection(5)}>Editar</button></div><p>{draft.end_date || "Sin fecha final definida"}</p></section>
-              <section><div><h4>Valor</h4><button type="button" className="text-button" onClick={() => editSection(6)}>Editar</button></div><p><b>{formatOptionalMoney(draft.amount)}</b></p></section>
-              <section><div><h4>Cobro</h4><button type="button" className="text-button" onClick={() => editSection(7)}>Editar</button></div>
+              <section>
+                <div><h4>Acuerdo</h4><button type="button" className="text-button" onClick={() => editSection(0)}>Editar</button></div>
+                <p><b>{draft.title || "Sin nombre"}</b> · {contractTypes.find(([value]) => value === draft.contract_type)?.[1] ?? draft.contract_type}</p>
+                <p>Contraparte: {personName}</p>
+              </section>
+              <section>
+                <div><h4>Alcance y fechas</h4><button type="button" className="text-button" onClick={() => editSection(1)}>Editar</button></div>
+                <p>{draft.description?.trim() || "Sin descripción de alcance"}</p>
+                <p>Inicio: {draft.start_date || "Sin definir"} · Vigencia hasta: {draft.end_date || "Sin definir"}</p>
+              </section>
+              <section>
+                <div><h4>Valor y plan de cobro</h4><button type="button" className="text-button" onClick={() => editSection(2)}>Editar</button></div>
+                <p><b>{formatOptionalMoney(draft.amount)}</b> · {frequencyLabel}</p>
                 {editing
-                  ? <p>{frequencyLabel} · Las cuotas existentes se conservan sin cambios.</p>
+                  ? <p>Las cuotas existentes se conservan sin cambios.</p>
                   : paymentPreview.schedule?.payments.length
                   ? paymentPreview.schedule.payments.map((payment) => <p key={`${payment.concept}-${payment.due_date}`}>{payment.concept} · {payment.due_date} · {formatMoney(payment.amount_minor, draft.currency, 2)}</p>)
                   : <p>Sin calendario de cobro definido.</p>}
@@ -917,6 +1081,7 @@ export function ContractsWorkflow() {
             </div>
             {!editing && <label className="repeat-option"><input type="checkbox" checked={repeatAfterSave} onChange={(event) => setRepeatAfterSave(event.target.checked)} /><span>Al terminar, crear otro parecido<br /><small>Se conserva la estructura; revisarás los datos del nuevo proyecto.</small></span></label>}
           </div>}
+
           {notice && editorOpen && <p className="form-success" role="status">{notice}</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="editor-footer wizard-footer">

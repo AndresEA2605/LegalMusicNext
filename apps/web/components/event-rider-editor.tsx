@@ -42,6 +42,13 @@ type MicrophoneDraft = {
 };
 
 const steps = ["PA y monitores", "Micrófonos", "Backline", "Producción", "Revisión"];
+const stepDescriptions = [
+  "Define el sistema principal de sonido (PA), consola y monitores de escenario.",
+  "Lista los micrófonos necesarios, cantidad y uso previsto.",
+  "Detalla amplificadores, batería, teclados y soportes en tarima.",
+  "Agrega horarios de montaje, prueba de sonido y notas de escenario.",
+  "Revisa todo el rider técnico antes de guardarlo en el evento.",
+];
 const maxMicrophones = 64;
 type RiderWorkflowDraft = {
   step: number;
@@ -242,10 +249,10 @@ export function EventRiderEditor({
   }}>
     <section className="workflow-editor workflow-editor-wide rider-editor" role="dialog" aria-modal="true" aria-labelledby="rider-editor-title">
       <div className="editor-heading">
-        <div><p className="eyebrow">{rider ? "EDITAR RIDER TÉCNICO" : "NUEVO RIDER TÉCNICO"} · PASO {step + 1} DE {steps.length}</p><h2 id="rider-editor-title">{eventName}</h2></div>
+        <div><p className="eyebrow">{rider ? "EDITAR RIDER TÉCNICO" : "NUEVO RIDER TÉCNICO"}</p><h2 id="rider-editor-title">{eventName}</h2></div>
         <button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={onClose}>×</button>
       </div>
-      <GuidedProgress steps={steps} currentStep={step} onSelectStep={goToStep} />
+      <GuidedProgress steps={steps} currentStep={step} onSelectStep={goToStep} allowFutureSteps={Boolean(rider)} descriptions={stepDescriptions} />
       <form className="editor-form" onSubmit={(event) => void saveRider(event)}>
         {step === 0 && <div className="wizard-content">
           <h3>¿Qué necesita de PA y monitoreo?</h3>

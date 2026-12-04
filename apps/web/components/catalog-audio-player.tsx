@@ -1,0 +1,149 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+
+export type CatalogTrack = {
+  workId: string;
+  title: string;
+  fileName: string;
+  src: string;
+};
+
+type CatalogAudioPlayerValue = {
+  track: CatalogTrack | null;
+  loading: boolean;
+  playing: boolean;
+  playTrack: (track: CatalogTrack) => void;
+  toggle: () => void;
+  close: () => void;
+};
+
+const CatalogAudioPlayerContext = createContext<CatalogAudioPlayerValue | null>(null);
+
+function timeLabel(seconds: number) {
+  if (!Number.isFinite(seconds)) return "0:00";
+  return `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
+}
+
+export function CatalogAudioPlayerProvider({ children }: Readonly<{ children: React.ReactNode }>) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [track, setTrack] = useState<CatalogTrack | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolumeState] = useState(0.8);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !track) return;
+    setCurrentTime(0);
+    setDuration(0);
+    setError(null);
+    setLoading(true);
+    audio.load();
+    void audio.play().catch(() => {
+      setLoading(false);
+      setPlaying(false);
+      setError("No se pudo reproducir este audio. Inténtalo de nuevo.");
+    });
+  }, [track]);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
+
+  const playTrack = useCallback((nextTrack: CatalogTrack) => {
+    const audio = audioRef.current;
+    if (track?.workId === nextTrack.workId && track.src === nextTrack.src && audio) {
+      if (audio.paused) {
+        setError(null);
+        void audio.play().catch(() => setError("No se pudo reproducir este audio. Inténtalo de nuevo."));
+      } else {
+        audio.pause();
+      }
+      return;
+    }
+    setTrack(nextTrack);
+    setError(null);
+    setLoading(true);
+  }, [track]);
+
+  const toggle = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || !track) return;
+    if (audio.paused) {
+      setError(null);
+      void audio.play().catch(() => setError("No se pudo reproducir este audio. Inténtalo de nuevo."));
+    } else {
+      audio.pause();
+    }
+  }, [track]);
+
+  const close = useCallback(() => {
+    audioRef.current?.pause();
+    setTrack(null);
+    setLoading(false);
+    setPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setError(null);
+  }, []);
+
+  const seek = useCallback((seconds: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.currentTime = Math.min(audio.duration || 0, Math.max(0, audio.currentTime + seconds));
+  }, []);
+
+  const setVolume = useCallback((nextVolume: number) => setVolumeState(Math.min(1, Math.max(0, nextVolume))), []);
+
+  const contextValue = useMemo(() => ({ track, loading, playing, playTrack, toggle, close }), [track, loading, playing, playTrack, toggle, close]);
+
+  return <CatalogAudioPlayerContext.Provider value={contextValue}>
+    <div className={track ? "catalog-audio-active" : undefined}>{children}</div>
+    {track && <>
+      <audio
+        ref={audioRef}
+        className="catalog-player-audio"
+        src={track.src}
+        preload="metadata"
+        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+        onDurationChange={(event) => setDuration(event.currentTarget.duration)}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onPlay={() => { setPlaying(true); setLoading(false); }}
+        onPause={() => setPlaying(false)}
+        onWaiting={() => setLoading(true)}
+        onCanPlay={() => setLoading(false)}
+        onEnded={() => { setPlaying(false); setCurrentTime(0); }}
+        onError={() => { setLoading(false); setPlaying(false); setError("No se pudo cargar el audio de esta obra."); }}
+      />
+      <aside className="catalog-player" aria-label="Reproductor de audio">
+        <div className="catalog-player-track">
+          <span className="catalog-player-art" aria-hidden="true">♫</span>
+          <span className="catalog-player-copy"><b title={track.title}>{track.title}</b><small title={track.fileName}>{track.fileName}</small></span>
+          <button type="button" className="catalog-player-close" aria-label="Cerrar reproductor" onClick={close}>×</button>
+        </div>
+        <div className="catalog-player-controls">
+          <button type="button" className="catalog-player-skip" aria-label="Retroceder 10 segundos" onClick={() => seek(-10)}>↶</button>
+          <button type="button" className="catalog-player-toggle" aria-label={playing ? "Pausar" : "Reproducir"} onClick={toggle} disabled={loading}>{loading ? "…" : playing ? "Ⅱ" : "▶"}</button>
+          <button type="button" className="catalog-player-skip" aria-label="Avanzar 10 segundos" onClick={() => seek(10)}>↷</button>
+        </div>
+        <div className="catalog-player-timeline">
+          <span>{timeLabel(currentTime)}</span>
+          <input aria-label="Posición del audio" type="range" min="0" max={duration || 0} step="0.1" value={Math.min(currentTime, duration || 0)} disabled={!duration} onChange={(event) => { if (audioRef.current) audioRef.current.currentTime = Number(event.target.value); }} />
+          <span>{timeLabel(duration)}</span>
+        </div>
+        <label className="catalog-player-volume"><span aria-hidden="true">◖))</span><input aria-label="Volumen" type="range" min="0" max="1" step="0.01" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label>
+        {error && <p className="catalog-player-error" role="alert">{error}</p>}
+      </aside>
+    </>}
+  </CatalogAudioPlayerContext.Provider>;
+}
+
+export function useCatalogAudioPlayer() {
+  const context = useContext(CatalogAudioPlayerContext);
+  if (!context) throw new Error("useCatalogAudioPlayer debe usarse dentro de CatalogAudioPlayerProvider.");
+  return context;
+}

@@ -33,8 +33,8 @@ export type StudioBranding = {
 const defaultStudioBranding: StudioBranding = {
   description: "",
   logoPath: "",
-  primaryColor: "#d8ff45",
-  accentColor: "#191d18",
+  primaryColor: "#2ea190",
+  accentColor: "#1b695e",
   tagline: "",
   specialties: "",
   location: "",
@@ -94,6 +94,18 @@ async function loadStudioMemberships() {
   }
 }
 
+function isAuthSessionError(error: unknown) {
+  if (typeof error !== "object" || error === null) return false;
+  const record = error as { code?: unknown; message?: unknown; status?: unknown };
+  const code = typeof record.code === "string" ? record.code : "";
+  const message = typeof record.message === "string" ? record.message : "";
+  return code === "refresh_token_not_found"
+    || code === "invalid_refresh_token"
+    || code === "session_not_found"
+    || code === "PGRST301"
+    || /refresh token|invalid jwt|jwt expired|auth session missing/i.test(message);
+}
+
 function messageFrom(error: unknown) {
   if (
     typeof error === "object"
@@ -121,8 +133,10 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
   const refresh = useCallback(async (force = false, keepContentVisible = false): Promise<boolean> => {
     if (!keepContentVisible) setLoading(true);
     setError(null);
+    const supabase = createClient();
     try {
-      const { data: sessionData } = await createClient().auth.getSession();
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
       const sessionUserId = sessionData.session?.user.id ?? null;
       if (!force && sessionUserId && studioCache?.userId === sessionUserId && studioCache.expiresAt > Date.now()) {
         setUserId(studioCache.userId);
@@ -171,6 +185,12 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
       }
       return true;
     } catch (loadError) {
+      if (isAuthSessionError(loadError)) {
+        studioCache = null;
+        await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+        window.location.assign("/access");
+        return false;
+      }
       setError(messageFrom(loadError));
       return false;
     } finally {

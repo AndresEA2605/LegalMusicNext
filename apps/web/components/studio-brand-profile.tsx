@@ -31,8 +31,8 @@ const emptyProfile: ProfileForm = {
   description: "",
   logoPath: "",
   coverPath: "",
-  primaryColor: "#d8ff45",
-  accentColor: "#191d18",
+  primaryColor: "#2ea190",
+  accentColor: "#1b695e",
   tagline: "",
   specialties: "",
   location: "",
@@ -235,6 +235,8 @@ export function StudioBrandProfile() {
     {studioBrandingLoading ? <section className="settings-section"><p className="personal-muted" role="status">Cargando perfil…</p></section> : error && !form.name
       ? <section className="settings-section"><div className="access-message" role="alert">{error}</div></section>
       : <>
+        <div className="studio-profile-layout">
+        <aside className="studio-profile-sidebar">
         <section className="studio-brand-preview" aria-label="Vista previa del perfil del estudio">
           <div className="studio-brand-cover" style={{ backgroundColor: form.accentColor }}>
             {coverPreview && <img src={coverPreview} alt="" />}
@@ -275,6 +277,8 @@ export function StudioBrandProfile() {
           <a href="#profile-contact"><span>03</span> Contacto</a>
         </nav>
 
+        </aside>
+        <div className="studio-profile-main">
         <form className="studio-profile-form" onSubmit={(event) => void saveProfile(event)}>
           <section className="settings-section studio-profile-section" id="profile-identity" aria-labelledby="studio-profile-title">
             <div className="settings-title"><span className="settings-icon" aria-hidden="true">✦</span><div><h2 id="studio-profile-title">Identidad</h2></div></div>
@@ -331,6 +335,8 @@ export function StudioBrandProfile() {
           {notice && <p className="form-success" role="status">{notice}</p>}
           {canEdit && <button className="primary-button studio-profile-save" type="submit" disabled={saving || studioBrandingLoading}>{saving ? "Guardando…" : "Guardar perfil"}</button>}
         </form>
+        </div>
+        </div>
       </>}
   </div>;
 }

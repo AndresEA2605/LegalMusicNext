@@ -38,6 +38,25 @@ type Person = {
 };
 
 type PersonDraft = Omit<Person, "id">;
+const personTypeChoices = [
+  { value: "individual", label: "Persona", description: "Artista o profesional", symbol: "◉" },
+  { value: "band", label: "Banda", description: "Proyecto musical", symbol: "♫" },
+  { value: "company", label: "Empresa", description: "Sello, editorial o cliente", symbol: "▦" },
+  { value: "other", label: "Otro", description: "Otro tipo de contacto", symbol: "✦" },
+] as const;
+function PersonTypeChoices({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return <fieldset className="person-type-field field-wide">
+    <legend>¿Qué tipo de contacto es?</legend>
+    <div className="person-type-choices" role="radiogroup" aria-label="Tipo de contacto">
+      {personTypeChoices.map((choice) => <label className={`person-type-choice ${value === choice.value ? "person-type-choice-selected" : ""}`} key={choice.value}>
+        <input type="radio" name="person-type" value={choice.value} checked={value === choice.value} onChange={() => onChange(choice.value)} />
+        <span className="person-type-symbol" aria-hidden="true">{choice.symbol}</span>
+        <span><b>{choice.label}</b><small>{choice.description}</small></span>
+        <span className="person-type-check" aria-hidden="true">{value === choice.value ? "✓" : ""}</span>
+      </label>)}
+    </div>
+  </fieldset>;
+}
 const emptyDraft: PersonDraft = {
   display_name: "", person_type: "individual", roles: [], email: "", phone: "",
   whatsapp: "", whatsapp_same_as_phone: true, city: "", company_name: "", notes: "",
@@ -47,7 +66,13 @@ const emptyDraft: PersonDraft = {
   legal_representative: "",
 };
 const pageSize = 20;
-const personSteps = ["Identidad", "Contacto", "Registro profesional", "Revisión"];
+const personSteps = ["Perfil", "Contacto", "Profesional", "Revisar"];
+const personStepDescriptions = [
+  "Nombre, tipo de contacto (persona, empresa o banda) y roles en la industria.",
+  "Correo, teléfono con indicativo y ubicación (todos opcionales).",
+  "Datos opcionales para regalías, sociedades de gestión (PRO) y documentos fiscales.",
+  "Revisa la ficha completa antes de guardar el contacto en tu directorio.",
+];
 const personRoles = [
   "Artista", "Compositor/a", "Autor/a", "Intérprete", "Músico/a", "Músico/a de sesión",
   "Productor/a musical", "Productor/a ejecutivo/a", "Arreglista", "Beatmaker", "DJ",
@@ -260,7 +285,7 @@ export function PeopleWorkflow() {
 
   async function savePerson(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editing && step < personSteps.length - 1) {
+    if (step < personSteps.length - 1) {
       const stepError = validateStep(step);
       if (stepError) {
         setError(stepError);
@@ -376,10 +401,10 @@ export function PeopleWorkflow() {
 
   return <div className="content module-content">
     <div className="welcome-row">
-      <div><p className="eyebrow">ARTISTAS Y CONTACTOS</p><h1>Artistas<span className="period">.</span></h1><p className="subheading">Artistas, clientes y equipos de trabajo.</p></div>
+      <div><p className="eyebrow">DIRECTORIO DEL ESTUDIO</p><h1>Personas<span className="period">.</span></h1><p className="subheading">Artistas, colaboradores y equipos en un solo lugar.</p></div>
       <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>
     </div>
-    <section className="workflow-panel">
+    <section className="workflow-panel people-directory-panel" aria-label="Directorio de personas">
       <div className="workflow-toolbar">
         <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar personas" placeholder="Buscar por nombre" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
         <label className="filter-label">Tipo
@@ -393,12 +418,11 @@ export function PeopleWorkflow() {
       {notice && <p className="form-success" role="status">{notice}</p>}
       {loading ? <LoadingState label="Cargando personas…" rows={4} />
         : people.length === 0 ? <div className="workflow-state"><span className="module-icon" aria-hidden="true">◉</span><h2>{search || typeFilter ? "No hay coincidencias" : "Tu directorio empieza aquí"}</h2><p>{search || typeFilter ? "Prueba con otros términos o filtros." : "Agrega contactos para vincularlos con obras y contratos."}</p>{!search && !typeFilter && <button className="secondary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar la primera persona" : "Continuar borrador"}</button>}</div>
-        : <div className="record-list" aria-live="polite">{people.map((person) => <article className={`record-row ${selected?.id === person.id ? "record-selected" : ""}`} key={person.id}>
-          <button type="button" className="record-main" onClick={() => setSelected(selected?.id === person.id ? null : person)} aria-expanded={selected?.id === person.id}>
+        : <div className="people-directory-grid" aria-live="polite">{people.map((person) => <article className={`people-directory-card ${selected?.id === person.id ? "record-selected" : ""}`} key={person.id}>
+          <button type="button" className="record-main people-card-main" onClick={() => setSelected(selected?.id === person.id ? null : person)} aria-expanded={selected?.id === person.id}>
             <span className="record-avatar" aria-hidden="true">{person.display_name.trim().charAt(0).toUpperCase()}</span>
             <span className="record-copy"><b>{person.display_name}</b><small>{person.company_name || person.city || "Sin organización ni ciudad"}</small></span>
-            <span className="record-type">{person.person_type === "individual" ? "Persona" : person.person_type === "company" ? "Empresa" : person.person_type === "band" ? "Banda" : "Otro"}</span>
-            <span className="record-contact">{person.email || person.phone || "Sin contacto"}</span>
+            <span className="people-card-meta"><span className="record-type">{person.person_type === "individual" ? "Persona" : person.person_type === "company" ? "Empresa" : person.person_type === "band" ? "Banda" : "Otro"}</span><span className="record-contact">{person.email || person.phone || "Sin contacto"}</span></span>{person.roles.length > 0 && <span className="people-card-roles">{person.roles.slice(0, 2).map((role) => <small key={role}>{role}</small>)}{person.roles.length > 2 && <small>+{person.roles.length - 2}</small>}</span>}
             <span className="record-chevron" aria-hidden="true">{selected?.id === person.id ? "⌃" : "›"}</span>
           </button>
           {selected?.id === person.id && <div className="record-detail">
@@ -431,20 +455,20 @@ export function PeopleWorkflow() {
     </section>
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
-      <section className="workflow-editor" role="dialog" aria-modal="true" aria-labelledby="person-editor-title">
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : `NUEVA PERSONA · PASO ${step + 1} DE ${personSteps.length}`}</p><h2 id="person-editor-title">{editing ? "Editar persona" : "Agregar persona"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setEditorOpen(false)}>×</button></div>
-        {!editing && <GuidedProgress steps={personSteps} currentStep={step} onSelectStep={editSection} />}
+      <section className="workflow-editor people-editor" role="dialog" aria-modal="true" aria-labelledby="person-editor-title">
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : "NUEVA PERSONA"}</p><h2 id="person-editor-title">{editing ? "Editar persona" : "Agregar persona"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setEditorOpen(false)}>×</button></div>
+        <GuidedProgress steps={personSteps} currentStep={step} onSelectStep={editSection} descriptions={personStepDescriptions} allowFutureSteps />
         <form className="editor-form" onSubmit={(event) => void savePerson(event)}>
-          {(editing || step === 0) && <div className="wizard-content">
-            {!editing && <><h3>¿A quién vas a agregar?</h3><p>Primero identifica a la persona, empresa o equipo.</p></>}
+          {step === 0 && <div className="wizard-content">
+            {!editing && <><h3>¿A quién vas a agregar?</h3><p>Solo el nombre es obligatorio; el resto te ayuda a clasificarlo en contratos y obras.</p></>}
             <div className="editor-grid">
-              <label className="field-wide">Nombre o razón social<input required maxLength={180} value={draft.display_name} onChange={(event) => updateDraft("display_name", event.target.value)} autoFocus /></label>
-              <label>Tipo<select value={draft.person_type} onChange={(event) => updateDraft("person_type", event.target.value)}><option value="individual">Persona</option><option value="company">Empresa</option><option value="band">Banda</option><option value="other">Otro</option></select></label>
+              <label className="field-wide">Nombre o razón social *<input required maxLength={180} value={draft.display_name} onChange={(event) => updateDraft("display_name", event.target.value)} placeholder="Ej. María Gómez o Sello Norte SAS" autoFocus /></label>
+              <PersonTypeChoices value={draft.person_type} onChange={(value) => updateDraft("person_type", value)} />
               <RoleChoices label="Roles" options={personRoles} value={draft.roles} onChange={(roles) => updateDraft("roles", roles)} />
               <label className="field-wide">Empresa o banda<input maxLength={180} value={draft.company_name ?? ""} onChange={(event) => updateDraft("company_name", event.target.value)} /></label>
             </div>
           </div>}
-          {(editing || step === 1) && <div className="wizard-content">
+          {step === 1 && <div className="wizard-content">
             {!editing && <><h3>¿Cómo puedes contactarla?</h3><p>Registra ubicación y contacto. Los teléfonos quedan guardados con indicativo internacional.</p></>}
             <div className="editor-grid">
               <label>Dirección<input maxLength={320} value={draft.address ?? ""} onChange={(event) => updateDraft("address", event.target.value)} /></label>
@@ -493,23 +517,25 @@ export function PeopleWorkflow() {
               <label className="field-wide">Notas<textarea rows={3} maxLength={4000} value={draft.notes ?? ""} onChange={(event) => updateDraft("notes", event.target.value)} /></label>
             </div>
           </div>}
-          {(editing || step === 2) && <div className="wizard-content">
-            {!editing && <><h3>Datos profesionales y legales</h3><p>Identificadores de regalías, editorial, sello y documentos.</p></>}
+          {step === 2 && <div className="wizard-content">
+            {!editing && <><h3>Datos profesionales y legales</h3><p>Todos estos campos son opcionales. Úsalos si gestionas regalías, editorial o facturación.</p></>}
+            <div className="wizard-helper-box"><b>¿No tienes estos códigos ahora?</b><span>Puedes dejarlos en blanco, avanzar a Revisión y completarlos más adelante cuando edites esta ficha.</span></div>
+            <button type="button" className="person-skip-link" onClick={() => { setError(null); setStep(3); }}>No tengo estos datos ahora <span aria-hidden="true">→</span></button>
             <div className="editor-grid">
-              <label>Sello discográfico<input maxLength={180} value={draft.record_label ?? ""} onChange={(event) => updateDraft("record_label", event.target.value)} /></label>
+              <label>Sello discográfico<input maxLength={180} value={draft.record_label ?? ""} onChange={(event) => updateDraft("record_label", event.target.value)} placeholder="Opcional" /></label>
               <SelectOrCustom label="Categoría discográfica" value={draft.discography_category ?? ""} options={discographyCategories} onChange={(value) => updateDraft("discography_category", value)} />
-              <label>SoundExchange ID<input maxLength={120} value={draft.soundexchange_id ?? ""} onChange={(event) => updateDraft("soundexchange_id", event.target.value)} /></label>
+              <label>SoundExchange ID <small>Registro para derechos conexos en EE. UU.</small><input maxLength={120} value={draft.soundexchange_id ?? ""} onChange={(event) => updateDraft("soundexchange_id", event.target.value)} placeholder="Opcional" /></label>
               <SelectOrCustom label="Sociedad de gestión (PRO)" value={draft.pro ?? ""} options={performingRightsOrganizations} onChange={(value) => updateDraft("pro", value)} />
-              <label>IPI de PRO<input maxLength={120} value={draft.pro_ipi ?? ""} onChange={(event) => updateDraft("pro_ipi", event.target.value)} /></label>
-              <label>Editorial<input maxLength={180} value={draft.publisher ?? ""} onChange={(event) => updateDraft("publisher", event.target.value)} /></label>
-              <label>IPI de editorial<input maxLength={120} value={draft.publisher_ipi ?? ""} onChange={(event) => updateDraft("publisher_ipi", event.target.value)} /></label>
-              <label>Documento de identidad<input maxLength={120} value={draft.document_id ?? ""} onChange={(event) => updateDraft("document_id", event.target.value)} /></label>
-              <label>NIT<input maxLength={120} value={draft.tax_id ?? ""} onChange={(event) => updateDraft("tax_id", event.target.value)} /></label>
-              <label className="field-wide">Representante legal<input maxLength={180} value={draft.legal_representative ?? ""} onChange={(event) => updateDraft("legal_representative", event.target.value)} /></label>
+              <label>IPI de PRO <small>Código internacional de 9 a 11 dígitos</small><input maxLength={120} value={draft.pro_ipi ?? ""} onChange={(event) => updateDraft("pro_ipi", event.target.value)} placeholder="Opcional" /></label>
+              <label>Editorial<input maxLength={180} value={draft.publisher ?? ""} onChange={(event) => updateDraft("publisher", event.target.value)} placeholder="Opcional" /></label>
+              <label>IPI de editorial <small>Número IPI de la editora musical</small><input maxLength={120} value={draft.publisher_ipi ?? ""} onChange={(event) => updateDraft("publisher_ipi", event.target.value)} placeholder="Opcional" /></label>
+              <label>Documento de identidad<input maxLength={120} value={draft.document_id ?? ""} onChange={(event) => updateDraft("document_id", event.target.value)} placeholder="Cédula o pasaporte" /></label>
+              <label>NIT / Identificación fiscal<input maxLength={120} value={draft.tax_id ?? ""} onChange={(event) => updateDraft("tax_id", event.target.value)} placeholder="Opcional" /></label>
+              <label className="field-wide">Representante legal <small>Si firma en nombre de un menor o empresa</small><input maxLength={180} value={draft.legal_representative ?? ""} onChange={(event) => updateDraft("legal_representative", event.target.value)} placeholder="Opcional" /></label>
             </div>
           </div>}
-          {!editing && step === 3 && <div className="wizard-content">
-            <h3>Revisa antes de guardar</h3><p>No se creará el contacto hasta que confirmes.</p>
+          {step === 3 && <div className="wizard-content">
+            <h3>Revisa antes de guardar</h3><p>{editing ? "Confirma los cambios antes de guardar." : "Tu contacto solo se guardará cuando lo confirmes."}</p>
             <div className="wizard-review">
               <section><div><h4>Identidad</h4><button type="button" className="text-button" onClick={() => editSection(0)}>Editar</button></div><p><b>{draft.display_name}</b> · {draft.person_type}</p><p>{roleLabel}{draft.company_name ? ` · ${draft.company_name}` : ""}</p></section>
               <section><div><h4>Contacto y ubicación</h4><button type="button" className="text-button" onClick={() => editSection(1)}>Editar</button></div>
@@ -532,7 +558,7 @@ export function PeopleWorkflow() {
           </div>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="editor-footer wizard-footer">
-            {!editing && step > 0 && <button className="secondary-button" type="button" disabled={busy} onClick={() => { setError(null); setStep((current) => current - 1); }}>Atrás</button>}
+            {step > 0 && <button className="secondary-button" type="button" disabled={busy} onClick={() => { setError(null); setStep((current) => current - 1); }}>Atrás</button>}
             <button className="secondary-button" type="button" disabled={busy} onClick={() => setEditorOpen(false)}>{editing ? "Cerrar" : "Guardar borrador y salir"}</button>
             {editing || step === personSteps.length - 1
               ? <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : editing ? "Guardar cambios" : "Sí, agregar persona"} <span aria-hidden="true">›</span></button>

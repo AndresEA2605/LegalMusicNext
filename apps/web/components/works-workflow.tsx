@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
+import { formatDate } from "../lib/formatting";
+import { parseDriveAudioLink } from "../lib/drive-audio";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { workErrorText } from "../lib/work-error";
 import { distributeShares, fillMissingShares, shareFields, shareTotals, updateShare, validateShares, type ShareField } from "../lib/work-participant-shares";
@@ -11,6 +13,7 @@ import { RoleChoices, SelectOrCustom } from "./form-choice-fields";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 import { WorkAudioPanel } from "./work-audio-panel";
+import { useCatalogAudioPlayer } from "./catalog-audio-player";
 
 type Work = {
   id: string;
@@ -47,6 +50,12 @@ const emptyWork: WorkDraft = {
 };
 const pageSize = 20;
 const workSteps = ["Identidad", "Detalles", "Participantes", "Revisión"];
+const workStepDescriptions = [
+  "Título principal, tipo de lanzamiento, género y estado actual.",
+  "Fecha de lanzamiento, idioma y códigos oficiales (opcionales).",
+  "Agrega artistas o colaboradores y distribuye el 100% de cada derecho.",
+  "Comprueba todos los datos y confirma antes de guardar la obra.",
+];
 const workTypes = ["Sencillo", "EP", "Álbum", "Mixtape", "Álbum en vivo", "Remix", "Video musical", "Instrumental", "Demo"];
 const musicGenres = [
   "Reguetón", "Trap latino", "Rap / Hip-hop", "R&B", "Pop", "Pop latino", "Rock",
@@ -115,6 +124,7 @@ export function WorksWorkflow() {
   const [peopleLoaded, setPeopleLoaded] = useState(false);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -127,6 +137,9 @@ export function WorksWorkflow() {
   const [participants, setParticipants] = useState<ParticipantDraft[]>([]);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Work | null>(null);
+  const { track: playback, loading: playbackLoading, playing: playbackPlaying, playTrack, toggle: togglePlayback, close: closePlayback } = useCatalogAudioPlayer();
+  const playRequestId = useRef(0);
+  const loadRequestId = useRef(0);
   const workflowDraft = { draft, participants, step };
   const participantShareTotals = shareTotals(participants);
   const { warning: draftWarning, clear: clearDraft } = useWorkflowDraft({
@@ -146,8 +159,17 @@ export function WorksWorkflow() {
     isEmpty: isEmptyWorkDraft,
   });
 
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(0);
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [search]);
+
   const loadWorks = useCallback(async () => {
     if (!activeStudio) return;
+    const requestId = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -155,28 +177,42 @@ export function WorksWorkflow() {
       let request = supabase.from("works")
         .select("id, title, alternative_title, status, allow_downloads, audio_drive_url, work_type, genre, release_date, language, isrc, iswc, description, notes", { count: "exact" })
         .eq("studio_id", activeStudio.id);
-      if (search.trim()) request = request.ilike("title", `%${search.trim()}%`);
+      if (debouncedSearch) request = request.ilike("title", `%${debouncedSearch}%`);
       if (statusFilter) request = request.eq("status", statusFilter);
       const { data, error: queryError, count } = await request
         .order("title", { ascending: true })
         .range(page * pageSize, (page + 1) * pageSize - 1);
       if (queryError) throw queryError;
-      setWorks((data ?? []) as Work[]);
-      setTotal(count ?? 0);
+      if (requestId === loadRequestId.current) {
+        setWorks((data ?? []) as Work[]);
+        setTotal(count ?? 0);
+      }
     } catch (loadError) {
-      setError(errorText(loadError));
-      setWorks([]);
-      setTotal(0);
+      if (requestId === loadRequestId.current) {
+        setError(errorText(loadError));
+        setWorks([]);
+        setTotal(0);
+      }
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
-  }, [activeStudio, page, search, statusFilter]);
+  }, [activeStudio, page, debouncedSearch, statusFilter]);
 
-  useEffect(() => { void loadWorks(); }, [loadWorks]);
+  useEffect(() => {
+    void loadWorks();
+    return () => { loadRequestId.current += 1; };
+  }, [loadWorks]);
   useEffect(() => {
     setPeople([]);
     setPeopleLoaded(false);
   }, [activeStudio?.id]);
+
+  useEffect(() => {
+    setSelected(null);
+    if (playback) closePlayback();
+  }, [activeStudio?.id, closePlayback]);
+
+  useEffect(() => () => { playRequestId.current += 1; }, []);
 
   const loadPeople = useCallback(async () => {
     if (!activeStudio || peopleLoaded) return;
@@ -383,33 +419,97 @@ export function WorksWorkflow() {
     setStep(index);
   }
 
-  return <div className="content module-content">
+  async function playWork(work: Work) {
+    if (playback?.workId === work.id) {
+      togglePlayback();
+      return;
+    }
+
+    if (!activeStudio) return;
+    const requestId = ++playRequestId.current;
+    setError(null);
+    try {
+      const driveLink = work.audio_drive_url ? parseDriveAudioLink(work.audio_drive_url) : null;
+      if (driveLink) {
+        const query = new URLSearchParams({ studioId: activeStudio.id, fileId: driveLink.fileId });
+        playTrack({ workId: work.id, title: work.title, fileName: "Audio de Google Drive", src: `/api/works/${work.id}/audio?${query}` });
+        return;
+      }
+
+      const supabase = createClient();
+      const { data: links, error: linksError } = await supabase.from("file_works")
+        .select("file_id").eq("studio_id", activeStudio.id).eq("work_id", work.id);
+      if (linksError) throw linksError;
+      const fileIds = (links ?? []).map((link) => link.file_id);
+      if (!fileIds.length) throw new Error("Esta obra todavía no tiene un audio para reproducir.");
+
+      const { data: files, error: filesError } = await supabase.from("files")
+        .select("storage_path, file_name, media_type")
+        .eq("studio_id", activeStudio.id)
+        .in("id", fileIds)
+        .like("media_type", "audio/%")
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (filesError) throw filesError;
+      const file = files?.[0];
+      if (!file) throw new Error("Esta obra todavía no tiene un audio para reproducir.");
+
+      const { data: signedUrls, error: signedUrlError } = await supabase.storage
+        .from("legalmusic-private")
+        .createSignedUrls([file.storage_path], 3600);
+      if (signedUrlError) throw signedUrlError;
+      const src = signedUrls?.[0]?.signedUrl;
+      if (!src) throw new Error("No se pudo preparar el audio para reproducir.");
+      if (requestId === playRequestId.current) playTrack({ workId: work.id, title: work.title, fileName: file.file_name, src });
+    } catch (playError) {
+      if (requestId === playRequestId.current) setError(playError instanceof Error ? playError.message : "No se pudo cargar el audio.");
+    }
+  }
+
+  return <div className="content module-content works-page">
     <div className="welcome-row">
-      <div><p className="eyebrow">CATÁLOGO DEL ESTUDIO</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Canciones, participantes y derechos.</p></div>
+    <div><p className="eyebrow">CATÁLOGO MUSICAL</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Tu repertorio, sus créditos y derechos en un solo lugar.</p></div>
       <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button>
     </div>
-    <section className="workflow-panel">
-      <div className="workflow-toolbar">
-        <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar obras" placeholder="Buscar por título" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
-        <label className="filter-label">Estado
+    <section className="workflow-panel works-panel" aria-label="Catálogo de obras">
+      <div className="works-panel-heading">
+        <div><p className="eyebrow">BIBLIOTECA</p><h2>Tu catálogo</h2><p>Encuentra y administra tus lanzamientos y composiciones.</p></div>
+        <span className="works-total"><b>{total}</b><span>{total === 1 ? "obra" : "obras"}</span></span>
+      </div>
+      <div className="workflow-toolbar works-toolbar">
+        <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar obras" placeholder="Buscar por título…" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <label className="filter-label"><span>Estado</span>
           <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
             <option value="">Todos</option><option value="borrador">Borrador</option><option value="en_proceso">En proceso</option><option value="lanzada">Lanzada</option><option value="archivada">Archivada</option>
           </select>
         </label>
-        <span className="result-count">{total} {total === 1 ? "obra" : "obras"}</span>
+        {(search || statusFilter) && <button type="button" className="works-clear-filters" onClick={() => { setSearch(""); setStatusFilter(""); setPage(0); }}>Limpiar filtros</button>}
+        <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${total} ${total === 1 ? "resultado" : "resultados"}`}</span>
       </div>
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
-      {loading ? <LoadingState label="Cargando obras…" rows={4} />
-        : works.length === 0 ? <div className="workflow-state"><span className="module-icon" aria-hidden="true">♫</span><h2>{search || statusFilter ? "No hay coincidencias" : "Tu catálogo empieza aquí"}</h2><p>{search || statusFilter ? "Prueba con otros términos o filtros." : "Registra una obra y vincula a sus participantes y porcentajes."}</p>{!search && !statusFilter && <button className="secondary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar la primera obra" : "Continuar borrador"}</button>}</div>
-        : <div className="record-list" aria-live="polite">{works.map((work) => <article className={`record-row ${selected?.id === work.id ? "record-selected" : ""}`} key={work.id}>
-          <button type="button" className="record-main" onClick={() => setSelected(selected?.id === work.id ? null : work)} aria-expanded={selected?.id === work.id}>
-            <span className="record-avatar work-avatar" aria-hidden="true">♫</span>
-            <span className="record-copy"><b>{work.title}</b><small>{work.genre || work.work_type || "Sin género ni tipo"}</small></span>
-            <span className={`status-pill status-${work.status}`}>{work.status === "en_proceso" ? "En proceso" : work.status === "lanzada" ? "Lanzada" : work.status === "archivada" ? "Archivada" : "Borrador"}</span>
-            <span className="record-contact">{work.isrc || work.iswc || "Sin código"}</span>
-            <span className="record-chevron" aria-hidden="true">{selected?.id === work.id ? "⌃" : "›"}</span>
+      {loading ? <LoadingState label="Cargando tu catálogo…" rows={4} />
+        : works.length === 0 ? <div className="works-empty-state"><span className="works-empty-art" aria-hidden="true">♫</span><p className="eyebrow">{search || statusFilter ? "SIN RESULTADOS" : "EMPIEZA TU CATÁLOGO"}</p><h2>{search || statusFilter ? "No encontramos esa obra" : "Tu música merece un buen catálogo"}</h2><p>{search || statusFilter ? "Prueba con otro título o quita los filtros para ver todas tus obras." : "Registra canciones, créditos y porcentajes para tener toda la información organizada."}</p>{search || statusFilter ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); }}>Ver todas las obras</button> : <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button>}</div>
+        : <div className="works-grid" aria-live="polite">{works.map((work) => <article className={`work-card ${selected?.id === work.id ? "work-card-open" : ""}`} key={work.id}>
+          <button type="button" className="work-card-trigger" onClick={() => setSelected(selected?.id === work.id ? null : work)} aria-expanded={selected?.id === work.id} aria-label={`${selected?.id === work.id ? "Ocultar detalles de" : "Ver detalles de"} ${work.title}`}>
+            <span className="work-card-cover" aria-hidden="true"><span>♫</span><small>{work.release_date ? new Date(`${work.release_date}T00:00:00`).getFullYear() : "LM"}</small></span>
+            <span className="work-card-info">
+              <span className="work-card-topline"><span className="work-card-type">{work.work_type || "Obra musical"}</span><span className={`status-pill status-${work.status}`}>{work.status === "en_proceso" ? "En proceso" : work.status === "lanzada" ? "Lanzada" : work.status === "archivada" ? "Archivada" : "Borrador"}</span></span>
+              <strong>{work.title}</strong>
+              {work.alternative_title && <small className="work-card-alternative">{work.alternative_title}</small>}
+              <span className="work-card-genre">{work.genre || "Género sin definir"}</span>
+              <span className="work-card-footer"><span>{work.release_date ? `Lanzamiento · ${formatDate(work.release_date, true)}` : "Sin fecha de lanzamiento"}</span><span className="work-card-code">{work.isrc ? `ISRC · ${work.isrc}` : work.iswc ? `ISWC · ${work.iswc}` : "Sin código"}</span></span>
+            </span>
+            <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "⌃" : "↗"}</span>
           </button>
+          <button
+            type="button"
+            className={`work-card-play ${playback?.workId === work.id && playbackPlaying ? "is-playing" : ""}`}
+            aria-label={playback?.workId === work.id && playbackPlaying ? `Pausar ${work.title}` : `Reproducir ${work.title}`}
+            title={playback?.workId === work.id && playbackPlaying ? "Pausar" : "Reproducir tema"}
+            disabled={playbackLoading && playback?.workId === work.id}
+            onClick={() => void playWork(work)}
+          >{playbackLoading && playback?.workId === work.id ? "…" : playback?.workId === work.id && playbackPlaying ? "Ⅱ" : "▶"}</button>
           {selected?.id === work.id && <div className="record-detail">
             {work.alternative_title && <p><b>Título alternativo:</b> {work.alternative_title}</p>}
             {work.release_date && <p><b>Lanzamiento:</b> {work.release_date}</p>}
@@ -435,39 +535,47 @@ export function WorksWorkflow() {
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
       <section className="workflow-editor workflow-editor-wide" role="dialog" aria-modal="true" aria-labelledby="work-editor-title">
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? `EDITAR OBRA · PASO ${step + 1} DE ${workSteps.length}` : `NUEVA OBRA · PASO ${step + 1} DE ${workSteps.length}`}</p><h2 id="work-editor-title">{editing ? workSteps[step] : "Agregar obra"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setEditorOpen(false)}>×</button></div>
-        <GuidedProgress steps={workSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} />
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR OBRA" : "NUEVA OBRA"}</p><h2 id="work-editor-title">{editing ? `Editar: ${workSteps[step]}` : "Agregar obra"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setEditorOpen(false)}>×</button></div>
+        <GuidedProgress steps={workSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} descriptions={workStepDescriptions} />
         <form className="editor-form" onSubmit={(event) => void saveWork(event)}>
           {step === 0 && <div className="wizard-content">
-            {!editing && <><h3>¿Qué obra vas a registrar?</h3><p>Empieza por el título y la información principal.</p></>}
+            {!editing && <><h3>¿Qué obra vas a registrar?</h3><p>Empieza por el título y la información principal para identificarla en tu catálogo.</p></>}
             {editing && <h3>Información principal</h3>}
             <div className="editor-grid">
-              <label className="field-wide">Título<input required maxLength={240} value={draft.title} onChange={(event) => setDraftValue("title", event.target.value)} autoFocus /></label>
-              <label>Título alternativo<input maxLength={240} value={draft.alternative_title ?? ""} onChange={(event) => setDraftValue("alternative_title", event.target.value)} /></label>
+              <label className="field-wide">Título *<input required maxLength={240} value={draft.title} onChange={(event) => setDraftValue("title", event.target.value)} placeholder="Ej. Noche de estudio" autoFocus /></label>
+              <label>Título alternativo <small>Opcional (versión, remix o subtítulo)</small><input maxLength={240} value={draft.alternative_title ?? ""} onChange={(event) => setDraftValue("alternative_title", event.target.value)} /></label>
               <label>Estado<select value={draft.status} onChange={(event) => setDraftValue("status", event.target.value)}><option value="borrador">Borrador</option><option value="en_proceso">En proceso</option><option value="lanzada">Lanzada</option><option value="archivada">Archivada</option></select></label>
               <SelectOrCustom label="Tipo de obra" value={draft.work_type ?? ""} options={workTypes} onChange={(value) => setDraftValue("work_type", value)} />
               <SelectOrCustom label="Género" value={draft.genre ?? ""} options={musicGenres} onChange={(value) => setDraftValue("genre", value)} />
             </div>
           </div>}
           {step === 1 && <div className="wizard-content">
-            {!editing && <><h3>¿Qué detalles adicionales tienes?</h3><p>Los metadatos y notas pueden completarse después.</p></>}
+            {!editing && <><h3>¿Qué detalles adicionales tienes?</h3><p>Todos los campos de este paso son opcionales y puedes completarlos más adelante.</p></>}
             {editing && <h3>Lanzamiento y códigos</h3>}
             <div className="editor-grid">
               <label>Fecha de lanzamiento<input type="date" value={draft.release_date ?? ""} onChange={(event) => setDraftValue("release_date", event.target.value)} /></label>
               <SelectOrCustom label="Idioma" value={draft.language ?? ""} options={languages} onChange={(value) => setDraftValue("language", value)} />
-              <label>ISRC<input maxLength={12} value={draft.isrc ?? ""} onChange={(event) => setDraftValue("isrc", event.target.value.toUpperCase())} /></label>
-              <label>ISWC<input maxLength={20} value={draft.iswc ?? ""} onChange={(event) => setDraftValue("iswc", event.target.value.toUpperCase())} /></label>
-              <label className="field-wide">Descripción<textarea rows={2} maxLength={4000} value={draft.description ?? ""} onChange={(event) => setDraftValue("description", event.target.value)} /></label>
-              <label className="field-wide">Notas internas<textarea rows={2} maxLength={4000} value={draft.notes ?? ""} onChange={(event) => setDraftValue("notes", event.target.value)} /></label>
+              <label>ISRC <small>Código de grabación (12 caracteres, ej. USRC17607839)</small><input maxLength={12} value={draft.isrc ?? ""} onChange={(event) => setDraftValue("isrc", event.target.value.toUpperCase())} placeholder="Opcional" /></label>
+              <label>ISWC <small>Código de obra musical (ej. T-034.524.680-1)</small><input maxLength={20} value={draft.iswc ?? ""} onChange={(event) => setDraftValue("iswc", event.target.value.toUpperCase())} placeholder="Opcional" /></label>
+              <label className="field-wide">Descripción<textarea rows={2} maxLength={4000} value={draft.description ?? ""} onChange={(event) => setDraftValue("description", event.target.value)} placeholder="Resumen creativo o detalles de lanzamiento…" /></label>
+              <label className="field-wide">Notas internas <small>Visibles solo para el equipo del estudio</small><textarea rows={2} maxLength={4000} value={draft.notes ?? ""} onChange={(event) => setDraftValue("notes", event.target.value)} /></label>
             </div>
           </div>}
           {step === 2 && <section className="participants-editor">
-            {!editing && <div className="wizard-content"><h3>¿Quién participa?</h3><p>Agrega al equipo; el reparto inicial se calcula automáticamente.</p></div>}
-            <div className="participants-heading"><div><h3>{editing ? "Créditos y porcentajes" : "Participantes y porcentajes"}</h3><p>La suma de todos los integrantes debe ser exactamente 100 % en cada derecho. El reparto se ajusta al agregar, quitar o editar participantes.</p></div>
-              <button type="button" className="secondary-button" disabled={people.length === 0 || participants.length >= people.length} onClick={addParticipant}>Agregar participante</button>
+            {!editing && <div className="wizard-content"><h3>¿Quién participa en esta obra?</h3><p>Agrega al equipo involucrado. Si agregas participantes, cada derecho debe sumar exactamente 100 %.</p></div>}
+            <div className="wizard-helper-box">
+              <b>Guía rápida de porcentajes (splits)</b>
+              <span><b>Composición:</b> música y melodía · <b>Letra:</b> texto · <b>Publishing:</b> administración editorial · <b>Máster:</b> grabación sonora.</span>
+            </div>
+            <div className="participants-heading">
+              <div><h3>{editing ? "Créditos y porcentajes" : "Participantes y reparto"}</h3><p>Al agregar o quitar personas, puedes ajustar los porcentajes manualmente o equilibrarlos en partes iguales.</p></div>
+              <div className="participants-heading-actions">
+                {participants.length > 1 && <button type="button" className="secondary-button" onClick={() => { setError(null); setParticipants((current) => distributeShares(current)); }}>Equilibrar 100%</button>}
+                <button type="button" className="secondary-button" disabled={people.length === 0 || participants.length >= people.length} onClick={addParticipant}>＋ Agregar participante</button>
+              </div>
             </div>
             {people.length === 0 ? <p className="inline-hint">Primero agrega personas al directorio. <Link href="/people">Ir a Artistas ↗</Link></p>
-              : participants.length === 0 ? <p className="inline-hint">Todavía no hay participantes vinculados.</p>
+              : participants.length === 0 ? <p className="inline-hint">Todavía no hay participantes vinculados. Puedes continuar sin participantes o agregar uno ahora.</p>
               : <div className="participant-list">{participants.map((participant, index) => <div className="participant-card" key={`${participant.person_id}-${index}`}>
                 <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => removeParticipant(index)}>×</button></div>
                 <RoleChoices label="Roles en esta obra" options={participantRoles} value={participant.roles.split(",").map((role) => role.trim()).filter(Boolean)} onChange={(roles) => updateParticipant(index, { roles: roles.join(", ") })} />
@@ -479,7 +587,9 @@ export function WorksWorkflow() {
                 <div className="share-totals" role="status" aria-label="Totales de participación">
                   {shareFields.map(([field, label]) => {
                     const total = participantShareTotals[field];
-                    return <span className={total === 100 ? "share-total-valid" : "share-total-invalid"} key={field}>{label}: <b>{total.toFixed(2)}%</b></span>;
+                    const diff = Math.round((100 - total) * 100) / 100;
+                    const statusText = diff === 0 ? "✓ 100%" : diff > 0 ? `${total.toFixed(2)}% (falta ${diff.toFixed(2)}%)` : `${total.toFixed(2)}% (sobra ${Math.abs(diff).toFixed(2)}%)`;
+                    return <span className={diff === 0 ? "share-total-valid" : "share-total-invalid"} key={field}>{label}: <b>{statusText}</b></span>;
                   })}
                 </div>
               </div>}

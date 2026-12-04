@@ -41,7 +41,7 @@ const emptyProfile: ArtistProfile = {
   genres: [],
   roles: [],
   links: [],
-  primary_color: "#d8ff45",
+  primary_color: "#2ea190",
   avatar_path: "",
   cover_path: "",
 };
