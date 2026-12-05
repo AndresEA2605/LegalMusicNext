@@ -22,6 +22,9 @@ const navigation = [
   { href: "/artists", icon: "✦", label: "Métricas", hint: "Campañas y reportes", keywords: "analítica analytics rendimiento reportes" },
 ];
 
+const personalOnlyPaths = new Set(["/my-works", "/my-contracts", "/my-payments", "/my-events", "/my-profile"]);
+const collaboratorAllowedPaths = new Set([...personalOnlyPaths, "/options", "/artists", "/calendar"]);
+
 function LegalMusicMark() {
   return <span className="brand-mark" aria-hidden="true">
     <svg viewBox="0 0 24 24" focusable="false">
@@ -70,8 +73,11 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   const isCollaborator = accountType === "collaborator";
   const navItems = isCollaborator
       ? [
-      { href: "/", icon: "◉", label: "Mi trabajo", hint: "Obras, contratos y pagos", keywords: "canciones participaciones cobros" },
-      { href: "/my-profile", icon: "◎", label: "Mi perfil", hint: "Datos y solicitudes", keywords: "cuenta datos personales" },
+      { href: "/", icon: "⌂", label: "Inicio", hint: "Resumen de tu actividad", keywords: "panel dashboard estudios" },
+      { href: "/my-works", icon: "♫", label: "Mis obras", hint: "Roles y porcentajes", keywords: "canciones participaciones catálogo" },
+      { href: "/my-contracts", icon: "▤", label: "Mis contratos", hint: "Acuerdos asociados", keywords: "contratos acuerdos" },
+      { href: "/my-payments", icon: "◷", label: "Mis pagos", hint: "Pendientes y recibidos", keywords: "pagos cobros vencimientos" },
+      { href: "/my-events", icon: "▦", label: "Mis eventos", hint: "Fechas vinculadas", keywords: "eventos agenda conciertos" },
       { href: "/artists", icon: "✦", label: "Métricas", hint: "Rendimiento de tus obras", keywords: "analítica analytics reportes" },
       { href: "/calendar", icon: "◷", label: "Calendario", hint: "Fechas asignadas", keywords: "agenda eventos" },
     ]
@@ -89,8 +95,8 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   const activeRole = activeStudio?.role as StudioRole | undefined;
 
   useEffect(() => {
-    if (isCollaborator && pathname !== "/" && pathname !== "/options" && pathname !== "/artists" && pathname !== "/calendar" && pathname !== "/my-profile") router.replace("/");
-    if (!isCollaborator && pathname === "/my-profile") router.replace("/");
+    if (isCollaborator && pathname !== "/" && !collaboratorAllowedPaths.has(pathname)) router.replace("/");
+    if (!isCollaborator && personalOnlyPaths.has(pathname)) router.replace("/");
   }, [isCollaborator, pathname, router]);
 
   useEffect(() => {
@@ -175,7 +181,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
 
   return (
     <main className="workspace">
-      <aside className="sidebar">
+      <aside className={`sidebar ${isCollaborator ? "sidebar-collaborator" : ""}`}>
         <Link className="brand" href="/" aria-label="LegalMusic, inicio"><LegalMusicMark /><span>legal<span className="brand-light">music</span></span></Link>
         <p className="nav-label">{isCollaborator ? "TU ESPACIO" : "ESTUDIO"}</p>
         <nav className="side-navigation" aria-label="Navegación principal">
@@ -270,7 +276,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
           </button>
         </div>
         {loading ? <LoadingState label="Cargando tu espacio…" rows={4} /> : isCollaborator
-          ? pathname === "/options" || pathname === "/artists" || pathname === "/calendar" || pathname === "/my-profile" ? children : <PersonalDashboard />
+          ? pathname === "/" ? <PersonalDashboard /> : collaboratorAllowedPaths.has(pathname) ? children : <PersonalDashboard />
           : <><StudioRequired />{activeStudio && children}</>}
       </section>
     </main>
