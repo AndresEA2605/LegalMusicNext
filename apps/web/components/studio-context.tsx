@@ -11,6 +11,14 @@ export type StudioMembership = {
   role: string;
 };
 
+export type StudioInvitation = {
+  id: string;
+  studioId: string;
+  studioName: string;
+  personName: string;
+  expiresAt: string;
+};
+
 export type AccountType = "studio_manager" | "collaborator";
 
 export type StudioBranding = {
@@ -52,6 +60,8 @@ type StudioContextValue = {
   username: string | null;
   accountType: AccountType;
   studios: StudioMembership[];
+  invitations: StudioInvitation[];
+  invitationsError: string | null;
   activeStudio: StudioMembership | null;
   studioBranding: StudioBranding;
   studioBrandingLoading: boolean;
@@ -63,6 +73,8 @@ type StudioContextValue = {
   updateStudioBranding: (branding: StudioBranding) => void;
   createStudio: (name: string) => Promise<void>;
   refresh: (force?: boolean, keepContentVisible?: boolean) => Promise<boolean>;
+  refreshInvitations: () => Promise<void>;
+  acceptInvitation: (id: string) => Promise<void>;
 };
 
 const STORAGE_KEY = "legalmusic-active-studio-v1";
@@ -123,12 +135,33 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
   const [username, setUsername] = useState<string | null>(null);
   const [accountType, setAccountType] = useState<AccountType>("studio_manager");
   const [studios, setStudios] = useState<StudioMembership[]>([]);
+  const [invitations, setInvitations] = useState<StudioInvitation[]>([]);
+  const [invitationsError, setInvitationsError] = useState<string | null>(null);
   const [activeStudioId, setActiveStudioId] = useState<string | null>(null);
   const [studioBranding, setStudioBranding] = useState(defaultStudioBranding);
   const [studioBrandingLoading, setStudioBrandingLoading] = useState(true);
   const [studioBrandingError, setStudioBrandingError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const refreshInvitations = useCallback(async () => {
+    setInvitationsError(null);
+    const { data, error: inviteError } = await createClient().rpc("get_my_studio_invitations");
+    if (inviteError) throw inviteError;
+    const rows = Array.isArray(data) ? data : [];
+    setInvitations(rows.flatMap((row) => {
+      if (typeof row !== "object" || row === null) return [];
+      const value = row as Record<string, unknown>;
+      if (["id", "studio_id", "studio_name", "person_name", "expires_at"].some((key) => typeof value[key] !== "string")) return [];
+      return [{
+        id: value.id as string,
+        studioId: value.studio_id as string,
+        studioName: value.studio_name as string,
+        personName: value.person_name as string,
+        expiresAt: value.expires_at as string,
+      }];
+    }));
+  }, []);
 
   const refresh = useCallback(async (force = false, keepContentVisible = false): Promise<boolean> => {
     if (!keepContentVisible) setLoading(true);
@@ -144,6 +177,8 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
         setAccountType(studioCache.accountType);
         setStudios(studioCache.studios);
         setActiveStudioId(studioCache.activeStudioId);
+        if (studioCache.accountType === "collaborator") await refreshInvitations().catch((inviteError) => { setInvitationsError(messageFrom(inviteError)); console.error("No se pudieron cargar las invitaciones.", inviteError); });
+        else { setInvitations([]); setInvitationsError(null); }
         return true;
       }
       if (studioCache && studioCache.userId !== sessionUserId) studioCache = null;
@@ -163,6 +198,8 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
       setUsername(loadedUsername);
       setAccountType(loadedAccountType);
       setStudios(availableStudios);
+      if (loadedAccountType === "collaborator") await refreshInvitations().catch((inviteError) => { setInvitationsError(messageFrom(inviteError)); console.error("No se pudieron cargar las invitaciones.", inviteError); });
+      else { setInvitations([]); setInvitationsError(null); }
       const nextId = availableStudios.some((studio) => studio.id === savedId)
         ? savedId
         : availableStudios[0]?.id ?? null;
@@ -196,11 +233,30 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
     } finally {
       if (!keepContentVisible) setLoading(false);
     }
-  }, []);
+  }, [refreshInvitations]);
+
+  const acceptInvitation = useCallback(async (id: string) => {
+    const { error: acceptError } = await createClient().rpc("accept_studio_invite", { invite_id: id });
+    if (acceptError) throw acceptError;
+    await refresh(true, true);
+  }, [refresh]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (accountType !== "collaborator") return;
+    const updateInvitations = () => {
+      if (document.visibilityState === "visible") void refreshInvitations().catch((inviteError) => console.error("No se pudieron actualizar las invitaciones.", inviteError));
+    };
+    window.addEventListener("focus", updateInvitations);
+    document.addEventListener("visibilitychange", updateInvitations);
+    return () => {
+      window.removeEventListener("focus", updateInvitations);
+      document.removeEventListener("visibilitychange", updateInvitations);
+    };
+  }, [accountType, refreshInvitations]);
 
   useEffect(() => {
     if (!activeStudioId || accountType === "collaborator") {
@@ -310,8 +366,8 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
 
   const activeStudio = studios.find((studio) => studio.id === activeStudioId) ?? null;
   const value = useMemo(() => ({
-    userId, username, accountType, studios, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh,
-  }), [userId, username, accountType, studios, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh]);
+    userId, username, accountType, studios, invitations, invitationsError, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh, refreshInvitations, acceptInvitation,
+  }), [userId, username, accountType, studios, invitations, invitationsError, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh, refreshInvitations, acceptInvitation]);
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
 }

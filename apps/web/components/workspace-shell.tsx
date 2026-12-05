@@ -10,6 +10,7 @@ import { PersonalDashboard } from "./personal-dashboard";
 import { LoadingState } from "./loading-state";
 import { useTheme } from "./theme-provider";
 import { createClient } from "../lib/supabase/client";
+import { CollaboratorInvitationList } from "./collaborator-invitations";
 
 const navigation = [
   { href: "/", icon: "⌂", label: "Inicio", hint: "Resumen del estudio", keywords: "panel dashboard resumen" },
@@ -56,13 +57,15 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   const pathname = usePathname();
   const router = useRouter();
   const { resolved } = useTheme();
-  const { studios, activeStudio, selectStudio, accountType, username, studioBranding, loading } = useStudio();
+  const { studios, activeStudio, selectStudio, accountType, username, studioBranding, loading, invitations } = useStudio();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickNavigationOpen, setQuickNavigationOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [invitationsOpen, setInvitationsOpen] = useState(false);
   const guideRef = useRef<HTMLDivElement | null>(null);
+  const invitationsRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const isCollaborator = accountType === "collaborator";
   const navItems = isCollaborator
@@ -128,6 +131,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
     setQuickNavigationOpen(false);
     setSearchOpen(false);
     setGuideOpen(false);
+    setInvitationsOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -137,18 +141,20 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   }, [searchOpen]);
 
   useEffect(() => {
-    if (!mobileMenuOpen && !quickNavigationOpen && !guideOpen) return;
+    if (!mobileMenuOpen && !quickNavigationOpen && !guideOpen && !invitationsOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMobileMenuOpen(false);
         setQuickNavigationOpen(false);
         setGuideOpen(false);
+        setInvitationsOpen(false);
       }
     };
     const closeOnOutsideClick = (event: MouseEvent) => {
       if (guideOpen && guideRef.current && !guideRef.current.contains(event.target as Node)) {
         setGuideOpen(false);
       }
+      if (invitationsOpen && invitationsRef.current && !invitationsRef.current.contains(event.target as Node)) setInvitationsOpen(false);
     };
     window.addEventListener("keydown", closeOnEscape);
     window.addEventListener("mousedown", closeOnOutsideClick);
@@ -156,7 +162,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
       window.removeEventListener("keydown", closeOnEscape);
       window.removeEventListener("mousedown", closeOnOutsideClick);
     };
-  }, [mobileMenuOpen, quickNavigationOpen, guideOpen]);
+  }, [mobileMenuOpen, quickNavigationOpen, guideOpen, invitationsOpen]);
 
   const submitSearch = () => {
     const destination = matches[0];
@@ -201,7 +207,16 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
               {searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>{String.fromCharCode(8599)}</small></Link>) : <p>No se encontraron secciones.</p>}</div>}
             </div>
             {isCollaborator
-              ? <Link className="icon-button notification-button" href="/my-profile#requests" aria-label="Solicitudes y avisos" title="Solicitudes y avisos">?</Link>
+              ? <div className="topbar-guide-wrap collaborator-notifications" ref={invitationsRef}>
+                <button className="icon-button notification-button" type="button" aria-label={`Invitaciones a estudios${invitations.length ? `: ${invitations.length} pendientes` : ""}`} aria-expanded={invitationsOpen} title="Invitaciones a estudios" onClick={() => { setGuideOpen(false); setInvitationsOpen((open) => !open); }}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>{invitations.length > 0 && <span className="notification-count">{invitations.length > 9 ? "9+" : invitations.length}</span>}
+                </button>
+                {invitationsOpen && <div className="topbar-guide-popover collaborator-invitations-popover" role="dialog" aria-label="Invitaciones a estudios">
+                  <p className="eyebrow">NOTIFICACIONES</p><b>Invitaciones a estudios</b>
+                  <CollaboratorInvitationList />
+                  <Link className="invitation-profile-link" href="/my-profile#requests" onClick={() => setInvitationsOpen(false)}>Ver solicitudes de mi perfil <span>↗</span></Link>
+                </div>}
+              </div>
               : <div className="topbar-guide-wrap" ref={guideRef}>
                 <button className="icon-button notification-button" aria-label="Ayuda y permisos del estudio" aria-expanded={guideOpen} title="Guía rápida y tu rol" type="button" onClick={() => setGuideOpen((open) => !open)}>?</button>
                 {guideOpen && <div className="topbar-guide-popover" role="dialog" aria-label="Guía rápida del estudio">

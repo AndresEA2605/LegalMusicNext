@@ -6350,3 +6350,28 @@ a.dash-mov-row:hover { background: var(--accent-surface); }
 .work-playability-led.is-checking { animation: playability-pulse 1.2s ease-in-out infinite alternate; }
 .work-playability-led.is-unknown { background: var(--warning); }
 @keyframes playability-pulse { to { opacity: .45; } }
+.collaborator-notifications .notification-button { position: relative; }
+.collaborator-notifications .notification-button svg { width: 19px; height: 19px; }
+.collaborator-notifications .notification-count {
+  position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px;
+  display: grid; place-items: center; border-radius: 999px; background: var(--lime); color: var(--ink);
+  font-size: 10px; font-weight: 800; line-height: 1;
+}
+.collaborator-invitations-popover { width: min(360px, calc(100vw - 24px)); max-height: min(70vh, 540px); overflow-y: auto; }
+.collaborator-invitations-popover .collaborator-invitation-list { max-height: 45vh; overflow-y: auto; }
+.collaborator-invitation-list { display: grid; gap: 10px; }
+.collaborator-invitation-card {
+  padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-raised, var(--surface));
+  display: grid; gap: 10px;
+}
+.collaborator-invitation-card > div { display: grid; gap: 4px; }
+.collaborator-invitation-card b { font-size: 14px; }
+.collaborator-invitation-card small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.collaborator-invitation-card .primary-button { min-height: 40px; width: 100%; }
+.collaborator-invitations-first { border-color: color-mix(in srgb, var(--lime) 35%, var(--line)); }
+.invitation-profile-link { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); text-decoration: none; font-size: 12px; }
+.invitation-profile-link:hover { color: var(--lime-soft); }
+@media (max-width: 760px) {
+  .top-actions .collaborator-notifications .notification-button { display: grid; }
+  .collaborator-invitations-popover { position: fixed; top: 64px; right: 10px; left: 10px; width: auto; max-height: min(72vh, 560px); }
+}

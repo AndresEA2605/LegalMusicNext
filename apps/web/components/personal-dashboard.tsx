@@ -8,9 +8,10 @@ import { formatDate, formatMoney } from "../lib/formatting";
 import { parsePersonalDashboard, parsePersonalPaymentHistory, type PersonalDashboard as PersonalDashboardData, type PersonalPayment } from "../lib/personal-dashboard-data";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
+import { CollaboratorInvitationList } from "./collaborator-invitations";
 
 export function PersonalDashboard() {
-  const { username, refresh, error: workspaceError } = useStudio();
+  const { username, refresh, studios, invitations, error: workspaceError } = useStudio();
   const [snapshot, setSnapshot] = useState<PersonalDashboardData | null>(null);
   const [paymentHistory, setPaymentHistory] = useState<PersonalPayment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,12 +86,24 @@ export function PersonalDashboard() {
     {workspaceError && <section className="dashboard-state" role="alert"><p>{workspaceError}</p><button className="secondary-button" type="button" onClick={() => void refreshWorkspace()}>Revisar de nuevo</button></section>}
     {loading && <LoadingState label="Cargando tu información personal…" rows={4} />}
     {error && <section className="dashboard-state" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void loadDashboard()}>Reintentar</button></section>}
+    {!loading && studios.length === 0 && invitations.length > 0 && <section className="personal-section collaborator-invitations-first">
+      <div className="section-heading"><div><p className="eyebrow">INVITACIONES A ESTUDIOS</p><h2>{invitations.length ? "Revisa quién te invita" : "Aún no tienes invitaciones"}</h2><p>Al aceptar, el estudio y las obras asociadas aparecerán en tu espacio personal.</p></div></div>
+      <CollaboratorInvitationList onAccepted={() => void loadDashboard()} />
+    </section>}
     {!loading && !error && snapshot && <>
       <section className="personal-summary" aria-label="Resumen personal">
         {summary.map(([label, count]) => <div className="overview-count" key={label}><span>{label}</span><strong>{count}</strong></div>)}
       </section>
 
-      {snapshot.studios.length === 0 && <section className="personal-empty">
+      {snapshot.studios.length > 0 && <section className="personal-section">
+        <div className="section-heading"><div><h2>Mis estudios</h2><p>Estudios donde tu perfil está vinculado como colaborador</p></div></div>
+        <div className="personal-list">{snapshot.studios.map((studio) => <article className="personal-item" key={studio.studioId}>
+          <div><b>{studio.studioName}</b><small>Perfil asociado: {studio.personName}</small></div>
+          <span className="artist-connection-state">Colaborador</span>
+        </article>)}</div>
+      </section>}
+
+      {snapshot.studios.length === 0 && invitations.length === 0 && <section className="personal-empty">
         <span className="module-icon" aria-hidden="true">◉</span>
         <h2>Tu espacio está listo</h2>
         <p>Cuando un estudio te invite con <b>{username ? `@${username}` : "tu nombre de usuario"}</b> y asocie tu perfil, tus obras, contratos y eventos aparecerán aquí.</p>

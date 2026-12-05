@@ -63,7 +63,7 @@ export function CollaboratorInvite() {
         p_person_id: personId,
       });
       if (inviteError) throw inviteError;
-      setSuccess(`Invitación creada para @${username.trim().toLowerCase()}. Su acceso se activará al iniciar sesión o revisar invitaciones; el acceso quedará vinculado al contacto seleccionado.`);
+      setSuccess(`Invitación enviada a @${username.trim().toLowerCase()}. Aparecerá en su espacio personal para que la acepte; el acceso quedará vinculado al contacto seleccionado.`);
       setUsername("");
     } catch (inviteError) {
       setError(inviteError instanceof Error ? inviteError.message : "No se pudo enviar la invitación.");
