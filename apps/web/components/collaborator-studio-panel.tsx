@@ -5,6 +5,7 @@ import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
+import { CollaboratorRequestThread } from "./collaborator-request-thread";
 
 type ArtistCard = {
   id: string;
@@ -57,12 +58,11 @@ function validLink(value: string) {
 }
 
 export function CollaboratorStudioPanel() {
-  const { activeStudio } = useStudio();
+  const { activeStudio, userId } = useStudio();
   const canManage = activeStudio?.role === "owner" || activeStudio?.role === "admin";
   const [artists, setArtists] = useState<ArtistCard[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [people, setPeople] = useState<Map<string, string>>(new Map());
-  const [responses, setResponses] = useState<Record<string, string>>({});
   const [statusesById, setStatusesById] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [savingId, setSavingId] = useState("");
@@ -157,7 +157,6 @@ export function CollaboratorStudioPanel() {
       setPeople(nextPeople);
       setArtists(nextArtists);
       setRequests(nextRequests);
-      setResponses(Object.fromEntries(nextRequests.map((request) => [request.id, request.response])));
       setStatusesById(Object.fromEntries(nextRequests.map((request) => [request.id, request.status])));
     } catch (loadError) {
       setError(errorMessage(loadError, "No se pudieron cargar los perfiles y solicitudes."));
@@ -175,15 +174,13 @@ export function CollaboratorStudioPanel() {
     try {
       const { error: updateError } = await createClient().from("collaborator_requests").update({
         status: statusesById[request.id] ?? request.status,
-        response: (responses[request.id] ?? "").trim(),
       }).eq("id", request.id);
       if (updateError) throw updateError;
       setRequests((current) => current.map((item) => item.id === request.id ? {
         ...item,
         status: statusesById[request.id] ?? request.status,
-        response: (responses[request.id] ?? "").trim(),
       } : item));
-      setNotice("Respuesta guardada y visible para el artista.");
+      setNotice("Estado actualizado.");
     } catch (saveError) {
       setError(errorMessage(saveError, "No se pudo actualizar la solicitud."));
     } finally {
@@ -222,8 +219,8 @@ export function CollaboratorStudioPanel() {
           <select aria-label="Estado de solicitud" value={statusesById[request.id] ?? request.status} onChange={(event) => setStatusesById((current) => ({ ...current, [request.id]: event.target.value }))}>{statuses.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select>
         </div>
         <p>{request.message}</p>
-        <label>Respuesta<textarea maxLength={2000} rows={2} value={responses[request.id] ?? ""} onChange={(event) => setResponses((current) => ({ ...current, [request.id]: event.target.value }))} placeholder="Escribe una respuesta para el artista." /></label>
-        <button className="primary-button" type="button" disabled={savingId === request.id} onClick={() => void saveRequest(request)}>{savingId === request.id ? "Guardando…" : "Guardar respuesta"} <span aria-hidden="true">›</span></button>
+        <button className="secondary-button" type="button" disabled={savingId === request.id} onClick={() => void saveRequest(request)}>{savingId === request.id ? "Guardando…" : "Actualizar estado"}</button>
+        {userId && <CollaboratorRequestThread requestId={request.id} initialMessage={request.message} legacyResponse={request.response} currentUserId={userId} viewer="studio" />}
       </article>)}
     </div>
   </section>;

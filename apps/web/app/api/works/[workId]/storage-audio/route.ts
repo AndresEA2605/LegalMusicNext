@@ -34,23 +34,22 @@ export async function GET(
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return errorResponse("Inicia sesión para escuchar este audio.", 401);
 
-  const { data: linkedFile, error: linkError } = await supabase.from("file_works")
-    .select("studio_id, works!inner(id, studio_id), files!inner(storage_path, media_type, studio_id)")
-    .eq("work_id", workId)
-    .eq("file_id", fileId)
-    .like("files.media_type", "audio/%")
-    .maybeSingle();
-  if (linkError) return errorResponse("No se pudo validar el archivo de audio.", 500);
-  if (!linkedFile) return errorResponse("No tienes acceso a esta obra o el archivo no esta vinculado.", 404);
-  const workRelation = Array.isArray(linkedFile.works) ? linkedFile.works[0] : linkedFile.works;
-  const file = Array.isArray(linkedFile.files) ? linkedFile.files[0] : linkedFile.files;
-  if (!workRelation || !file || linkedFile.studio_id !== workRelation.studio_id || file.studio_id !== workRelation.studio_id) {
-    return errorResponse("No se pudo validar el archivo de audio.", 404);
+  const { data: access, error: accessError } = await supabase.rpc("get_work_audio_access", {
+    target_work_id: workId,
+    target_file_id: fileId,
+  });
+  if (accessError) return errorResponse("No se pudo validar el archivo de audio.", accessError.code === "42501" ? 404 : 500);
+  if (typeof access !== "object" || access === null || Array.isArray(access)) {
+    return errorResponse("No tienes acceso a esta obra o el archivo no esta vinculado.", 404);
+  }
+  const audioAccess = access as Record<string, unknown>;
+  if (audioAccess.file_id !== fileId || typeof audioAccess.storage_path !== "string") {
+    return errorResponse("No tienes acceso a esta obra o el archivo no esta vinculado.", 404);
   }
 
   const { data: signedFile, error: signedUrlError } = await supabase.storage
     .from("legalmusic-private")
-    .createSignedUrl(file.storage_path, 60);
+    .createSignedUrl(audioAccess.storage_path, 60);
   if (signedUrlError || !signedFile?.signedUrl) {
     return errorResponse("No se pudo preparar el archivo de audio.", 503);
   }

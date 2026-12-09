@@ -11,6 +11,7 @@ import { LoadingState } from "./loading-state";
 import { useTheme } from "./theme-provider";
 import { createClient } from "../lib/supabase/client";
 import { CollaboratorInvitationList } from "./collaborator-invitations";
+import { CollaboratorContactButton } from "./collaborator-contact-button";
 
 const navigation = [
   { href: "/", icon: "⌂", label: "Inicio", hint: "Resumen del estudio", keywords: "panel dashboard resumen" },
@@ -213,16 +214,19 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
               {searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>{String.fromCharCode(8599)}</small></Link>) : <p>No se encontraron secciones.</p>}</div>}
             </div>
             {isCollaborator
-              ? <div className="topbar-guide-wrap collaborator-notifications" ref={invitationsRef}>
-                <button className="icon-button notification-button" type="button" aria-label={`Invitaciones a estudios${invitations.length ? `: ${invitations.length} pendientes` : ""}`} aria-expanded={invitationsOpen} title="Invitaciones a estudios" onClick={() => { setGuideOpen(false); setInvitationsOpen((open) => !open); }}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>{invitations.length > 0 && <span className="notification-count">{invitations.length > 9 ? "9+" : invitations.length}</span>}
-                </button>
-                {invitationsOpen && <div className="topbar-guide-popover collaborator-invitations-popover" role="dialog" aria-label="Invitaciones a estudios">
-                  <p className="eyebrow">NOTIFICACIONES</p><b>Invitaciones a estudios</b>
-                  <CollaboratorInvitationList />
-                  <Link className="invitation-profile-link" href="/my-profile#requests" onClick={() => setInvitationsOpen(false)}>Ver solicitudes de mi perfil <span>↗</span></Link>
-                </div>}
-              </div>
+              ? <>
+                <CollaboratorContactButton />
+                <div className="topbar-guide-wrap collaborator-notifications" ref={invitationsRef}>
+                  <button className="icon-button notification-button" type="button" aria-label={`Invitaciones a estudios${invitations.length ? `: ${invitations.length} pendientes` : ""}`} aria-expanded={invitationsOpen} title="Invitaciones a estudios" onClick={() => { setGuideOpen(false); setInvitationsOpen((open) => !open); }}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /></svg>{invitations.length > 0 && <span className="notification-count">{invitations.length > 9 ? "9+" : invitations.length}</span>}
+                  </button>
+                  {invitationsOpen && <div className="topbar-guide-popover collaborator-invitations-popover" role="dialog" aria-label="Invitaciones a estudios">
+                    <p className="eyebrow">NOTIFICACIONES</p><b>Invitaciones a estudios</b>
+                    <CollaboratorInvitationList />
+                    <Link className="invitation-profile-link" href="/my-profile#requests" onClick={() => setInvitationsOpen(false)}>Ver solicitudes de mi perfil <span>↗</span></Link>
+                  </div>}
+                </div>
+              </>
               : <div className="topbar-guide-wrap" ref={guideRef}>
                 <button className="icon-button notification-button" aria-label="Ayuda y permisos del estudio" aria-expanded={guideOpen} title="Guía rápida y tu rol" type="button" onClick={() => setGuideOpen((open) => !open)}>?</button>
                 {guideOpen && <div className="topbar-guide-popover" role="dialog" aria-label="Guía rápida del estudio">

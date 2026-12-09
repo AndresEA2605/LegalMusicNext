@@ -43,6 +43,7 @@ export type PersonalDashboard = {
 };
 
 export type PersonalPayment = {
+  id: string;
   studioName: string;
   contractTitle: string;
   concept: string;
@@ -50,7 +51,39 @@ export type PersonalPayment = {
   currency: string;
   dueDate: string;
   paidAt: string | null;
+  paymentMethod: string | null;
+  notes: string | null;
   status: "pending" | "overdue" | "paid";
+};
+
+export type PersonalWork = PersonalDashboard["works"][number] & {
+  workId: string;
+  audioDriveUrl: string | null;
+  hasAudio: boolean;
+};
+
+export type PersonalContractDocument = {
+  id: string;
+  storagePath: string;
+  fileName: string;
+  mediaType: string;
+  sizeBytes: number;
+};
+
+export type PersonalContractDetail = {
+  id: string;
+  studioName: string;
+  title: string;
+  type: string;
+  status: string;
+  amountMinor: number | null;
+  currency: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  description: string | null;
+  paymentFrequency: string | null;
+  works: string[];
+  documents: PersonalContractDocument[];
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -156,6 +189,48 @@ export function parsePersonalDashboard(value: unknown): PersonalDashboard {
   };
 }
 
+export function parsePersonalWorks(value: unknown): PersonalWork[] {
+  return rows(object(value).works, "obras").map((row) => ({
+    workId: text(row.work_id, "obra"),
+    studioId: text(row.studio_id, "estudio"),
+    studioName: text(row.studio_name, "estudio"),
+    title: text(row.title, "obra"),
+    status: text(row.status, "estado de obra"),
+    roles: stringList(row.roles),
+    compositionPercentage: percentage(row.composition_percentage),
+    lyricsPercentage: percentage(row.lyrics_percentage),
+    publishingPercentage: percentage(row.publishing_percentage),
+    masterPercentage: percentage(row.master_percentage),
+    audioDriveUrl: optionalText(row.audio_drive_url),
+    hasAudio: typeof row.has_audio === "boolean" ? row.has_audio : false,
+  }));
+}
+
+export function parsePersonalContractDetail(value: unknown): PersonalContractDetail {
+  const row = object(value);
+  return {
+    id: text(row.id, "contrato"),
+    studioName: text(row.studio_name, "estudio"),
+    title: text(row.title, "contrato"),
+    type: text(row.contract_type, "tipo de contrato"),
+    status: text(row.status, "estado de contrato"),
+    amountMinor: optionalAmount(row.amount_minor),
+    currency: optionalText(row.currency),
+    startDate: optionalText(row.start_date),
+    endDate: optionalText(row.end_date),
+    description: optionalText(row.description),
+    paymentFrequency: optionalText(row.payment_frequency),
+    works: rows(row.works, "obras").map((work) => text(work.title, "obra")),
+    documents: rows(row.documents, "documentos").map((document) => ({
+      id: text(document.id, "documento"),
+      storagePath: text(document.storage_path, "ruta del documento"),
+      fileName: text(document.file_name, "nombre de archivo"),
+      mediaType: text(document.media_type, "tipo de archivo"),
+      sizeBytes: amount(document.size_bytes),
+    })),
+  };
+}
+
 export function parsePersonalPaymentHistory(value: unknown): PersonalPayment[] {
   const root = object(value);
   return rows(root.payments, "pagos").map((row) => {
@@ -163,6 +238,7 @@ export function parsePersonalPaymentHistory(value: unknown): PersonalPayment[] {
       throw new Error("El historial contiene un estado de pago inválido.");
     }
     return {
+      id: text(row.id, "pago"),
       studioName: text(row.studio_name, "estudio"),
       contractTitle: text(row.contract_title, "contrato"),
       concept: text(row.concept, "concepto de pago"),
@@ -170,6 +246,8 @@ export function parsePersonalPaymentHistory(value: unknown): PersonalPayment[] {
       currency: text(row.currency, "moneda"),
       dueDate: text(row.due_date, "fecha de pago"),
       paidAt: optionalText(row.paid_at),
+      paymentMethod: optionalText(row.payment_method),
+      notes: optionalText(row.notes),
       status: row.status,
     };
   });

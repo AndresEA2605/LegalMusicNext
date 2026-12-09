@@ -301,6 +301,33 @@ a { color: inherit; }
 .personal-percentages { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
 .personal-percentages span { padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 8px; white-space: nowrap; }
 .personal-percentages b { color: var(--text); }
+.personal-work-item { align-items: flex-start; flex-wrap: wrap; }
+.personal-work-actions { min-width: 0; flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.personal-play-button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.personal-play-button span { font-size: 10px; }
+.personal-contract-summary { min-width: 0; flex: 1; display: grid; gap: 5px; }
+.personal-contract-item { flex-wrap: wrap; }
+.personal-contract-actions { display: flex; align-items: center; gap: 12px; }
+.personal-contract-detail { width: 100%; flex: 0 0 100%; padding-top: 15px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+.personal-contract-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.personal-contract-facts > span, .personal-payment-totals article > span { display: grid; gap: 4px; }
+.personal-contract-facts small, .personal-payment-totals small, .personal-payment-meta small { color: var(--muted); font-size: 9px; }
+.personal-contract-facts b { font-size: 11px; }
+.personal-contract-description { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.personal-contract-description b { color: var(--text); }
+.personal-contract-documents { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.personal-contract-documents > b { flex-basis: 100%; font-size: 10px; }
+.personal-contract-message-link { width: fit-content; }
+.personal-payment-totals { margin-bottom: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 9px; }
+.personal-payment-totals article { padding: 12px; border: 1px solid var(--line); border-radius: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.personal-payment-totals article > b { grid-column: 1 / -1; color: var(--muted); font-size: 10px; }
+.personal-payment-totals strong { font-size: 10px; }
+.personal-payment-meta { margin: 0 0 5px 39px; display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 9px; }
+.personal-payment-meta > span { display: flex; gap: 5px; }
+.personal-payment-meta small { flex: 0 0 auto; }
+.personal-payment-message { margin-left: 39px; color: var(--muted); text-decoration: none; font-size: 9px; }
+.personal-payment-message:hover, .personal-contract-message-link:hover { color: var(--text); }
+.personal-payment-message span { color: var(--lime-soft); }
 .personal-contract-meta { display: grid; justify-items: end; gap: 4px; text-align: right; }
 .personal-contract-meta strong { font-size: 10px; }
 .personal-muted { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
@@ -1278,6 +1305,11 @@ a { color: inherit; }
   .personal-item { align-items: flex-start; flex-direction: column; gap: 9px; }
   .personal-percentages { justify-content: flex-start; }
   .personal-contract-meta { justify-items: start; text-align: left; }
+  .personal-work-actions, .personal-contract-actions { width: 100%; align-items: flex-start; flex-direction: column; }
+  .personal-play-button { width: 100%; justify-content: center; }
+  .personal-contract-detail { width: 100%; }
+  .personal-payment-totals { grid-template-columns: 1fr; }
+  .personal-payment-meta, .personal-payment-message { margin-left: 0; }
   .collaborator-invite-form { grid-template-columns: 1fr; }
   .collaborator-invite-form .primary-button { width: 100%; }
   .access-form input { min-height: 48px; font-size: 16px; }
@@ -1593,6 +1625,48 @@ a { color: inherit; }
 .personal-dashboard-actions .secondary-button { min-height: 40px; }
 .artist-heading-actions { display: flex; align-items: center; gap: 9px; }
 .artist-visibility-badge { padding: 8px 11px; border: 1px solid var(--line); border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.collaborator-contact-trigger {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border: 1px solid #779be5;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #6792e5, #416fc0);
+  color: #fff;
+  box-shadow: 0 5px 16px #416fc044;
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.collaborator-contact-trigger:hover { transform: translateY(-2px); box-shadow: 0 8px 20px #416fc066; }
+.collaborator-contact-trigger svg { width: 22px; height: 22px; }
+.collaborator-contact-trigger svg path:first-child { fill: #fff; }
+.collaborator-contact-trigger svg path:last-child { fill: none; stroke: #527ac4; stroke-linecap: round; stroke-width: 1.7; }
+.collaborator-contact-dialog {
+  width: min(520px, calc(100vw - 28px));
+  max-height: min(760px, calc(100dvh - 28px));
+  overflow: auto;
+  padding: clamp(18px, 4vw, 26px);
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 70px #0008;
+}
+.collaborator-contact-dialog::backdrop { background: #050b0ab8; backdrop-filter: blur(4px); }
+.collaborator-contact-heading { margin-bottom: 18px; display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.collaborator-contact-heading .eyebrow { margin-bottom: 6px; color: var(--lime-soft); letter-spacing: .12em; }
+.collaborator-contact-heading h2 { margin: 0; font-size: clamp(20px, 5vw, 25px); letter-spacing: -.04em; }
+.collaborator-contact-heading p:last-child { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.collaborator-contact-heading > .icon-button { flex: 0 0 40px; }
+.collaborator-contact-form { display: grid; gap: 14px; }
+.collaborator-contact-form > label { display: grid; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.collaborator-contact-form :is(select, textarea) { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; }
+.collaborator-contact-form textarea { min-height: 112px; resize: vertical; line-height: 1.5; }
+.collaborator-contact-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.collaborator-contact-actions .text-button { padding: 8px 0; color: var(--muted); font-size: 11px; }
+.collaborator-contact-empty { display: grid; justify-items: start; gap: 14px; }
 .artist-profile-form .studio-profile-grid { column-gap: 16px; row-gap: 12px; }
 .artist-profile-form .studio-profile-grid > label { font-size: 11px; }
 .artist-profile-form .studio-profile-grid input, .artist-profile-form .studio-profile-grid select { min-height: 42px; padding: 10px 12px; font-size: 12px; }

@@ -40,14 +40,17 @@ export async function GET(
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return errorResponse("Inicia sesión para escuchar este audio.", 401);
 
-  const { data: work, error: workError } = await supabase.from("works")
-    .select("audio_drive_url")
-    .eq("studio_id", studioId)
-    .eq("id", workId)
-    .maybeSingle();
-  if (workError) return errorResponse("No se pudo validar el acceso a la obra.", 500);
-  if (!work) return errorResponse("No tienes acceso a esta obra.", 404);
-  const driveLink = work.audio_drive_url ? parseDriveAudioLink(work.audio_drive_url) : null;
+  const { data: access, error: accessError } = await supabase.rpc("get_work_audio_access", {
+    target_work_id: workId,
+    target_file_id: null,
+  });
+  if (accessError) return errorResponse("No se pudo validar el acceso a la obra.", accessError.code === "42501" ? 404 : 500);
+  if (typeof access !== "object" || access === null || Array.isArray(access)) {
+    return errorResponse("No tienes acceso a esta obra.", 404);
+  }
+  const audioAccess = access as Record<string, unknown>;
+  if (audioAccess.studio_id !== studioId) return errorResponse("No tienes acceso a esta obra.", 404);
+  const driveLink = typeof audioAccess.audio_drive_url === "string" ? parseDriveAudioLink(audioAccess.audio_drive_url) : null;
   if (!driveLink || driveLink.fileId !== fileId) {
     return errorResponse("El enlace de audio de esta obra ya no está disponible.", 404);
   }

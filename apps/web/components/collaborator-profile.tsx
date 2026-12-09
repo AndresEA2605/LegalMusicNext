@@ -6,6 +6,8 @@ import { errorMessage } from "../lib/error-message";
 import { parsePersonalDashboard } from "../lib/personal-dashboard-data";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
+import { CollaboratorRequestThread } from "./collaborator-request-thread";
+import { collaboratorRequestTypes } from "./collaborator-contact-button";
 
 type ArtistLink = { label: string; url: string };
 type ArtistProfile = {
@@ -51,14 +53,6 @@ const countryOptions = [
   ["ES", "España"], ["US", "Estados Unidos"], ["GT", "Guatemala"], ["MX", "México"],
   ["PA", "Panamá"], ["PE", "Perú"], ["UY", "Uruguay"], ["VE", "Venezuela"],
 ];
-const requestTypes = [
-  ["obra", "Obra o créditos"],
-  ["pago", "Pago o regalías"],
-  ["contrato", "Contrato"],
-  ["evento", "Evento"],
-  ["perfil", "Datos de perfil"],
-  ["otro", "Otro"],
-];
 const requestStatuses: Record<string, string> = {
   open: "Recibida",
   in_progress: "En revisión",
@@ -100,13 +94,9 @@ export function CollaboratorProfile() {
   const [documents, setDocuments] = useState<ArtistDocument[]>([]);
   const [avatarUrl, setAvatarUrl] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
-  const [requestType, setRequestType] = useState("obra");
-  const [requestStudio, setRequestStudio] = useState("");
-  const [requestMessage, setRequestMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [sendingRequest, setSendingRequest] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -133,9 +123,6 @@ export function CollaboratorProfile() {
       setProfile(nextProfile);
       const parsedDashboard = parsePersonalDashboard(dashboard);
       setStudios(parsedDashboard.studios.map(({ studioId, studioName }) => ({ studioId, studioName })));
-      setRequestStudio((current) => parsedDashboard.studios.some((studio) => studio.studioId === current)
-        ? current
-        : parsedDashboard.studios[0]?.studioId ?? "");
       setRequests((requestRows ?? []) as ArtistRequest[]);
 
       const documentFiles = (documentRows ?? []).filter((document) => document.id && document.name !== ".emptyFolderPlaceholder");
@@ -269,30 +256,6 @@ export function CollaboratorProfile() {
     }
   }
 
-  async function submitRequest(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!userId || !requestStudio) return;
-    setSendingRequest(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const { data: request, error: insertError } = await createClient().from("collaborator_requests").insert({
-        studio_id: requestStudio,
-        user_id: userId,
-        request_type: requestType,
-        message: requestMessage.trim(),
-      }).select("id, studio_id, request_type, message, status, response, created_at").single();
-      if (insertError) throw insertError;
-      setRequests((current) => [request as ArtistRequest, ...current].slice(0, 50));
-      setRequestMessage("");
-      setNotice("Solicitud enviada al estudio.");
-    } catch (requestError) {
-      setError(errorMessage(requestError, "No se pudo enviar la solicitud."));
-    } finally {
-      setSendingRequest(false);
-    }
-  }
-
   if (loading) return <div className="content"><LoadingState label="Cargando perfil artístico…" rows={4} /></div>;
 
   return <div className="content collaborator-profile-page">
@@ -352,17 +315,13 @@ export function CollaboratorProfile() {
     </section>
 
     <section className="personal-section" id="requests">
-      <div className="section-heading"><div><h2>Habla con tu estudio</h2><p>Envía consultas sobre obras, pagos, contratos o eventos.</p></div></div>
-      {studios.length === 0 ? <p className="personal-muted">Cuando aceptes una invitación, podrás escribirle al estudio desde aquí.</p> : <form className="editor-form artist-request-form" onSubmit={(event) => void submitRequest(event)}>
-        <label>Estudio<select required value={requestStudio} onChange={(event) => setRequestStudio(event.target.value)}>{studios.map((studio) => <option value={studio.studioId} key={studio.studioId}>{studio.studioName}</option>)}</select></label>
-        <label>Asunto<select value={requestType} onChange={(event) => setRequestType(event.target.value)}>{requestTypes.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
-        <label className="studio-profile-wide">Mensaje<textarea required minLength={5} maxLength={2000} rows={3} value={requestMessage} onChange={(event) => setRequestMessage(event.target.value)} placeholder="¿En qué te puede ayudar el estudio?" /></label>
-        <button className="primary-button" type="submit" disabled={sendingRequest || !requestStudio}>{sendingRequest ? "Enviando…" : "Enviar solicitud"} <span aria-hidden="true">›</span></button>
-      </form>}
-      {requests.length > 0 && <div className="artist-request-list">{requests.map((request) => <article className="artist-request-card" key={request.id}>
-        <div className="artist-request-heading"><b>{requestTypes.find(([value]) => value === request.request_type)?.[1] ?? "Solicitud"}</b><span className={`artist-request-status artist-request-${request.status}`}>{requestStatuses[request.status] ?? request.status}</span></div>
+      <div className="section-heading"><div><h2>Mis conversaciones</h2><p>Solicitudes enviadas y mensajes de tus estudios.</p></div></div>
+      {requests.length === 0
+        ? <p className="personal-muted">{studios.length ? "Aún no has enviado consultas. Usa el botón de mensajes en la barra superior para iniciar una conversación." : "Cuando aceptes una invitación a un estudio, podrás iniciar una conversación desde la barra superior."}</p>
+        : <div className="artist-request-list">{requests.map((request) => <article className="artist-request-card" key={request.id}>
+        <div className="artist-request-heading"><b>{collaboratorRequestTypes.find(([value]) => value === request.request_type)?.[1] ?? "Solicitud"}</b><span className={`artist-request-status artist-request-${request.status}`}>{requestStatuses[request.status] ?? request.status}</span></div>
         <p>{request.message}</p><small>{studios.find((studio) => studio.studioId === request.studio_id)?.studioName ?? "Estudio"} · {new Date(request.created_at).toLocaleDateString("es-CO")}</small>
-        {request.response && <div className="artist-request-response"><b>Respuesta del estudio</b><p>{request.response}</p></div>}
+        {userId && <CollaboratorRequestThread requestId={request.id} initialMessage={request.message} legacyResponse={request.response} currentUserId={userId} viewer="artist" />}
       </article>)}</div>}
     </section>
   </div>;
