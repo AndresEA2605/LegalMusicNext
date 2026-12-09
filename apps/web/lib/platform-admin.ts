@@ -2,12 +2,19 @@ import "server-only";
 
 import { createClient } from "./supabase/server";
 
-export function isPlatformAdminUserId(userId: string): boolean {
-  const allowedUserIds = process.env.PLATFORM_ADMIN_USER_IDS
-    ?.split(",")
+function getAllowedPlatformAdminUserIds(): string[] {
+  return (process.env.PLATFORM_ADMIN_USER_IDS ?? "")
+    .split(",")
     .map((id) => id.trim().toLowerCase())
     .filter(Boolean);
-  return Boolean(allowedUserIds?.includes(userId.toLowerCase()));
+}
+
+export function isPlatformAdminConfigured(): boolean {
+  return getAllowedPlatformAdminUserIds().length > 0;
+}
+
+export function isPlatformAdminUserId(userId: string): boolean {
+  return getAllowedPlatformAdminUserIds().includes(userId.toLowerCase());
 }
 
 export async function getPlatformAdminSession() {
