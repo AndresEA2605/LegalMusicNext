@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { can, roleLabels, type StudioRole } from "@legalmusic/domain/access";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { formatDate, formatMoney } from "../lib/formatting";
@@ -147,6 +148,26 @@ export function Dashboard() {
   const [selectedBarKey, setSelectedBarKey] = useState<string | null>(null);
   const requestId = useRef(0);
   const canManagePayables = Boolean(activeStudio && ["owner", "admin", "finance"].includes(activeStudio.role));
+  const roleKey = activeStudio?.role ?? "viewer";
+  const currentRole: StudioRole = roleKey in roleLabels ? (roleKey as StudioRole) : "viewer";
+  const roleSubtitle: Record<StudioRole, string> = {
+    owner: "Control total del estudio: artistas, catálogo, finanzas, eventos y equipo.",
+    admin: "Administra la operación del estudio y su equipo.",
+    production: "Artistas, catálogo, contratos y eventos del estudio.",
+    finance: "Cobros, pagos y compromisos del estudio.",
+    technical: "Agenda, eventos y riders técnicos.",
+    viewer: "Consulta el estado del estudio y sus módulos.",
+  };
+  const canEditCatalog = can(currentRole, "edit_catalog");
+  const canManageEvents = can(currentRole, "manage_events");
+  const canManageTeam = can(currentRole, "manage_team");
+  const primaryAction = canEditCatalog
+    ? { href: "/contracts", label: "＋ Nuevo contrato" }
+    : can(currentRole, "manage_finances")
+    ? { href: "/contracts", label: "Revisar cobros" }
+    : canManageEvents
+    ? { href: "/events", label: "Ver agenda" }
+    : { href: "/contracts", label: "Ver contratos" };
 
   const loadDashboard = useCallback(async () => {
     if (!activeStudio) return;
@@ -277,7 +298,7 @@ export function Dashboard() {
         <div>
           <p className="eyebrow">PANEL PRINCIPAL</p>
           <h1>{activeStudio?.name ?? "Tu estudio"}<span className="period">.</span></h1>
-          <p className="subheading">Resumen operativo, cobros, compromisos y agenda del estudio.</p>
+          <p className="subheading dash-subheading"><span className={`dash-role-pill role-${currentRole}`}>{roleLabels[currentRole]}</span>{roleSubtitle[currentRole]}</p>
         </div>
         <div className="dash-header-actions">
           <button
@@ -289,7 +310,7 @@ export function Dashboard() {
           >
             <span aria-hidden="true">↻</span>{loading ? "Actualizando…" : "Actualizar"}
           </button>
-          <Link className="primary-button bento-cta-link" href="/contracts">＋ Nuevo contrato</Link>
+          <Link className="primary-button bento-cta-link" href={primaryAction.href}>{primaryAction.label}</Link>
         </div>
       </div>
 
@@ -304,6 +325,14 @@ export function Dashboard() {
 
       {!loading && !error && snapshot && (
         <div className="dash-stack">
+          <nav className="dash-quick-actions" aria-label="Accesos rápidos">
+            {canEditCatalog && <Link className="dash-quick-action" href="/people"><span className="dash-quick-icon" aria-hidden="true">◉</span><span><b>Directorio</b><small>Artistas y contactos</small></span></Link>}
+            {canEditCatalog && <Link className="dash-quick-action" href="/works"><span className="dash-quick-icon" aria-hidden="true">♫</span><span><b>Obras</b><small>Catálogo y porcentajes</small></span></Link>}
+            <Link className="dash-quick-action" href="/contracts"><span className="dash-quick-icon" aria-hidden="true">▤</span><span><b>Contratos</b><small>Cobros y documentos</small></span></Link>
+            {canManageEvents && <Link className="dash-quick-action" href="/events"><span className="dash-quick-icon" aria-hidden="true">▦</span><span><b>Eventos</b><small>Agenda y riders</small></span></Link>}
+            {canManageTeam && <Link className="dash-quick-action" href="/options#team"><span className="dash-quick-icon" aria-hidden="true">◎</span><span><b>Equipo</b><small>Roles y permisos</small></span></Link>}
+          </nav>
+
           {onboardingDone < onboardingSteps.length && (
             <section className="onboarding-card" aria-labelledby="onboarding-title">
               <div className="onboarding-heading">
@@ -359,6 +388,14 @@ export function Dashboard() {
                   <b>Eventos y riders ({summaryValue(counts?.riders)})</b>
                   <strong>{summaryValue(counts?.events)}</strong>
                 </Link>
+              </div>
+              <div className="dash-summary-foot">
+                <span className={`dash-role-pill role-${currentRole}`}>{roleLabels[currentRole]}</span>
+                <span className="dash-summary-foot-copy">
+                  {canManageTeam
+                    ? <>Gestiona tu equipo y permisos desde <Link href="/options#team">Opciones</Link>.</>
+                    : <>Tu acceso está limitado a las tareas de tu rol.</>}
+                </span>
               </div>
             </article>
 

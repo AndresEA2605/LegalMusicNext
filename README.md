@@ -182,6 +182,8 @@ En producción quedaron aplicados `shared_buffers=64MB`, `work_mem=1MB` por rol,
 
 La consola de administración evita además una ráfaga de llamadas: la página de artistas resuelve correos y bloqueos con una sola RPC (`get_platform_admin_user_contacts`) en lugar de una llamada de Auth Admin por artista.
 
+El directorio de personas sigue la misma idea: `get_people_directory` devuelve la página, el total y el resumen del estudio en una sola llamada, con búsqueda, filtros por tipo y rol, orden y métricas de obras, contratos y eventos. La gestión de equipo usa `get_studio_team`, `add_studio_member`, `update_studio_member_role` y `remove_studio_member`; así los roles se cambian sin exponer escrituras directas sobre `studio_memberships`. Migraciones: `20261209140000_team_management_and_artist_directory.sql` y `20261209141000_fix_people_directory_ordering.sql`.
+
 ## Métricas de campañas
 
 Los perfiles con permisos de gestión pueden importar reportes CSV desde la sección de métricas. La plantilla contiene estas columnas:
@@ -229,6 +231,7 @@ La importación se realiza de forma atómica y cada archivo de origen se acepta 
 
 - Los registros de negocio pertenecen a un estudio y están protegidos por Row Level Security (RLS).
 - Los roles de estudio son `owner`, `admin`, `production`, `finance`, `technical` y `viewer`.
+- Solo `owner` y `admin` pueden agregar, cambiar o quitar miembros del equipo; el propietario y el propio usuario quedan protegidos. Los artistas colaboradores se gestionan desde su invitación y no desde el equipo del estudio.
 - Las cuentas `collaborator` ven su espacio personal y los registros asociados a su perfil, mediante RPC y políticas específicas.
 - Los importes se almacenan como `bigint` en unidades menores y con código ISO 4217; no se usan números de punto flotante para dinero.
 - Los archivos privados usan políticas de Storage. Las claves privilegiadas y secretos de integraciones permanecen en el servidor.

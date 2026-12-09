@@ -5,6 +5,7 @@ import type { ThemeMode } from "@legalmusic/design/tokens";
 import { createClient } from "../../lib/supabase/client";
 import { useTheme } from "../../components/theme-provider";
 import { CollaboratorInvite } from "../../components/collaborator-invite";
+import { TeamManagement } from "../../components/team-management";
 import { useStudio } from "../../components/studio-context";
 
 const choices: { id: ThemeMode; label: string; description: string; icon: string }[] = [
@@ -34,6 +35,7 @@ export default function OptionsPage() {
 
   return <div className="content options-content">
     <div className="welcome-row"><div><p className="eyebrow">{accountType === "collaborator" ? "PREFERENCIAS PERSONALES" : "PREFERENCIAS DEL ESTUDIO"}</p><h1>Opciones<span className="period">.</span></h1><p className="subheading">Ajusta LegalMusic a tu forma de trabajar.</p></div></div>
+    <TeamManagement />
     <CollaboratorInvite />
     <section className="settings-section">
       <div className="settings-title"><span className="settings-icon" aria-hidden="true">◐</span><div><h2>Apariencia</h2><p>Elige cómo se ve LegalMusic.</p></div><span className="resolved-label">Ahora: {resolved === "dark" ? "oscuro" : "claro"}</span></div>

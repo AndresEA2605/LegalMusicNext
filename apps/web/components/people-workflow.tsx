@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
@@ -36,9 +36,52 @@ type Person = {
   document_id: string | null;
   tax_id: string | null;
   legal_representative: string | null;
+  works_count: number;
+  contracts_count: number;
+  events_count: number;
+  created_at: string;
 };
 
-type PersonDraft = Omit<Person, "id">;
+type PeopleDirectorySummary = {
+  people: number;
+  with_works: number;
+  with_contracts: number;
+  new_this_month: number;
+};
+
+type PeopleDirectoryPayload = {
+  items: Person[];
+  total: number;
+  summary: PeopleDirectorySummary;
+};
+
+type PeopleSort = "name" | "recent" | "works";
+type PeopleView = "grid" | "list";
+
+function directoryLetter(name: string) {
+  const first = name.trim().charAt(0).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  return /[A-Z]/.test(first) ? first : "#";
+}
+
+function parsePeopleDirectory(value: unknown): PeopleDirectoryPayload {
+  if (!isRecord(value) || !Array.isArray(value.items)) {
+    throw new Error("Supabase devolvió el directorio con formato inválido.");
+  }
+  const summary = isRecord(value.summary) ? value.summary : {};
+  const number = (candidate: unknown) => typeof candidate === "number" && Number.isFinite(candidate) ? candidate : 0;
+  return {
+    items: value.items as Person[],
+    total: number(value.total),
+    summary: {
+      people: number(summary.people),
+      with_works: number(summary.with_works),
+      with_contracts: number(summary.with_contracts),
+      new_this_month: number(summary.new_this_month),
+    },
+  };
+}
+
+type PersonDraft = Omit<Person, "id" | "works_count" | "contracts_count" | "events_count" | "created_at">;
 const personTypeChoices = [
   { value: "individual", label: "Persona", description: "Artista o profesional", symbol: "◉" },
   { value: "band", label: "Banda", description: "Proyecto musical", symbol: "♫" },
@@ -171,12 +214,16 @@ export function PeopleWorkflow() {
   const { activeStudio, userId } = useStudio();
   const canManagePeople = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const [people, setPeople] = useState<Person[]>([]);
-  const [hasMore, setHasMore] = useState(false);
+  const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState<PeopleDirectorySummary>({ people: 0, with_works: 0, with_contracts: 0, new_this_month: 0 });
   const loadRequestId = useRef(0);
   const loadAbort = useRef<AbortController | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [sort, setSort] = useState<PeopleSort>("name");
+  const [view, setView] = useState<PeopleView>("grid");
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -246,30 +293,32 @@ export function PeopleWorkflow() {
     setLoading(true);
     setError(null);
     try {
-      const supabase = createClient();
-      let request = supabase.from("people")
-        .select("id, display_name, person_type, roles, email, phone, whatsapp, whatsapp_same_as_phone, city, country_code, company_name, notes, address, postal_code, birth_date, record_label, discography_category, soundexchange_id, pro, pro_ipi, publisher, publisher_ipi, document_id, tax_id, legal_representative")
-        .eq("studio_id", activeStudio.id);
-      if (debouncedSearch) request = request.ilike("display_name", `%${debouncedSearch}%`);
-      if (typeFilter) request = request.eq("person_type", typeFilter);
-      const { data, error: queryError } = await request
-        .order("display_name", { ascending: true })
-        .range(page * pageSize, page * pageSize + pageSize)
+      const { data, error: queryError } = await createClient()
+        .rpc("get_people_directory", {
+          p_studio_id: activeStudio.id,
+          p_search: debouncedSearch,
+          p_person_type: typeFilter,
+          p_role: roleFilter,
+          p_sort: sort,
+          p_limit: pageSize,
+          p_offset: page * pageSize,
+        })
         .abortSignal(controller.signal);
       if (queryError) throw queryError;
       if (requestId !== loadRequestId.current) return;
-      const rows = data ?? [];
-      setHasMore(rows.length > pageSize);
-      setPeople(rows.slice(0, pageSize) as Person[]);
+      const result = parsePeopleDirectory(data);
+      setPeople(result.items);
+      setTotal(result.total);
+      setSummary(result.summary);
     } catch (loadError) {
       if (controller.signal.aborted || requestId !== loadRequestId.current) return;
       setError(errorMessage(loadError, "No se pudieron cargar las personas."));
       setPeople([]);
-      setHasMore(false);
+      setTotal(0);
     } finally {
       if (requestId === loadRequestId.current) setLoading(false);
     }
-  }, [activeStudio, page, debouncedSearch, typeFilter]);
+  }, [activeStudio, page, debouncedSearch, typeFilter, roleFilter, sort]);
 
   useEffect(() => {
     void loadPeople();
@@ -379,7 +428,6 @@ export function PeopleWorkflow() {
         ? await supabase.from("people").update(payload).eq("id", editing.id).eq("studio_id", activeStudio.id).select("id").single()
         : await supabase.from("people").insert({ ...payload, studio_id: activeStudio.id, created_by: userId }).select("id").single();
       if (result.error) throw result.error;
-      const savedPerson = { ...payload, id: editing?.id ?? result.data.id } as Person;
       setEditorOpen(false);
       if (!editing) {
         clearDraft();
@@ -390,16 +438,7 @@ export function PeopleWorkflow() {
       if (page > 0) {
         setPage(0);
       } else {
-        const query = debouncedSearch.trim().toLocaleLowerCase("es");
-        const matches = (!query || savedPerson.display_name.toLocaleLowerCase("es").includes(query))
-          && (!typeFilter || savedPerson.person_type === typeFilter);
-        setPeople((current) => {
-          const remaining = current.filter((person) => person.id !== savedPerson.id);
-          return matches
-            ? [savedPerson, ...remaining].sort((left, right) => left.display_name.localeCompare(right.display_name, "es")).slice(0, pageSize)
-            : remaining;
-        });
-        setHasMore((current) => current || people.length >= pageSize);
+        await loadPeople();
       }
     } catch (saveError) {
       setError(errorMessage(saveError, "No se pudo guardar la persona."));
@@ -413,15 +452,9 @@ export function PeopleWorkflow() {
     setError(null);
     setNotice(null);
     try {
-      const supabase = createClient();
-      const [contractsRes, eventsRes, worksRes] = await Promise.all([
-        supabase.from("contracts").select("id", { count: "exact", head: true }).eq("studio_id", activeStudio.id).eq("person_id", person.id),
-        supabase.from("events").select("id", { count: "exact", head: true }).eq("studio_id", activeStudio.id).eq("person_id", person.id),
-        supabase.from("work_participants").select("id", { count: "exact", head: true }).eq("studio_id", activeStudio.id).eq("person_id", person.id),
-      ]);
-      const contractCount = contractsRes.count ?? 0;
-      const eventCount = eventsRes.count ?? 0;
-      const workCount = worksRes.count ?? 0;
+      const contractCount = person.contracts_count;
+      const eventCount = person.events_count;
+      const workCount = person.works_count;
 
       if (contractCount > 0 || eventCount > 0) {
         const blocking: string[] = [];
@@ -437,14 +470,14 @@ export function PeopleWorkflow() {
       if (!window.confirm(confirmMessage)) return;
 
       if (workCount > 0) {
-        const { error: unlinkError } = await supabase.from("work_participants")
+        const { error: unlinkError } = await createClient().from("work_participants")
           .delete()
           .eq("studio_id", activeStudio.id)
           .eq("person_id", person.id);
         if (unlinkError) throw unlinkError;
       }
 
-      const { error: deleteError } = await supabase.from("people")
+      const { error: deleteError } = await createClient().from("people")
         .delete()
         .eq("id", person.id)
         .eq("studio_id", activeStudio.id);
@@ -455,8 +488,11 @@ export function PeopleWorkflow() {
           ? `Persona eliminada (se desvinculó de ${workCount} ${workCount === 1 ? "obra" : "obras"}).`
           : "Persona eliminada.",
       );
-      setPeople((current) => current.filter((item) => item.id !== person.id));
-      if (people.length === 1 && page > 0) setPage((current) => current - 1);
+      if (people.length === 1 && page > 0) {
+        setPage((current) => current - 1);
+      } else {
+        await loadPeople();
+      }
     } catch (deleteError) {
       const code = typeof deleteError === "object" && deleteError !== null && "code" in deleteError
         ? String((deleteError as Record<string, unknown>).code)
@@ -496,10 +532,105 @@ export function PeopleWorkflow() {
   }
 
   const roleLabel = draft.roles.length > 0 ? draft.roles.join(", ") : "Sin roles definidos";
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const hasFilters = Boolean(search.trim() || typeFilter || roleFilter);
+  const groupedByName = view === "grid" && sort === "name";
+  const groups = useMemo(() => {
+    const buckets = new Map<string, Person[]>();
+    for (const person of people) {
+      const letter = directoryLetter(person.display_name);
+      const bucket = buckets.get(letter);
+      if (bucket) bucket.push(person);
+      else buckets.set(letter, [person]);
+    }
+    return [...buckets.entries()].sort(([left], [right]) => {
+      if (left === right) return 0;
+      if (left === "#") return 1;
+      if (right === "#") return -1;
+      return left.localeCompare(right, "es");
+    });
+  }, [people]);
+
+  function typeLabel(value: string) {
+    return value === "individual" ? "Persona" : value === "company" ? "Empresa" : value === "band" ? "Banda" : "Otro";
+  }
+
+  function activityLabel(person: Person) {
+    return [
+      `${person.works_count} ${person.works_count === 1 ? "obra" : "obras"}`,
+      `${person.contracts_count} ${person.contracts_count === 1 ? "contrato" : "contratos"}`,
+      `${person.events_count} ${person.events_count === 1 ? "evento" : "eventos"}`,
+    ].join(" · ");
+  }
+
+  function activityChips(person: Person) {
+    return <span className="people-card-stats" aria-label={activityLabel(person)}>
+      <small className={person.works_count === 0 ? "is-empty" : ""} title="Obras"><span aria-hidden="true">♫</span> {person.works_count}</small>
+      <small className={person.contracts_count === 0 ? "is-empty" : ""} title="Contratos"><span aria-hidden="true">▤</span> {person.contracts_count}</small>
+      <small className={person.events_count === 0 ? "is-empty" : ""} title="Eventos"><span aria-hidden="true">▦</span> {person.events_count}</small>
+    </span>;
+  }
+
+  function renderPersonDetail(person: Person) {
+    return <div className="record-detail">
+      <p><b>Actividad:</b> {activityLabel(person)}</p>
+      {person.roles.length > 0 && <p><b>Roles:</b> {person.roles.join(", ")}</p>}
+      {person.email && <p><b>Correo:</b> {person.email}</p>}
+      {person.phone && <p><b>Teléfono:</b> {person.phone}</p>}
+      {person.whatsapp_same_as_phone
+        ? <p><b>WhatsApp:</b> Igual al teléfono{person.phone ? ` (${person.phone})` : ""}</p>
+        : person.whatsapp && <p><b>WhatsApp:</b> {person.whatsapp}</p>}
+      {person.address && <p><b>Dirección:</b> {person.address}</p>}
+      {person.city && <p><b>Ciudad:</b> {person.city}</p>}
+      {person.country_code && <p><b>País:</b> {dialingCodes.find(([code]) => code === person.country_code)?.[1] ?? person.country_code}</p>}
+      {person.postal_code && <p><b>Código postal:</b> {person.postal_code}</p>}
+      {person.birth_date && <p><b>Fecha de nacimiento:</b> {person.birth_date}</p>}
+      {person.record_label && <p><b>Sello:</b> {person.record_label}</p>}
+      {person.discography_category && <p><b>Categoría discográfica:</b> {person.discography_category}</p>}
+      {person.soundexchange_id && <p><b>SoundExchange ID:</b> {person.soundexchange_id}</p>}
+      {person.pro && <p><b>PRO:</b> {person.pro}</p>}
+      {person.pro_ipi && <p><b>IPI PRO:</b> {person.pro_ipi}</p>}
+      {person.publisher && <p><b>Editorial:</b> {person.publisher}</p>}
+      {person.publisher_ipi && <p><b>IPI editorial:</b> {person.publisher_ipi}</p>}
+      {person.document_id && <p><b>Documento de identidad:</b> {person.document_id}</p>}
+      {person.tax_id && <p><b>NIT:</b> {person.tax_id}</p>}
+      {person.legal_representative && <p><b>Representante legal:</b> {person.legal_representative}</p>}
+      {person.notes && <p><b>Notas:</b> {person.notes}</p>}
+      <div className="record-actions"><button type="button" className="secondary-button" onClick={() => startEdit(person)}>Editar</button><button type="button" className="danger-button" onClick={() => void deletePerson(person)}>Eliminar</button></div>
+    </div>;
+  }
+
+  function renderPersonCard(person: Person) {
+    return <article className={`people-directory-card ${selected?.id === person.id ? "record-selected" : ""}`} key={person.id}>
+      <button type="button" className="record-main people-card-main" onClick={() => setSelected(selected?.id === person.id ? null : person)} aria-expanded={selected?.id === person.id}>
+        <span className="record-avatar" aria-hidden="true">{person.display_name.trim().charAt(0).toUpperCase()}</span>
+        <span className="record-copy"><b>{person.display_name}</b><small>{person.company_name || person.city || "Sin organización ni ciudad"}</small></span>
+        <span className="record-chevron" aria-hidden="true">{selected?.id === person.id ? "⌃" : "›"}</span>
+        <span className="people-card-meta"><span className="record-type">{typeLabel(person.person_type)}</span><span className="record-contact">{person.email || person.phone || "Sin contacto"}</span></span>
+        {person.roles.length > 0 && <span className="people-card-roles">{person.roles.slice(0, 2).map((role) => <small key={role}>{role}</small>)}{person.roles.length > 2 && <small>+{person.roles.length - 2}</small>}</span>}
+        {activityChips(person)}
+      </button>
+      {selected?.id === person.id && renderPersonDetail(person)}
+    </article>;
+  }
+
+  function renderPersonRow(person: Person) {
+    return <article className={`record-row ${selected?.id === person.id ? "record-selected" : ""}`} key={person.id}>
+      <button type="button" className="record-main people-list-main" onClick={() => setSelected(selected?.id === person.id ? null : person)} aria-expanded={selected?.id === person.id}>
+        <span className="record-avatar" aria-hidden="true">{person.display_name.trim().charAt(0).toUpperCase()}</span>
+        <span className="record-copy"><b>{person.display_name}</b><small>{person.company_name || person.email || person.city || "Sin organización"}</small></span>
+        <span className="record-type">{typeLabel(person.person_type)}</span>
+        <span className="people-list-roles">{person.roles.slice(0, 2).map((role) => <small key={role}>{role}</small>)}{person.roles.length > 2 && <small>+{person.roles.length - 2}</small>}</span>
+        {activityChips(person)}
+        <span className="record-chevron" aria-hidden="true">{selected?.id === person.id ? "⌃" : "›"}</span>
+      </button>
+      {selected?.id === person.id && renderPersonDetail(person)}
+    </article>;
+  }
 
   return <div className="content module-content">
     <div className="welcome-row">
-      <div><p className="eyebrow">DIRECTORIO DEL ESTUDIO</p><h1>Personas<span className="period">.</span></h1><p className="subheading">Artistas, colaboradores y equipos en un solo lugar.</p></div>
+      <div><p className="eyebrow">DIRECTORIO DEL ESTUDIO</p><h1>Personas<span className="period">.</span></h1><p className="subheading">Organiza artistas, colaboradores y equipos: busca, filtra y revisa su actividad sin perderte entre cientos de contactos.</p></div>
       <div className="works-heading-actions">
         {canManagePeople && (
           <button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>
@@ -509,54 +640,65 @@ export function PeopleWorkflow() {
         <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>
       </div>
     </div>
+    {!loading && !error && (
+      <section className="roster-stats" aria-label="Resumen del directorio">
+        <article className="roster-stat">
+          <span className="roster-stat-icon" aria-hidden="true">◉</span>
+          <div><strong>{summary.people}</strong><small>en el directorio</small></div>
+        </article>
+        <article className="roster-stat">
+          <span className="roster-stat-icon" aria-hidden="true">♫</span>
+          <div><strong>{summary.with_works}</strong><small>con obras</small></div>
+        </article>
+        <article className="roster-stat">
+          <span className="roster-stat-icon" aria-hidden="true">▤</span>
+          <div><strong>{summary.with_contracts}</strong><small>con contratos</small></div>
+        </article>
+        <article className="roster-stat">
+          <span className="roster-stat-icon" aria-hidden="true">✦</span>
+          <div><strong>{summary.new_this_month}</strong><small>nuevos este mes</small></div>
+        </article>
+      </section>
+    )}
     <section className="workflow-panel people-directory-panel" aria-label="Directorio de personas">
-      <div className="workflow-toolbar">
-        <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar personas" placeholder="Buscar por nombre" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
+      <div className="workflow-toolbar roster-toolbar">
+        <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar personas" placeholder="Nombre, empresa o correo" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
         <label className="filter-label">Tipo
           <select value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(0); }}>
             <option value="">Todos</option><option value="individual">Persona</option><option value="company">Empresa</option><option value="band">Banda</option><option value="other">Otro</option>
           </select>
         </label>
-        <span className="result-count">{people.length} en esta p&aacute;gina{hasMore ? "+" : ""}</span>
+        <label className="filter-label">Rol
+          <select value={roleFilter} onChange={(event) => { setRoleFilter(event.target.value); setPage(0); }}>
+            <option value="">Todos</option>
+            {personRoles.map((role) => <option value={role} key={role}>{role}</option>)}
+          </select>
+        </label>
+        <label className="filter-label">Orden
+          <select value={sort} onChange={(event) => { setSort(event.target.value as PeopleSort); setPage(0); }}>
+            <option value="name">Nombre (A–Z)</option>
+            <option value="recent">Más recientes</option>
+            <option value="works">Más obras</option>
+          </select>
+        </label>
+        <div className="roster-view-toggle" role="group" aria-label="Vista del directorio">
+          <button type="button" className={view === "grid" ? "active" : ""} aria-pressed={view === "grid"} title="Vista de tarjetas" onClick={() => setView("grid")}>▦</button>
+          <button type="button" className={view === "list" ? "active" : ""} aria-pressed={view === "list"} title="Vista de lista" onClick={() => setView("list")}>☰</button>
+        </div>
+        {hasFilters && <button className="text-button roster-clear" type="button" onClick={() => { setSearch(""); setTypeFilter(""); setRoleFilter(""); setPage(0); }}>Limpiar filtros</button>}
+        <span className="result-count">{loading ? "Cargando…" : `${total} ${total === 1 ? "resultado" : "resultados"}`}</span>
       </div>
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
       {loading ? <LoadingState label="Cargando personas…" rows={4} />
-        : people.length === 0 ? <div className="workflow-state"><span className="module-icon" aria-hidden="true">◉</span><h2>{search || typeFilter ? "No hay coincidencias" : "Tu directorio empieza aquí"}</h2><p>{search || typeFilter ? "Prueba con otros términos o filtros." : "Agrega contactos para vincularlos con obras y contratos."}</p>{!search && !typeFilter && <button className="secondary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar la primera persona" : "Continuar borrador"}</button>}</div>
-        : <div className="people-directory-grid" aria-live="polite">{people.map((person) => <article className={`people-directory-card ${selected?.id === person.id ? "record-selected" : ""}`} key={person.id}>
-          <button type="button" className="record-main people-card-main" onClick={() => setSelected(selected?.id === person.id ? null : person)} aria-expanded={selected?.id === person.id}>
-            <span className="record-avatar" aria-hidden="true">{person.display_name.trim().charAt(0).toUpperCase()}</span>
-            <span className="record-copy"><b>{person.display_name}</b><small>{person.company_name || person.city || "Sin organización ni ciudad"}</small></span>
-            <span className="people-card-meta"><span className="record-type">{person.person_type === "individual" ? "Persona" : person.person_type === "company" ? "Empresa" : person.person_type === "band" ? "Banda" : "Otro"}</span><span className="record-contact">{person.email || person.phone || "Sin contacto"}</span></span>{person.roles.length > 0 && <span className="people-card-roles">{person.roles.slice(0, 2).map((role) => <small key={role}>{role}</small>)}{person.roles.length > 2 && <small>+{person.roles.length - 2}</small>}</span>}
-            <span className="record-chevron" aria-hidden="true">{selected?.id === person.id ? "⌃" : "›"}</span>
-          </button>
-          {selected?.id === person.id && <div className="record-detail">
-            {person.roles.length > 0 && <p><b>Roles:</b> {person.roles.join(", ")}</p>}
-            {person.email && <p><b>Correo:</b> {person.email}</p>}
-            {person.phone && <p><b>Teléfono:</b> {person.phone}</p>}
-            {person.whatsapp_same_as_phone
-              ? <p><b>WhatsApp:</b> Igual al teléfono{person.phone ? ` (${person.phone})` : ""}</p>
-              : person.whatsapp && <p><b>WhatsApp:</b> {person.whatsapp}</p>}
-            {person.address && <p><b>Dirección:</b> {person.address}</p>}
-            {person.city && <p><b>Ciudad:</b> {person.city}</p>}
-            {person.country_code && <p><b>País:</b> {dialingCodes.find(([code]) => code === person.country_code)?.[1] ?? person.country_code}</p>}
-            {person.postal_code && <p><b>Código postal:</b> {person.postal_code}</p>}
-            {person.birth_date && <p><b>Fecha de nacimiento:</b> {person.birth_date}</p>}
-            {person.record_label && <p><b>Sello:</b> {person.record_label}</p>}
-            {person.discography_category && <p><b>Categoría discográfica:</b> {person.discography_category}</p>}
-            {person.soundexchange_id && <p><b>SoundExchange ID:</b> {person.soundexchange_id}</p>}
-            {person.pro && <p><b>PRO:</b> {person.pro}</p>}
-            {person.pro_ipi && <p><b>IPI PRO:</b> {person.pro_ipi}</p>}
-            {person.publisher && <p><b>Editorial:</b> {person.publisher}</p>}
-            {person.publisher_ipi && <p><b>IPI editorial:</b> {person.publisher_ipi}</p>}
-            {person.document_id && <p><b>Documento de identidad:</b> {person.document_id}</p>}
-            {person.tax_id && <p><b>NIT:</b> {person.tax_id}</p>}
-            {person.legal_representative && <p><b>Representante legal:</b> {person.legal_representative}</p>}
-            {person.notes && <p><b>Notas:</b> {person.notes}</p>}
-            <div className="record-actions"><button type="button" className="secondary-button" onClick={() => startEdit(person)}>Editar</button><button type="button" className="danger-button" onClick={() => void deletePerson(person)}>Eliminar</button></div>
-          </div>}
-        </article>)}</div>}
-      {(page > 0 || hasMore) && <nav className="pagination" aria-label="Paginación de personas"><button className="secondary-button" type="button" disabled={page === 0 || loading} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1}</span><button className="secondary-button" type="button" disabled={!hasMore || loading} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
+        : people.length === 0 ? <div className="workflow-state"><span className="module-icon" aria-hidden="true">◉</span><h2>{hasFilters ? "No hay coincidencias" : "Tu directorio empieza aquí"}</h2><p>{hasFilters ? "Prueba con otro nombre, rol o tipo de contacto." : "Agrega contactos para vincularlos con obras y contratos."}</p>{!hasFilters && <button className="secondary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar la primera persona" : "Continuar borrador"}</button>}</div>
+        : view === "list" ? <div className="record-list people-roster-list" aria-live="polite">{people.map(renderPersonRow)}</div>
+        : groupedByName ? <div className="roster-groups" aria-live="polite">{groups.map(([letter, group]) => <section className="roster-group" key={letter} aria-label={`Contactos con ${letter}`}>
+          <div className="roster-group-heading"><span aria-hidden="true">{letter}</span><small>{group.length}</small></div>
+          <div className="people-directory-grid">{group.map(renderPersonCard)}</div>
+        </section>)}</div>
+        : <div className="people-directory-grid" aria-live="polite">{people.map(renderPersonCard)}</div>}
+      {totalPages > 1 && <nav className="pagination" aria-label="Paginación de personas"><button className="secondary-button" type="button" disabled={page === 0 || loading} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1} de {totalPages} · {total} contactos</span><button className="secondary-button" type="button" disabled={page + 1 >= totalPages || loading} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
     </section>
 
     {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
