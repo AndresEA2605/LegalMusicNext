@@ -85,7 +85,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
     : navigation;
   const destinations = navItems;
   const current = navItems.find((item) => item.href === pathname);
-  const activeLabel = pathname === "/options" ? "Opciones" : pathname === "/profile" ? "Perfil del estudio" : current?.label ?? (pathname === "/my-profile" ? "Mi perfil" : "Inicio");
+  const activeLabel = pathname === "/options" ? "Opciones" : pathname === "/profile" ? "Perfil del estudio" : pathname === "/" ? "Inicio" : current?.label ?? (pathname === "/my-profile" ? "Mi perfil" : "Inicio");
   const matches = destinations.filter((item) => `${item.label} ${item.hint} ${item.keywords}`.toLowerCase().includes(search.trim().toLowerCase()));
   const studioLogoUrl = useMemo(
     () => studioBranding.logoPath

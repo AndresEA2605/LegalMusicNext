@@ -32,6 +32,21 @@ export type DashboardPayable = {
 
 export type DashboardCurrencyTotal = { currency: string; amountMinor: number };
 
+export type DashboardMonthlyTotal = {
+  year: number;
+  month: number;
+  currency: string;
+  amountMinor: number;
+  itemCount: number;
+};
+
+export type DashboardAlerts = {
+  unsignedContracts: number;
+  incompleteSplits: number;
+  overduePayments: number;
+  missingDocuments: number;
+};
+
 export type DashboardSnapshot = {
   counts: {
     people: number;
@@ -47,6 +62,9 @@ export type DashboardSnapshot = {
   outstandingByCurrency: DashboardCurrencyTotal[];
   accountsReceivableByCurrency: DashboardCurrencyTotal[];
   accountsPayableByCurrency: DashboardCurrencyTotal[];
+  monthlyReceivables: DashboardMonthlyTotal[];
+  monthlyPayables: DashboardMonthlyTotal[];
+  alerts: DashboardAlerts;
   upcomingPayments: DashboardPayment[];
   upcomingPayables: DashboardPayable[];
   contracts: DashboardContract[];
@@ -91,6 +109,9 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
   const sourcePayable = root.accounts_payable_by_currency;
   const sourcePayments = root.upcoming_payments;
   const sourceUpcomingPayables = root.upcoming_payables;
+  const sourceMonthlyReceivables = root.monthly_receivables ?? [];
+  const sourceMonthlyPayables = root.monthly_payables ?? [];
+  const sourceAlerts = root.alerts === undefined ? null : object(root.alerts);
   const accountsPayableAvailable = sourceCounts.accounts_payable !== undefined
     || sourcePayable !== undefined
     || sourceUpcomingPayables !== undefined;
@@ -104,6 +125,8 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     || !Array.isArray(normalizedPayables.totals)
     || !Array.isArray(sourcePayments)
     || !Array.isArray(normalizedPayables.upcoming)
+    || !Array.isArray(sourceMonthlyReceivables)
+    || !Array.isArray(sourceMonthlyPayables)
   ) {
     throw new Error("Supabase devolvió un resumen con formato inválido.");
   }
@@ -115,6 +138,39 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
   const outstandingByCurrency = parseCurrencyTotals(sourceOutstanding);
   const accountsReceivableByCurrency = parseCurrencyTotals(sourceReceivable);
   const accountsPayableByCurrency = parseCurrencyTotals(normalizedPayables.totals);
+  const parseMonthlyTotals = (source: unknown[], label: string) => source.map((entry): DashboardMonthlyTotal => {
+    const item = object(entry);
+    const year = Number(item.year);
+    const month = Number(item.month);
+    if (
+      typeof item.currency !== "string"
+      || !Number.isInteger(year)
+      || !Number.isInteger(month)
+      || month < 1
+      || month > 12
+    ) {
+      throw new Error(`Supabase devolvió un mes inválido en ${label}.`);
+    }
+    return {
+      year,
+      month,
+      currency: item.currency,
+      amountMinor: amount(item.amount_minor, label),
+      itemCount: count(item.item_count, label),
+    };
+  });
+  const monthlyReceivables = parseMonthlyTotals(sourceMonthlyReceivables, "cobros mensuales");
+  const monthlyPayables = parseMonthlyTotals(sourceMonthlyPayables, "pagos mensuales");
+  const alertCount = (key: string, label: string) => {
+    if (!sourceAlerts) return 0;
+    return count(sourceAlerts[key], label);
+  };
+  const alerts: DashboardAlerts = {
+    unsignedContracts: alertCount("unsigned_contracts", "contratos sin firmar"),
+    incompleteSplits: alertCount("incomplete_splits", "splits incompletos"),
+    overduePayments: alertCount("overdue_payments", "cuotas vencidas"),
+    missingDocuments: alertCount("missing_documents", "documentos faltantes"),
+  };
 
   const contracts = sourceContracts.map((entry): DashboardContract => {
     const item = object(entry);
@@ -205,6 +261,9 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     outstandingByCurrency,
     accountsReceivableByCurrency,
     accountsPayableByCurrency,
+    monthlyReceivables,
+    monthlyPayables,
+    alerts,
     upcomingPayments,
     upcomingPayables,
     contracts,

@@ -128,3 +128,38 @@ test("rejects malformed or negative dashboard values", () => {
   }), /valor válido/);
   assert.throws(() => parseDashboardSnapshot({}), /formato inválido/);
 });
+
+test("parses dashboard alerts and monthly cashflow totals", () => {
+  const dashboard = parseDashboardSnapshot({
+    counts: { people: 2, works: 3, contracts: 1, events: 1, payments: 2, riders: 1, accounts_payable: 1 },
+    alerts: {
+      unsigned_contracts: 1,
+      incomplete_splits: 2,
+      overdue_payments: 3,
+      missing_documents: 4,
+    },
+    active_contracts: 1,
+    outstanding_by_currency: [],
+    accounts_receivable_by_currency: [],
+    accounts_payable_by_currency: [],
+    monthly_receivables: [{ year: 2026, month: 12, currency: "COP", amount_minor: "260000", item_count: 1 }],
+    monthly_payables: [{ year: 2026, month: 12, currency: "COP", amount_minor: 50000, item_count: 2 }],
+    upcoming_payments: [],
+    upcoming_payables: [],
+    recent_contracts: [],
+    next_event: null,
+  });
+
+  assert.deepEqual(dashboard.alerts, {
+    unsignedContracts: 1,
+    incompleteSplits: 2,
+    overduePayments: 3,
+    missingDocuments: 4,
+  });
+  assert.deepEqual(dashboard.monthlyReceivables, [
+    { year: 2026, month: 12, currency: "COP", amountMinor: 260000, itemCount: 1 },
+  ]);
+  assert.deepEqual(dashboard.monthlyPayables, [
+    { year: 2026, month: 12, currency: "COP", amountMinor: 50000, itemCount: 2 },
+  ]);
+});

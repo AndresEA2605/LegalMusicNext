@@ -20,6 +20,24 @@ function statusLabel(status: string) {
   } as Record<string, string>)[status] ?? status;
 }
 
+function categoryLabel(category: string) {
+  const key = category.trim().toLowerCase();
+  return ({
+    production: "Producción",
+    produccion: "Producción",
+    distribution: "Distribución",
+    distribucion: "Distribución",
+    publishing: "Publishing",
+    management: "Management",
+    booking: "Booking",
+    licensing: "Licencia",
+    licencia: "Licencia",
+    sync: "Sincronización",
+    recording: "Grabación",
+    "360": "360",
+  } as Record<string, string>)[key] ?? (category ? category.charAt(0).toUpperCase() + category.slice(1) : "Contrato");
+}
+
 const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
 type CashflowBucket = {
@@ -72,6 +90,7 @@ function buildCashflowBars(snapshot: DashboardSnapshot | null): {
 
   const primaryCurrency =
     snapshot.accountsReceivableByCurrency[0]?.currency
+    ?? snapshot.monthlyReceivables[0]?.currency
     ?? snapshot.upcomingPayments[0]?.currency
     ?? snapshot.upcomingPayables[0]?.currency
     ?? snapshot.contracts[0]?.currency
@@ -79,40 +98,74 @@ function buildCashflowBars(snapshot: DashboardSnapshot | null): {
 
   const overdueBucket: CashflowBucket = {
     key: "overdue",
-    label: "Venc.",
-    fullLabel: "Meses anteriores (vencido)",
+    label: "Ant.",
+    fullLabel: "Meses anteriores",
     receivableMinor: 0,
     receivableCount: 0,
     payableMinor: 0,
     payableCount: 0,
   };
 
-  for (const payment of snapshot.upcomingPayments) {
-    if (payment.currency !== primaryCurrency) continue;
-    const monthKey = payment.dueDate.slice(0, 7);
-    if (monthKey < currentMonthKey) {
-      overdueBucket.receivableMinor += payment.amountMinor;
-      overdueBucket.receivableCount += 1;
-    } else {
-      const target = monthBuckets.find((item) => item.key === monthKey);
-      if (target) {
-        target.receivableMinor += payment.amountMinor;
-        target.receivableCount += 1;
+  const hasMonthlySeries = snapshot.monthlyReceivables.length > 0 || snapshot.monthlyPayables.length > 0;
+
+  if (hasMonthlySeries) {
+    for (const item of snapshot.monthlyReceivables) {
+      if (item.currency !== primaryCurrency) continue;
+      const monthKey = `${item.year}-${String(item.month).padStart(2, "0")}`;
+      if (monthKey < currentMonthKey) {
+        overdueBucket.receivableMinor += item.amountMinor;
+        overdueBucket.receivableCount += item.itemCount;
+      } else {
+        const target = monthBuckets.find((entry) => entry.key === monthKey);
+        if (target) {
+          target.receivableMinor += item.amountMinor;
+          target.receivableCount += item.itemCount;
+        }
       }
     }
-  }
 
-  for (const payable of snapshot.upcomingPayables) {
-    if (payable.currency !== primaryCurrency) continue;
-    const monthKey = payable.dueDate.slice(0, 7);
-    if (monthKey < currentMonthKey) {
-      overdueBucket.payableMinor += payable.amountMinor;
-      overdueBucket.payableCount += 1;
-    } else {
-      const target = monthBuckets.find((item) => item.key === monthKey);
-      if (target) {
-        target.payableMinor += payable.amountMinor;
-        target.payableCount += 1;
+    for (const item of snapshot.monthlyPayables) {
+      if (item.currency !== primaryCurrency) continue;
+      const monthKey = `${item.year}-${String(item.month).padStart(2, "0")}`;
+      if (monthKey < currentMonthKey) {
+        overdueBucket.payableMinor += item.amountMinor;
+        overdueBucket.payableCount += item.itemCount;
+      } else {
+        const target = monthBuckets.find((entry) => entry.key === monthKey);
+        if (target) {
+          target.payableMinor += item.amountMinor;
+          target.payableCount += item.itemCount;
+        }
+      }
+    }
+  } else {
+    for (const payment of snapshot.upcomingPayments) {
+      if (payment.currency !== primaryCurrency) continue;
+      const monthKey = payment.dueDate.slice(0, 7);
+      if (monthKey < currentMonthKey) {
+        overdueBucket.receivableMinor += payment.amountMinor;
+        overdueBucket.receivableCount += 1;
+      } else {
+        const target = monthBuckets.find((item) => item.key === monthKey);
+        if (target) {
+          target.receivableMinor += payment.amountMinor;
+          target.receivableCount += 1;
+        }
+      }
+    }
+
+    for (const payable of snapshot.upcomingPayables) {
+      if (payable.currency !== primaryCurrency) continue;
+      const monthKey = payable.dueDate.slice(0, 7);
+      if (monthKey < currentMonthKey) {
+        overdueBucket.payableMinor += payable.amountMinor;
+        overdueBucket.payableCount += 1;
+      } else {
+        const target = monthBuckets.find((item) => item.key === monthKey);
+        if (target) {
+          target.payableMinor += payable.amountMinor;
+          target.payableCount += 1;
+        }
       }
     }
   }
@@ -147,17 +200,10 @@ export function Dashboard() {
   const [activityTab, setActivityTab] = useState<"receivable" | "payable">("receivable");
   const [selectedBarKey, setSelectedBarKey] = useState<string | null>(null);
   const requestId = useRef(0);
+  const movementsRef = useRef<HTMLElement | null>(null);
   const canManagePayables = Boolean(activeStudio && ["owner", "admin", "finance"].includes(activeStudio.role));
   const roleKey = activeStudio?.role ?? "viewer";
   const currentRole: StudioRole = roleKey in roleLabels ? (roleKey as StudioRole) : "viewer";
-  const roleSubtitle: Record<StudioRole, string> = {
-    owner: "Control total del estudio: artistas, catálogo, finanzas, eventos y equipo.",
-    admin: "Administra la operación del estudio y su equipo.",
-    production: "Artistas, catálogo, contratos y eventos del estudio.",
-    finance: "Cobros, pagos y compromisos del estudio.",
-    technical: "Agenda, eventos y riders técnicos.",
-    viewer: "Consulta el estado del estudio y sus módulos.",
-  };
   const canEditCatalog = can(currentRole, "edit_catalog");
   const canManageEvents = can(currentRole, "manage_events");
   const canManageTeam = can(currentRole, "manage_team");
@@ -197,6 +243,37 @@ export function Dashboard() {
   }, [loadDashboard]);
 
   const counts = snapshot?.counts;
+  const alerts = snapshot?.alerts ?? { unsignedContracts: 0, incompleteSplits: 0, overduePayments: 0, missingDocuments: 0 };
+  const alertItems = [
+    alerts.overduePayments > 0 ? {
+      key: "overdue",
+      count: alerts.overduePayments,
+      label: alerts.overduePayments === 1 ? "cuota vencida" : "cuotas vencidas",
+      href: "/contracts",
+      severity: "danger" as const,
+    } : null,
+    alerts.unsignedContracts > 0 ? {
+      key: "unsigned",
+      count: alerts.unsignedContracts,
+      label: alerts.unsignedContracts === 1 ? "contrato sin firmar" : "contratos sin firmar",
+      href: "/contracts",
+      severity: "warning" as const,
+    } : null,
+    alerts.missingDocuments > 0 ? {
+      key: "missing_docs",
+      count: alerts.missingDocuments,
+      label: alerts.missingDocuments === 1 ? "contrato sin documento" : "contratos sin documento",
+      href: "/contracts",
+      severity: "warning" as const,
+    } : null,
+    alerts.incompleteSplits > 0 ? {
+      key: "splits",
+      count: alerts.incompleteSplits,
+      label: alerts.incompleteSplits === 1 ? "obra con splits ≠ 100%" : "obras con splits ≠ 100%",
+      href: "/works",
+      severity: "warning" as const,
+    } : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null);
   const onboardingSteps = [
     { label: "1. Agrega tu primer artista o contacto", description: "Centraliza artistas, clientes, músicos y proveedores.", href: "/people", done: (counts?.people ?? 0) > 0 },
     { label: "2. Registra una obra musical", description: "Guarda créditos, códigos ISRC/ISWC y porcentajes (100%).", href: "/works", done: (counts?.works ?? 0) > 0 },
@@ -289,16 +366,13 @@ export function Dashboard() {
     }
   }
 
-  const arcCircumference = 251.33; // pi * 80 for semi-circle radius 80
-  const collectedArc = Math.round((gaugeStats.percent / 100) * arcCircumference);
-
   return (
     <div className="content dash-board">
       <div className="welcome-row dash-header">
         <div>
           <p className="eyebrow">PANEL PRINCIPAL</p>
           <h1>{activeStudio?.name ?? "Tu estudio"}<span className="period">.</span></h1>
-          <p className="subheading dash-subheading"><span className={`dash-role-pill role-${currentRole}`}>{roleLabels[currentRole]}</span>{roleSubtitle[currentRole]}</p>
+          <p className="subheading">Resumen financiero, vencimientos y actividad del estudio.</p>
         </div>
         <div className="dash-header-actions">
           <button
@@ -325,13 +399,65 @@ export function Dashboard() {
 
       {!loading && !error && snapshot && (
         <div className="dash-stack">
-          <nav className="dash-quick-actions" aria-label="Accesos rápidos">
-            {canEditCatalog && <Link className="dash-quick-action" href="/people"><span className="dash-quick-icon" aria-hidden="true">◉</span><span><b>Directorio</b><small>Artistas y contactos</small></span></Link>}
-            {canEditCatalog && <Link className="dash-quick-action" href="/works"><span className="dash-quick-icon" aria-hidden="true">♫</span><span><b>Obras</b><small>Catálogo y porcentajes</small></span></Link>}
-            <Link className="dash-quick-action" href="/contracts"><span className="dash-quick-icon" aria-hidden="true">▤</span><span><b>Contratos</b><small>Cobros y documentos</small></span></Link>
-            {canManageEvents && <Link className="dash-quick-action" href="/events"><span className="dash-quick-icon" aria-hidden="true">▦</span><span><b>Eventos</b><small>Agenda y riders</small></span></Link>}
-            {canManageTeam && <Link className="dash-quick-action" href="/options#team"><span className="dash-quick-icon" aria-hidden="true">◎</span><span><b>Equipo</b><small>Roles y permisos</small></span></Link>}
-          </nav>
+          <div className="dash-toolbar">
+            <nav className="dash-quick-pills" aria-label="Acciones rápidas">
+              {canEditCatalog && (
+                <Link className="dash-quick-pill" href="/works">
+                  <span aria-hidden="true">♫</span>
+                  <span>Nueva obra</span>
+                </Link>
+              )}
+              {canEditCatalog && (
+                <Link className="dash-quick-pill" href="/people">
+                  <span aria-hidden="true">◉</span>
+                  <span>Nueva persona</span>
+                </Link>
+              )}
+              {canManageEvents && (
+                <Link className="dash-quick-pill" href="/events">
+                  <span aria-hidden="true">▦</span>
+                  <span>Nuevo evento</span>
+                </Link>
+              )}
+              {canManagePayables && snapshot.accountsPayableAvailable ? (
+                <button
+                  className="dash-quick-pill"
+                  type="button"
+                  onClick={() => {
+                    setActivityTab("payable");
+                    setPayableFormOpen(true);
+                    movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                  }}
+                >
+                  <span aria-hidden="true">＋</span>
+                  <span>Registrar gasto</span>
+                </button>
+              ) : (
+                <Link className="dash-quick-pill" href="/calendar">
+                  <span aria-hidden="true">◷</span>
+                  <span>Calendario</span>
+                </Link>
+              )}
+            </nav>
+          </div>
+
+          {alertItems.length > 0 && (
+            <section className="dash-alerts-bar" aria-label="Atención requerida">
+              <div className="dash-alerts-label">
+                <span className="dash-alerts-dot" aria-hidden="true" />
+                <b>Atención requerida</b>
+              </div>
+              <div className="dash-alerts-chips">
+                {alertItems.map((item) => (
+                  <Link key={item.key} href={item.href} className={`dash-alert-chip ${item.severity}`}>
+                    <strong>{item.count}</strong>
+                    <span>{item.label}</span>
+                    <span aria-hidden="true">↗</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
 
           {onboardingDone < onboardingSteps.length && (
             <section className="onboarding-card" aria-labelledby="onboarding-title">
@@ -359,104 +485,162 @@ export function Dashboard() {
             </section>
           )}
 
-          {/* FILA 1: 3 tarjetas equilibradas (Resumen de áreas | Gauge Cobrado vs Pendiente | Movimientos) */}
-          <section className="dash-top-grid" aria-label="Resumen superior">
-            {/* Card 1: Summary rows */}
-            <article className="dash-card dash-summary-card">
-              <div className="dash-card-head">
-                <h2>Resumen del estudio</h2>
-                <Link href="/profile" aria-label="Perfil del estudio">↗</Link>
+          {/* NIVEL 1: 4 KPIs ejecutivos */}
+          <section className="dash-kpi-strip" aria-label="Indicadores clave">
+            <Link href="/contracts" className="dash-kpi-tile">
+              <div className="dash-kpi-top">
+                <span>Por cobrar</span>
+                <small>{snapshot.upcomingPayments.length === 1 ? "1 cuota" : `${snapshot.upcomingPayments.length} cuotas`}</small>
               </div>
-              <div className="dash-summary-rows">
-                <Link href="/people" className="dash-summary-pill">
-                  <span className="dash-pill-dot" aria-hidden="true" />
-                  <b>Artistas y contactos</b>
-                  <strong>{summaryValue(counts?.people)}</strong>
-                </Link>
-                <Link href="/works" className="dash-summary-pill">
-                  <span className="dash-pill-dot" aria-hidden="true" />
-                  <b>Obras musicales</b>
-                  <strong>{summaryValue(counts?.works)}</strong>
-                </Link>
-                <Link href="/contracts" className="dash-summary-pill">
-                  <span className="dash-pill-dot" aria-hidden="true" />
-                  <b>Contratos</b>
-                  <strong>{summaryValue(counts?.contracts)}</strong>
-                </Link>
-                <Link href="/events" className="dash-summary-pill">
-                  <span className="dash-pill-dot" aria-hidden="true" />
-                  <b>Eventos y riders ({summaryValue(counts?.riders)})</b>
-                  <strong>{summaryValue(counts?.events)}</strong>
-                </Link>
-              </div>
-              <div className="dash-summary-foot">
-                <span className={`dash-role-pill role-${currentRole}`}>{roleLabels[currentRole]}</span>
-                <span className="dash-summary-foot-copy">
-                  {canManageTeam
-                    ? <>Gestiona tu equipo y permisos desde <Link href="/options#team">Opciones</Link>.</>
-                    : <>Tu acceso está limitado a las tareas de tu rol.</>}
-                </span>
-              </div>
-            </article>
+              <strong className="dash-kpi-accent">{receivableLabel}</strong>
+              <span className={`dash-kpi-pill ${alerts.overduePayments > 0 ? "warn" : "good"}`}>
+                {alerts.overduePayments > 0 ? `${alerts.overduePayments} vencidas` : "Ingresos pendientes"}
+              </span>
+            </Link>
 
-            {/* Card 2: Semi-circle gauge (Cobrado vs Pendiente) */}
-            <article className="dash-card dash-gauge-card">
-              <div className="dash-card-head">
-                <h2>Recaudo de contratos</h2>
-                <Link href="/contracts" aria-label="Ver contratos">↗</Link>
+            <button
+              type="button"
+              className="dash-kpi-tile"
+              onClick={() => {
+                setActivityTab("payable");
+                if (canManagePayables && snapshot.accountsPayableAvailable) setPayableFormOpen(true);
+                movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              }}
+            >
+              <div className="dash-kpi-top">
+                <span>Por pagar</span>
+                <small>{snapshot.upcomingPayables.length === 1 ? "1 cuenta" : `${snapshot.upcomingPayables.length} cuentas`}</small>
               </div>
-              <p className="dash-gauge-caption">Total contratado ({gaugeStats.currency})</p>
-              <strong className="dash-gauge-total">{formatMoney(gaugeStats.totalMinor, gaugeStats.currency)}</strong>
+              <strong>{payableLabel}</strong>
+              <span className={`dash-kpi-pill ${snapshot.upcomingPayables.some((p) => p.status === "overdue") ? "warn" : "neutral"}`}>
+                {canManagePayables && snapshot.accountsPayableAvailable ? "＋ Agregar o revisar" : "Compromisos"}
+              </span>
+            </button>
 
-              <div className="dash-gauge-wrap">
-                <svg viewBox="0 0 200 112" className="dash-gauge-svg" role="img" aria-label={`Cobrado ${gaugeStats.percent}%`}>
-                  <path
-                    d="M 20 100 A 80 80 0 0 1 180 100"
-                    fill="none"
-                    stroke="var(--track)"
-                    strokeWidth="18"
-                    strokeLinecap="round"
-                  />
-                  {gaugeStats.percent > 0 && (
-                    <path
-                      d="M 20 100 A 80 80 0 0 1 180 100"
-                      fill="none"
-                      stroke="var(--lime)"
-                      strokeWidth="18"
-                      strokeLinecap="round"
-                      strokeDasharray={`${collectedArc} ${arcCircumference}`}
-                    />
-                  )}
-                </svg>
-                <div className="dash-gauge-center">
-                  <b>{gaugeStats.percent}%</b>
-                  <small>cobrado</small>
+            <Link href="/contracts" className="dash-kpi-tile">
+              <div className="dash-kpi-top">
+                <span>Contratos activos</span>
+                <small>{counts?.contracts === 1 ? "de 1 registrado" : `de ${counts?.contracts ?? 0} registrados`}</small>
+              </div>
+              <strong>{snapshot.activeContracts}</strong>
+              <span className="dash-kpi-pill neutral">En ejecución o firmados</span>
+            </Link>
+
+            <Link href={snapshot.nextEvent ? "/events" : "/calendar"} className="dash-kpi-tile">
+              <div className="dash-kpi-top">
+                <span>Próximo evento</span>
+                <small>{snapshot.nextEvent ? formatDate(snapshot.nextEvent.eventDate, true) : "Agenda"}</small>
+              </div>
+              <strong className="dash-kpi-event-title">
+                {snapshot.nextEvent ? snapshot.nextEvent.name : "Sin eventos próximos"}
+              </strong>
+              <span className="dash-kpi-pill neutral">
+                {snapshot.nextEvent
+                  ? `${snapshot.nextEvent.showTime ? `${snapshot.nextEvent.showTime.slice(0, 5)} · ` : ""}${snapshot.nextEvent.venue ?? "Lugar por confirmar"}`
+                  : "Programar fecha ↗"}
+              </span>
+            </Link>
+          </section>
+
+          {/* NIVEL 2: Finanzas (Flujo de caja + Recaudo) | Movimientos */}
+          <section className="dash-split-grid" aria-label="Flujo financiero y movimientos">
+            <article className="dash-card dash-finance-card" aria-label="Flujo de caja y recaudo">
+              <div className="dash-card-head">
+                <div>
+                  <h2>Flujo de caja ({cashflow.currency})</h2>
+                  <p className="dash-card-sub">Vencimientos mensuales por cobrar y por pagar</p>
+                </div>
+                <div className="bento-chart-legend" aria-label="Leyenda del gráfico">
+                  <span><i className="legend-receivable" aria-hidden="true" />Por cobrar</span>
+                  <span><i className="legend-payable" aria-hidden="true" />Por pagar</span>
                 </div>
               </div>
 
-              <div className="dash-gauge-foot">
-                <span>Cobrado: <b>{formatMoney(gaugeStats.collectedMinor, gaugeStats.currency)}</b></span>
-                <span>Pendiente: <b>{formatMoney(gaugeStats.pendingMinor, gaugeStats.currency)}</b></span>
+              <div className="dash-recaudo-strip">
+                <div className="dash-recaudo-top">
+                  <span>Recaudo de contratos recientes</span>
+                  <strong>{gaugeStats.percent}%</strong>
+                </div>
+                <div className="bento-goal-track"><span style={{ width: `${gaugeStats.percent}%` }} /></div>
+                <div className="dash-recaudo-meta">
+                  <span>Total: <b>{formatMoney(gaugeStats.totalMinor, gaugeStats.currency)}</b></span>
+                  <span>Cobrado: <b className="metric-in">{formatMoney(gaugeStats.collectedMinor, gaugeStats.currency)}</b></span>
+                  <span>Saldo: <b>{formatMoney(gaugeStats.pendingMinor, gaugeStats.currency)}</b></span>
+                </div>
               </div>
+
+              {cashflow.hasData ? (
+                <div className="bento-bars-wrap">
+                  <div className="bento-bars-grid" role="group" aria-label="Comparación mensual por cobrar y por pagar">
+                    {cashflow.buckets.map((bucket) => {
+                      const isSelected = activeBucket?.key === bucket.key;
+                      const recHeight = bucket.receivableMinor > 0
+                        ? Math.max(10, Math.round((bucket.receivableMinor / maxBarMinor) * 100))
+                        : 0;
+                      const payHeight = bucket.payableMinor > 0
+                        ? Math.max(10, Math.round((bucket.payableMinor / maxBarMinor) * 100))
+                        : 0;
+                      const totalLabel = bucket.receivableMinor > 0 || bucket.payableMinor > 0
+                        ? formatCompactMoney(bucket.receivableMinor + bucket.payableMinor, cashflow.currency)
+                        : "—";
+                      return (
+                        <button
+                          key={bucket.key}
+                          type="button"
+                          className={`bento-bar-col ${isSelected ? "active" : ""}`}
+                          onClick={() => setSelectedBarKey(bucket.key)}
+                          aria-pressed={isSelected}
+                          aria-label={`${bucket.fullLabel}: por cobrar ${formatMoney(bucket.receivableMinor, cashflow.currency)}, por pagar ${formatMoney(bucket.payableMinor, cashflow.currency)}`}
+                        >
+                          <span className="bento-bar-total">{totalLabel}</span>
+                          <span className="bento-bar-pair">
+                            {recHeight > 0 && <span className="bento-bar receivable" style={{ height: `${recHeight}%` }} />}
+                            {payHeight > 0 && <span className="bento-bar payable" style={{ height: `${payHeight}%` }} />}
+                            {recHeight === 0 && payHeight === 0 && <span className="bento-bar empty" aria-hidden="true" />}
+                          </span>
+                          <span className="bento-bar-label">{bucket.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {activeBucket && (
+                    <div className="bento-bar-detail" role="status" aria-live="polite">
+                      <b>{activeBucket.fullLabel}</b>
+                      <div className="bento-bar-detail-metrics">
+                        <span>Por cobrar: <strong className="metric-in">{formatMoney(activeBucket.receivableMinor, cashflow.currency)}</strong> ({activeBucket.receivableCount})</span>
+                        <span>Por pagar: <strong className="metric-out">{formatMoney(activeBucket.payableMinor, cashflow.currency)}</strong> ({activeBucket.payableCount})</span>
+                        <span>Neto: <strong>{formatMoney(activeBucket.receivableMinor - activeBucket.payableMinor, cashflow.currency)}</strong></span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="bento-chart-empty">
+                  <b>Sin vencimientos programados</b>
+                  <span>Cuando registres cuotas o cuentas por pagar con fecha, verás el flujo mensual aquí.</span>
+                </div>
+              )}
             </article>
 
-            {/* Card 3: Compact Movimientos Table (Por cobrar / Por pagar + Agregar cuenta) */}
-            <article className="dash-card dash-mov-card">
+            <article className="dash-card dash-mov-card" ref={movementsRef}>
               <div className="dash-card-head">
-                <h2>Movimientos</h2>
+                <div>
+                  <h2>Movimientos</h2>
+                  <p className="dash-card-sub">Próximos vencimientos</p>
+                </div>
                 <div className="dash-mov-actions">
-                  {canManagePayables && snapshot.accountsPayableAvailable && (
+                  {activityTab === "payable" && canManagePayables && snapshot.accountsPayableAvailable ? (
                     <button
                       type="button"
                       className="dash-mini-btn"
-                      onClick={() => {
-                        setActivityTab("payable");
-                        setPayableFormOpen((open) => !open);
-                      }}
+                      onClick={() => setPayableFormOpen((open) => !open)}
                       title="Registrar cuenta por pagar"
                     >
-                      {payableFormOpen ? "×" : "＋ Pagar"}
+                      {payableFormOpen ? "Cancelar" : "＋ Nueva cuenta"}
                     </button>
+                  ) : (
+                    <Link href="/contracts" className="dash-card-link">Ver cuotas ↗</Link>
                   )}
                 </div>
               </div>
@@ -467,7 +651,10 @@ export function Dashboard() {
                   role="tab"
                   aria-selected={activityTab === "receivable"}
                   className={activityTab === "receivable" ? "active" : ""}
-                  onClick={() => setActivityTab("receivable")}
+                  onClick={() => {
+                    setActivityTab("receivable");
+                    setPayableFormOpen(false);
+                  }}
                 >
                   Por cobrar ({snapshot.upcomingPayments.length})
                 </button>
@@ -498,7 +685,7 @@ export function Dashboard() {
               {activityTab === "receivable" ? (
                 snapshot.upcomingPayments.length > 0 ? (
                   <ul className="dash-mov-list">
-                    {snapshot.upcomingPayments.slice(0, 4).map((payment) => (
+                    {snapshot.upcomingPayments.slice(0, 5).map((payment) => (
                       <li key={payment.id}>
                         <Link href="/contracts" className="dash-mov-row">
                           <span className={`dash-mov-badge ${payment.status === "overdue" ? "overdue" : ""}`}>{payment.status === "overdue" ? "!" : "◷"}</span>
@@ -520,7 +707,7 @@ export function Dashboard() {
               ) : (
                 snapshot.upcomingPayables.length > 0 ? (
                   <ul className="dash-mov-list">
-                    {snapshot.upcomingPayables.slice(0, 4).map((payable) => (
+                    {snapshot.upcomingPayables.slice(0, 5).map((payable) => (
                       <li key={payable.id} className="dash-payable-item">
                         <div className="dash-mov-row">
                           <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "▤"}</span>
@@ -541,134 +728,31 @@ export function Dashboard() {
                 ) : (
                   <div className="bento-rail-empty">
                     <b>Sin cuentas por pagar</b>
-                    <span>Registra compromisos usando «＋ Pagar».</span>
+                    <span>Registra compromisos usando «＋ Nueva cuenta».</span>
                   </div>
                 )
               )}
+
+              <div className="dash-mov-foot">
+                <Link href="/calendar" className="dash-card-link">Ver calendario completo ↗</Link>
+                {canManagePayables && snapshot.accountsPayableAvailable && activityTab === "receivable" && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setActivityTab("payable");
+                      setPayableFormOpen(true);
+                    }}
+                  >
+                    ＋ Registrar gasto
+                  </button>
+                )}
+              </div>
             </article>
           </section>
 
-          {/* FILA 2: Tira horizontal de 4 KPIs concisos */}
-          <section className="dash-kpi-strip" aria-label="Indicadores clave">
-            <Link href="/contracts" className="dash-kpi-tile">
-              <div className="dash-kpi-top">
-                <span>Cuentas por cobrar</span>
-                <small>{snapshot.upcomingPayments.length} cuotas</small>
-              </div>
-              <strong className="dash-kpi-accent">{receivableLabel}</strong>
-              <span className="dash-kpi-pill good">Ingresos pendientes</span>
-            </Link>
-
-            <button
-              type="button"
-              className="dash-kpi-tile"
-              onClick={() => {
-                setActivityTab("payable");
-                if (canManagePayables && snapshot.accountsPayableAvailable) setPayableFormOpen(true);
-              }}
-            >
-              <div className="dash-kpi-top">
-                <span>Cuentas por pagar</span>
-                <small>{snapshot.upcomingPayables.length} cuentas</small>
-              </div>
-              <strong>{payableLabel}</strong>
-              <span className={`dash-kpi-pill ${snapshot.upcomingPayables.some((p) => p.status === "overdue") ? "warn" : "neutral"}`}>
-                {canManagePayables && snapshot.accountsPayableAvailable ? "＋ Agregar o revisar" : "Compromisos"}
-              </span>
-            </button>
-
-            <Link href="/contracts" className="dash-kpi-tile">
-              <div className="dash-kpi-top">
-                <span>Contratos activos</span>
-                <small>{counts?.contracts ?? 0} registrados</small>
-              </div>
-              <strong>{snapshot.activeContracts}</strong>
-              <span className="dash-kpi-pill neutral">En ejecución o firmados</span>
-            </Link>
-
-            <Link href={snapshot.nextEvent ? "/events" : "/calendar"} className="dash-kpi-tile">
-              <div className="dash-kpi-top">
-                <span>Próximo evento</span>
-                <small>{snapshot.nextEvent ? formatDate(snapshot.nextEvent.eventDate, true) : "Agenda"}</small>
-              </div>
-              <strong className="dash-kpi-event-title">
-                {snapshot.nextEvent ? snapshot.nextEvent.name : "Sin eventos"}
-              </strong>
-              <span className="dash-kpi-pill neutral">
-                {snapshot.nextEvent
-                  ? `${snapshot.nextEvent.showTime ? `${snapshot.nextEvent.showTime.slice(0, 5)} · ` : ""}${snapshot.nextEvent.venue ?? "Lugar por confirmar"}`
-                  : "Programar fecha ↗"}
-              </span>
-            </Link>
-          </section>
-
-          {/* FILA 3: 2 tarjetas anchas abajo (Cobros vs Pagos por mes | Contratos recientes) */}
-          <section className="dash-bottom-grid" aria-label="Análisis y contratos recientes">
-            <article className="dash-card dash-chart-card" aria-label="Cobros vs Pagos por mes">
-              <div className="bento-overview-top">
-                <div>
-                  <h2>Cobros vs. Pagos ({cashflow.currency})</h2>
-                  <small>Vencimientos próximos por mes</small>
-                </div>
-                <div className="bento-chart-legend" aria-label="Leyenda del gráfico">
-                  <span><i className="legend-receivable" aria-hidden="true" />Por cobrar</span>
-                  <span><i className="legend-payable" aria-hidden="true" />Por pagar</span>
-                </div>
-              </div>
-
-              {cashflow.hasData ? (
-                <div className="bento-bars-wrap">
-                  <div className="bento-bars-grid" role="group" aria-label="Comparación mensual por cobrar y por pagar">
-                    {cashflow.buckets.map((bucket) => {
-                      const isSelected = activeBucket?.key === bucket.key;
-                      const recHeight = bucket.receivableMinor > 0
-                        ? Math.max(10, Math.round((bucket.receivableMinor / maxBarMinor) * 100))
-                        : 0;
-                      const payHeight = bucket.payableMinor > 0
-                        ? Math.max(10, Math.round((bucket.payableMinor / maxBarMinor) * 100))
-                        : 0;
-                      const totalLabel = bucket.receivableMinor > 0 || bucket.payableMinor > 0
-                        ? formatCompactMoney(bucket.receivableMinor + bucket.payableMinor, cashflow.currency)
-                        : "—";
-                      return (
-                        <button
-                          key={bucket.key}
-                          type="button"
-                          className={`bento-bar-col ${isSelected ? "active" : ""}`}
-                          onClick={() => setSelectedBarKey(bucket.key)}
-                          aria-pressed={isSelected}
-                          aria-label={`${bucket.fullLabel}: por cobrar ${formatMoney(bucket.receivableMinor, cashflow.currency)}, por pagar ${formatMoney(bucket.payableMinor, cashflow.currency)}`}
-                        >
-                          <span className="bento-bar-total">{totalLabel}</span>
-                          <span className="bento-bar-pair">
-                            <span className="bento-bar receivable" style={{ height: `${recHeight}%` }} />
-                            <span className="bento-bar payable" style={{ height: `${payHeight}%` }} />
-                          </span>
-                          <span className="bento-bar-label">{bucket.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {activeBucket && (
-                    <div className="bento-bar-detail" role="status" aria-live="polite">
-                      <b>{activeBucket.fullLabel}</b>
-                      <div className="bento-bar-detail-metrics">
-                        <span>Por cobrar: <strong className="metric-in">{formatMoney(activeBucket.receivableMinor, cashflow.currency)}</strong> ({activeBucket.receivableCount})</span>
-                        <span>Por pagar: <strong className="metric-out">{formatMoney(activeBucket.payableMinor, cashflow.currency)}</strong> ({activeBucket.payableCount})</span>
-                        <span>Neto: <strong>{formatMoney(activeBucket.receivableMinor - activeBucket.payableMinor, cashflow.currency)}</strong></span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="bento-chart-empty">
-                  <b>Sin vencimientos programados en los próximos meses</b>
-                  <span>Cuando registres cuotas o cuentas por pagar con fecha, aquí verás cuánto entra y cuánto sale cada mes.</span>
-                </div>
-              )}
-            </article>
-
+          {/* NIVEL 3: Contratos recientes | Catálogo y estudio */}
+          <section className="dash-split-grid" aria-label="Contratos y catálogo del estudio">
             <article className="dash-card dash-contracts-card" aria-label="Contratos recientes">
               <div className="dash-card-head">
                 <div>
@@ -695,7 +779,7 @@ export function Dashboard() {
                         <div className="dash-contract-main">
                           <div className="dash-contract-title">
                             <b>{contract.title}</b>
-                            <small>{contract.category} · Total {formatMoney(contract.amountMinor, contract.currency)}</small>
+                            <small>{categoryLabel(contract.category)} · Total {formatMoney(contract.amountMinor, contract.currency)}</small>
                           </div>
                           <span className={`status-pill status-${contract.status}`}>{statusLabel(contract.status)}</span>
                         </div>
@@ -714,6 +798,45 @@ export function Dashboard() {
                   })}
                 </div>
               )}
+            </article>
+
+            <article className="dash-card dash-summary-card" aria-label="Catálogo y estudio">
+              <div className="dash-card-head">
+                <div>
+                  <h2>Catálogo y estudio</h2>
+                  <p className="dash-card-sub">Registros activos por módulo</p>
+                </div>
+                <Link href="/profile" aria-label="Perfil del estudio">Perfil ↗</Link>
+              </div>
+              <div className="dash-stat-grid">
+                <Link href="/people" className="dash-stat-box">
+                  <span>Artistas y contactos</span>
+                  <strong>{summaryValue(counts?.people)}</strong>
+                  <small>Directorio y equipo ↗</small>
+                </Link>
+                <Link href="/works" className="dash-stat-box">
+                  <span>Obras musicales</span>
+                  <strong>{summaryValue(counts?.works)}</strong>
+                  <small>Catálogo y splits ↗</small>
+                </Link>
+                <Link href="/contracts" className="dash-stat-box">
+                  <span>Contratos</span>
+                  <strong>{summaryValue(counts?.contracts)}</strong>
+                  <small>{snapshot.activeContracts} activos ↗</small>
+                </Link>
+                <Link href="/events" className="dash-stat-box">
+                  <span>Eventos</span>
+                  <strong>{summaryValue(counts?.events)}</strong>
+                  <small>{summaryValue(counts?.riders)} riders vinculados ↗</small>
+                </Link>
+              </div>
+              <div className="dash-summary-foot">
+                <span className="dash-summary-foot-copy">
+                  {canManageTeam
+                    ? <>Gestiona equipo, roles y marca desde <Link href="/options#team">Opciones</Link>.</>
+                    : <>Acceso según rol: {roleLabels[currentRole]}.</>}
+                </span>
+              </div>
             </article>
           </section>
         </div>
