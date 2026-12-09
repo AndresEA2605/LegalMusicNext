@@ -148,6 +148,15 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   }, [searchOpen]);
 
   useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
     if (!mobileMenuOpen && !quickNavigationOpen && !guideOpen && !invitationsOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -251,14 +260,35 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
             <div className="mobile-menu-heading"><div><p className="eyebrow">LEGALMUSIC</p><h2>¿A dónde vamos?</h2></div><button className="icon-button" type="button" aria-label="Cerrar menú" onClick={() => setMobileMenuOpen(false)}>×</button></div>
             {isCollaborator ? <Link className="mobile-studio-profile-link" href="/my-profile" onClick={() => setMobileMenuOpen(false)}>
               <span className="avatar">{username?.slice(0, 2).toUpperCase() ?? "YO"}</span><span><b>{username ? `@${username}` : "Mi perfil"}</b><small>Personaliza tu perfil artístico</small></span><span aria-hidden="true">↗</span>
-            </Link> : <Link className="mobile-studio-profile-link" href="/profile" onClick={() => setMobileMenuOpen(false)}>
-              <span className="avatar studio-switch-avatar">{studioLogoUrl ? <img src={studioLogoUrl} alt="" /> : activeStudio?.name.slice(0, 2).toUpperCase() ?? "LM"}</span>
-              <span><b>{activeStudio?.name ?? "Perfil del estudio"}</b><small>Ver y personalizar perfil</small></span><span aria-hidden="true">↗</span>
-            </Link>}
+            </Link> : <>
+              <Link className="mobile-studio-profile-link" href="/profile" onClick={() => setMobileMenuOpen(false)}>
+                <span className="avatar studio-switch-avatar">{studioLogoUrl ? <img src={studioLogoUrl} alt="" /> : activeStudio?.name.slice(0, 2).toUpperCase() ?? "LM"}</span>
+                <span><b>{activeStudio?.name ?? "Perfil del estudio"}</b><small>{friendlyRole(activeStudio?.role)} · Ver perfil</small></span><span aria-hidden="true">↗</span>
+              </Link>
+              {studios.length > 1 && (
+                <label className="mobile-studio-switcher">
+                  <span>Cambiar de estudio</span>
+                  <select
+                    className="workspace-studio-select"
+                    aria-label="Cambiar de estudio"
+                    value={activeStudio?.id ?? ""}
+                    onChange={(event) => {
+                      selectStudio(event.target.value);
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    {studios.map((studio) => <option key={studio.id} value={studio.id}>{studio.name}</option>)}
+                  </select>
+                </label>
+              )}
+            </>}
             <nav className="mobile-menu-grid" aria-label="Secciones">
               {navItems.map((item) => <Link className={`mobile-menu-item ${pathname === item.href ? "active" : ""}`} href={item.href} key={item.href} aria-current={pathname === item.href ? "page" : undefined} onClick={() => setMobileMenuOpen(false)}>
                 <span className="mobile-menu-icon" aria-hidden="true">{item.icon}</span><span className="mobile-menu-copy">{item.label}</span><small className="mobile-menu-arrow" aria-hidden="true">↗</small>
               </Link>)}
+              <Link className={`mobile-menu-item ${pathname === "/options" ? "active" : ""}`} href="/options" aria-current={pathname === "/options" ? "page" : undefined} onClick={() => setMobileMenuOpen(false)}>
+                <span className="mobile-menu-icon" aria-hidden="true">⚙</span><span className="mobile-menu-copy">Opciones</span><small className="mobile-menu-arrow" aria-hidden="true">↗</small>
+              </Link>
             </nav>
           </section>
         </div>}
