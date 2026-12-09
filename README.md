@@ -104,6 +104,7 @@ La web carga las variables desde `apps/web/.env.local`. El cliente Expo usa `app
 | `YOUTUBE_ANALYTICS_REDIRECT_URI` | Servidor web | URL de retorno OAuth exacta y registrada en Google, por ejemplo `https://tu-dominio.com/api/artist-metrics/youtube/callback`. |
 | `GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON_BASE64` | Servidor web | JSON de cuenta de servicio de Google Drive codificado en base64. Solo lectura desde servidor; compartir la carpeta de audios con su correo como Lector. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Servidor web | Operaciones administrativas necesarias para el acceso por nombre de usuario. Es un secreto privilegiado. |
+| `PLATFORM_ADMIN_USER_IDS` | Servidor web | Lista separada por comas de UUIDs de usuarios de Supabase Auth autorizados a administrar la plataforma. No uses correos ni incluyas credenciales en el código. |
 | `EXPO_PUBLIC_SUPABASE_URL` | Expo | URL de Supabase reservada para la futura conexión del cliente móvil. |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Expo | Clave publicable reservada para la futura conexión del cliente móvil. |
 
@@ -118,6 +119,8 @@ Genera `ARTIST_METRICS_ENCRYPTION_KEY` con el mismo comando, por separado y con 
 No publiques secretos, claves de servicio ni archivos `.env.local`. Nunca uses `SUPABASE_SERVICE_ROLE_KEY` en una variable `NEXT_PUBLIC_*` o `EXPO_PUBLIC_*`. La clave de servicio omite RLS y solo puede usarse en código de servidor.
 
 La función de inicio de sesión por nombre de usuario requiere `SUPABASE_SERVICE_ROLE_KEY`. Sin ella, el acceso por correo sigue disponible y la web informa que falta configurar el secreto.
+
+La consola de administración se abre desde `/admin-access` o al iniciar sesión normalmente con un usuario cuyo UUID esté en `PLATFORM_ADMIN_USER_IDS`. Crea y verifica esa cuenta de forma controlada desde Supabase Auth y configura su UUID en el entorno del servidor. El acceso de administración no ofrece registro público: las cuentas nuevas se autorizan únicamente mediante esa allowlist. La consola utiliza la clave de servicio solo en rutas protegidas del servidor y consulta únicamente cuentas, estudios, artistas y membresías; no consulta obras, contratos, pagos, archivos, eventos ni mensajes.
 
 ## Supabase
 
@@ -154,6 +157,30 @@ En **Supabase Dashboard → Authentication → URL Configuration**, configura:
 - Configura un proveedor SMTP antes de habilitar confirmación de correo en producción.
 
 Actualiza las URL al dominio real cuando despliegues. El esquema del proyecto local de Supabase está en `supabase/config.toml`; la configuración del proyecto alojado se administra por separado en su Dashboard.
+
+## Memoria y compute de Supabase
+
+Si **Reports → Database → Memory commitment** muestra una alerta del tipo «Severe threshold crossed… Above 90% of physical RAM plus 1 GiB», no está midiendo el tamaño de las tablas: compara `Committed_AS` (memoria que el kernel ha prometido a los procesos) con `CommitLimit` (RAM + swap). En una instancia pequeña la base puede ser mínima y aun así la línea base de Postgres, Auth, Storage, Realtime y el pooler acercarse al límite; un pico de conexiones o varias consultas con sorts grandes terminan de cruzarlo.
+
+Pasos recomendados, en orden:
+
+1. Revisar el compute del proyecto en **Project Settings → Compute and Disk**. En instancias Nano/Micro, subir a Micro o Small suele resolver la alerta porque eleva el `CommitLimit`; es la acción con mayor impacto.
+2. Aplicar las migraciones de memoria con `npx supabase db push`:
+   - `20261209120000_memory_commitment_guardrails.sql`: desactiva JIT, cierra transacciones inactivas y añade índices para las consultas de listado.
+   - `20261209130000_low_memory_api_roles.sql`: fija `work_mem=1MB`, `temp_buffers=1MB`, `hash_mem_multiplier=1` y desactiva el paralelismo por consulta en los roles de API.
+3. Bajar `shared_buffers` a 64 MB. En una base de ~15 MB, los 224 MB por defecto de la instancia Nano solo engordaban `Committed_AS` sin mejorar la caché:
+   ```sh
+   npx supabase postgres-config update --remote --experimental --yes --config shared_buffers=64MB
+   ```
+   El cambio reinicia la base durante unos segundos.
+4. Ejecutar `supabase/diagnostics/memory-commitment.sql` en el SQL Editor y revisar conexiones activas, transacciones abiertas y las consultas con más tiempo acumulado. Un pico de `idle in transaction` o de conexiones concurrentes explica la alerta mejor que el volumen de datos.
+5. Desactivar Realtime si la aplicación no usa canales en tiempo real (esta app no los usa): **Dashboard → Realtime → Settings → Enable Realtime service** en off, o `PATCH /v1/projects/{ref}/config/realtime` con `{"suspend":true}`. Libera su contenedor, sus conexiones a Postgres y el replication slot.
+6. Mantener las consultas externas (scripts, ETL, herramientas) en el pooler y no abrir una conexión directa por operación. La app web usa PostgREST y no necesita conexiones directas.
+7. Si el uso sigue alto con el compute ya ampliado, repetir el diagnóstico antes de volver a subir de instancia.
+
+En producción quedaron aplicados `shared_buffers=64MB`, `work_mem=1MB` por rol, JIT desactivado, `idle_in_transaction_session_timeout=15s`, Realtime suspendido y una línea base de entre 5 y 8 conexiones.
+
+La consola de administración evita además una ráfaga de llamadas: la página de artistas resuelve correos y bloqueos con una sola RPC (`get_platform_admin_user_contacts`) en lugar de una llamada de Auth Admin por artista.
 
 ## Métricas de campañas
 

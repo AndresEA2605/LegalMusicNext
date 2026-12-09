@@ -82,7 +82,15 @@ export default function AccessPage() {
         const result = await response.json() as { error?: string };
         if (!response.ok) throw new Error(result.error ?? "No se pudo iniciar sesión.");
       }
-      window.location.assign("/");
+      const adminSession = await fetch("/api/admin/session", { cache: "no-store" });
+      if (adminSession.ok) {
+        window.location.assign("/admin");
+      } else if (adminSession.status === 403) {
+        window.location.assign("/");
+      } else {
+        const result = await adminSession.json() as { error?: string };
+        throw new Error(result.error ?? "No se pudo validar la sesión.");
+      }
     } catch (error) {
       setMessageKind("error");
       setMessage(friendlyError(error));
@@ -269,6 +277,7 @@ export default function AccessPage() {
                 <button className="auth-cta" type="submit" disabled={busy}>
                   {busy ? "ENTRANDO…" : "INICIAR SESIÓN"}
                 </button>
+                <Link className="auth-admin-entry" href="/admin-access">Acceso de administración</Link>
                 <p className="auth-mobile-switch">
                   ¿No tienes cuenta?{" "}
                   <button type="button" onClick={() => switchMode("signup")}>Registrarse</button>

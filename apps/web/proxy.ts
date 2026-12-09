@@ -44,14 +44,16 @@ export async function proxy(request: NextRequest) {
   }
 
   const isAccessPage = request.nextUrl.pathname.startsWith("/access");
+  const isPlatformAdminAccessPage = request.nextUrl.pathname === "/admin-access";
+  const isPlatformAdminPage = request.nextUrl.pathname === "/admin" || request.nextUrl.pathname.startsWith("/admin/");
   const isUsernameLoginRoute = request.nextUrl.pathname === "/api/auth/username-login";
   const isAudioSharePage = request.nextUrl.pathname === "/listen";
   const isAudioShareRoute = request.nextUrl.pathname === "/api/audio-share/session"
     || request.nextUrl.pathname === "/api/audio-share/audio";
 
-  if (!claims && !isAccessPage && !isUsernameLoginRoute && !isAudioSharePage && !isAudioShareRoute) {
+  if (!claims && !isAccessPage && !isPlatformAdminAccessPage && !isUsernameLoginRoute && !isAudioSharePage && !isAudioShareRoute) {
     const target = request.nextUrl.clone();
-    target.pathname = "/access";
+    target.pathname = isPlatformAdminPage ? "/admin-access" : "/access";
     const redirect = NextResponse.redirect(target);
     for (const cookie of response.cookies.getAll()) {
       redirect.cookies.set(cookie);
