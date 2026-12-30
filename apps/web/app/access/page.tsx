@@ -85,7 +85,7 @@ export default function AccessPage() {
       const adminSession = await fetch("/api/admin/session", { cache: "no-store" });
       if (adminSession.ok) {
         window.location.assign("/admin");
-      } else if (adminSession.status === 403) {
+      } else if (adminSession.status === 403 || adminSession.status === 503) {
         window.location.assign("/");
       } else {
         const result = await adminSession.json() as { error?: string };
