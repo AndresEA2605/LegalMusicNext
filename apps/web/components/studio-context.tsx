@@ -55,6 +55,18 @@ const defaultStudioBranding: StudioBranding = {
   spotify: "",
 };
 
+type StudioSetupOptions = {
+  tagline?: string;
+  description?: string;
+  location?: string;
+  specialties?: string;
+  primaryColor?: string;
+  accentColor?: string;
+  email?: string;
+  phone?: string;
+  website?: string;
+};
+
 type StudioContextValue = {
   userId: string | null;
   username: string | null;
@@ -66,12 +78,14 @@ type StudioContextValue = {
   studioBranding: StudioBranding;
   studioBrandingLoading: boolean;
   studioBrandingError: string | null;
+  collaboratorSetupPending: boolean;
+  completeCollaboratorSetup: () => void;
   loading: boolean;
   error: string | null;
   selectStudio: (id: string) => void;
   renameStudio: (id: string, name: string) => void;
   updateStudioBranding: (branding: StudioBranding) => void;
-  createStudio: (name: string) => Promise<void>;
+  createStudio: (name: string, options?: StudioSetupOptions) => Promise<void>;
   refresh: (force?: boolean, keepContentVisible?: boolean) => Promise<boolean>;
   refreshInvitations: () => Promise<void>;
   acceptInvitation: (id: string) => Promise<void>;
@@ -114,8 +128,9 @@ function isAuthSessionError(error: unknown) {
   return code === "refresh_token_not_found"
     || code === "invalid_refresh_token"
     || code === "session_not_found"
+    || code === "28000"
     || code === "PGRST301"
-    || /refresh token|invalid jwt|jwt expired|auth session missing/i.test(message);
+    || /refresh token|invalid jwt|jwt expired|auth session missing|authentication required/i.test(message);
 }
 
 function messageFrom(error: unknown) {
@@ -141,8 +156,29 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
   const [studioBranding, setStudioBranding] = useState(defaultStudioBranding);
   const [studioBrandingLoading, setStudioBrandingLoading] = useState(true);
   const [studioBrandingError, setStudioBrandingError] = useState<string | null>(null);
+  const [collaboratorSetupPending, setCollaboratorSetupPending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const completeCollaboratorSetup = useCallback(() => {
+    setCollaboratorSetupPending(false);
+    if (userId) {
+      try {
+        window.localStorage.setItem(`legalmusic-collab-setup-v1:${userId}`, "done");
+      } catch {
+        // Ignore storage restrictions.
+      }
+    }
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("welcome")) {
+        url.searchParams.delete("welcome");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // Ignore history API errors.
+    }
+  }, [userId]);
 
   const refreshInvitations = useCallback(async () => {
     setInvitationsError(null);
@@ -198,8 +234,23 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
       setUsername(loadedUsername);
       setAccountType(loadedAccountType);
       setStudios(availableStudios);
-      if (loadedAccountType === "collaborator") await refreshInvitations().catch((inviteError) => { setInvitationsError(messageFrom(inviteError)); console.error("No se pudieron cargar las invitaciones.", inviteError); });
-      else { setInvitations([]); setInvitationsError(null); }
+      if (loadedAccountType === "collaborator") {
+        await refreshInvitations().catch((inviteError) => { setInvitationsError(messageFrom(inviteError)); console.error("No se pudieron cargar las invitaciones.", inviteError); });
+        let collabSetupDone = false;
+        let hasWelcomeParam = false;
+        try {
+          collabSetupDone = window.localStorage.getItem(`legalmusic-collab-setup-v1:${loadedUserId}`) === "done";
+          hasWelcomeParam = new URLSearchParams(window.location.search).get("welcome") === "1";
+        } catch {
+          collabSetupDone = false;
+          hasWelcomeParam = false;
+        }
+        setCollaboratorSetupPending(hasWelcomeParam && !collabSetupDone && availableStudios.length === 0);
+      } else {
+        setCollaboratorSetupPending(false);
+        setInvitations([]);
+        setInvitationsError(null);
+      }
       const nextId = availableStudios.some((studio) => studio.id === savedId)
         ? savedId
         : availableStudios[0]?.id ?? null;
@@ -323,12 +374,40 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
     }
   }, [studios]);
 
-  const createStudio = useCallback(async (name: string) => {
+  const createStudio = useCallback(async (name: string, options?: StudioSetupOptions) => {
     const trimmedName = name.trim();
     const supabase = createClient();
     const { data, error: createError } = await supabase.rpc("create_studio", { studio_name: trimmedName });
     if (createError) throw createError;
     if (typeof data !== "string") throw new Error("Supabase no devolvió el identificador del estudio creado.");
+
+    if (options) {
+      const updates: Record<string, string> = {};
+      if (options.tagline?.trim()) updates.brand_tagline = options.tagline.trim().slice(0, 120);
+      if (options.description?.trim()) updates.description = options.description.trim().slice(0, 500);
+      if (options.location?.trim()) updates.brand_location = options.location.trim().slice(0, 120);
+      if (options.specialties?.trim()) updates.brand_specialties = options.specialties.trim().slice(0, 240);
+      if (options.primaryColor && /^#[0-9a-f]{6}$/i.test(options.primaryColor)) {
+        updates.brand_primary_color = options.primaryColor;
+      }
+      if (options.accentColor && /^#[0-9a-f]{6}$/i.test(options.accentColor)) {
+        updates.brand_accent_color = options.accentColor;
+      }
+      if (options.email?.trim()) updates.contact_email = options.email.trim().slice(0, 320);
+      if (options.phone?.trim()) updates.contact_phone = options.phone.trim().slice(0, 40);
+      if (options.website?.trim()) updates.website_url = options.website.trim().slice(0, 2048);
+
+      if (Object.keys(updates).length > 0) {
+        const { error: updateError } = await supabase
+          .from("studios")
+          .update(updates)
+          .eq("id", data);
+        if (updateError) {
+          console.error("No se pudieron guardar los detalles iniciales del estudio.", updateError);
+        }
+      }
+    }
+
     const createdStudio = { id: data, name: trimmedName, role: "owner" };
     const nextStudios = [...studios.filter((studio) => studio.id !== data), createdStudio];
     setStudios(nextStudios);
@@ -345,6 +424,11 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
     }
     try {
       window.localStorage.setItem(STORAGE_KEY, data);
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("welcome")) {
+        url.searchParams.delete("welcome");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      }
     } catch (storageError) {
       console.error("No se pudo guardar el estudio seleccionado en el navegador.", storageError);
       setActiveStudioId(data);
@@ -366,8 +450,8 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
 
   const activeStudio = studios.find((studio) => studio.id === activeStudioId) ?? null;
   const value = useMemo(() => ({
-    userId, username, accountType, studios, invitations, invitationsError, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh, refreshInvitations, acceptInvitation,
-  }), [userId, username, accountType, studios, invitations, invitationsError, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh, refreshInvitations, acceptInvitation]);
+    userId, username, accountType, studios, invitations, invitationsError, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, collaboratorSetupPending, completeCollaboratorSetup, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh, refreshInvitations, acceptInvitation,
+  }), [userId, username, accountType, studios, invitations, invitationsError, activeStudio, studioBranding, studioBrandingLoading, studioBrandingError, collaboratorSetupPending, completeCollaboratorSetup, loading, error, selectStudio, renameStudio, updateStudioBranding, createStudio, refresh, refreshInvitations, acceptInvitation]);
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
 }

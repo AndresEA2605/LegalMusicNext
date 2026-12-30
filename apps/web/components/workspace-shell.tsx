@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { roleLabels, type StudioRole } from "@legalmusic/domain/access";
-import { StudioProvider, StudioRequired, useStudio } from "./studio-context";
+import { StudioProvider, useStudio } from "./studio-context";
 import { CatalogAudioPlayerProvider } from "./catalog-audio-player";
 import { PersonalDashboard } from "./personal-dashboard";
 import { LoadingState } from "./loading-state";
+import { SpaceSetupWizard } from "./space-setup-wizard";
 import { useTheme } from "./theme-provider";
 import { createClient } from "../lib/supabase/client";
 import { CollaboratorInvitationList } from "./collaborator-invitations";
@@ -61,7 +62,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   const pathname = usePathname();
   const router = useRouter();
   const { resolved } = useTheme();
-  const { studios, activeStudio, selectStudio, accountType, username, studioBranding, loading, invitations } = useStudio();
+  const { studios, activeStudio, selectStudio, accountType, username, studioBranding, loading, error, refresh, collaboratorSetupPending, invitations } = useStudio();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -189,6 +190,44 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
     }
   };
 
+  async function signOutFromError() {
+    await createClient().auth.signOut({ scope: "local" }).catch(() => undefined);
+    window.location.assign("/access");
+  }
+
+  if (loading) {
+    return (
+      <main className="auth-stage setup-stage">
+        <div className="setup-wizard-card">
+          <LoadingState label="Cargando tu espacio…" rows={4} />
+        </div>
+      </main>
+    );
+  }
+
+  if (error && !activeStudio && !(isCollaborator && studios.length > 0)) {
+    return (
+      <main className="auth-stage setup-stage">
+        <section className="auth-single-card" role="alert">
+          <h1>No se pudo cargar tu espacio</h1>
+          <p className="auth-subtitle">{error}</p>
+          <div className="setup-error-actions">
+            <button className="primary-button" type="button" onClick={() => void refresh(true)}>
+              Reintentar
+            </button>
+            <button className="secondary-button" type="button" onClick={() => void signOutFromError()}>
+              Cerrar sesión
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if ((!isCollaborator && !activeStudio) || (isCollaborator && collaboratorSetupPending)) {
+    return <SpaceSetupWizard />;
+  }
+
   return (
     <main className="workspace">
       <aside className={`sidebar ${isCollaborator ? "sidebar-collaborator" : ""}`}>
@@ -309,9 +348,9 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
             <span aria-hidden="true">{quickNavigationOpen ? "×" : "+"}</span>
           </button>
         </div>
-        {loading ? <LoadingState label="Cargando tu espacio…" rows={4} /> : isCollaborator
+        {isCollaborator
           ? pathname === "/" ? <PersonalDashboard /> : collaboratorAllowedPaths.has(pathname) ? children : <PersonalDashboard />
-          : <><StudioRequired />{activeStudio && children}</>}
+          : children}
       </section>
     </main>
   );

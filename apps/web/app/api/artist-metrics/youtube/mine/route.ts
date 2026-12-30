@@ -94,8 +94,8 @@ export async function GET() {
     return NextResponse.json({ artists: artistsWithMetrics }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof Error && error.message === "google_token_refresh_failed") {
-      return NextResponse.json({ error: "La autorizaciÃ³n de YouTube caducÃ³ o fue revocada. Desconecta y vuelve a conectar la cuenta." }, { status: 409 });
+      return NextResponse.json({ error: "La autorización de YouTube caducó o fue revocada. Desconecta y vuelve a conectar la cuenta." }, { status: 409 });
     }
-    return NextResponse.json({ error: "YouTube no pudo entregar las mÃ©tricas ahora. Intenta actualizar en un momento." }, { status: 502 });
+    return NextResponse.json({ error: "YouTube no pudo entregar las métricas ahora. Intenta actualizar en un momento." }, { status: 502 });
   }
 }

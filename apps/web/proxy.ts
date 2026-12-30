@@ -10,11 +10,49 @@ function clearSupabaseCookies(request: NextRequest, target: NextResponse) {
 }
 
 export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const isAccessPage = pathname === "/access" || pathname.startsWith("/access/");
+  const isAuthCallbackRoute = pathname.startsWith("/auth/callback");
+  const isPlatformAdminAccessPage = pathname === "/admin-access";
+  const isPlatformAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isApiRoute = pathname.startsWith("/api/");
+  const isAudioSharePage = pathname === "/listen";
+  const isPublicRoute =
+    isAccessPage
+    || isAuthCallbackRoute
+    || isPlatformAdminAccessPage
+    || isAudioSharePage
+    || isApiRoute;
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return NextResponse.next({ request }); // Local preview until a project is connected.
+  if (!url || !key) {
+    if (isApiRoute) {
+      return NextResponse.json(
+        { error: "Supabase no está configurado en este entorno." },
+        { status: 503 },
+      );
+    }
+    if (!isPublicRoute) {
+      const target = request.nextUrl.clone();
+      target.pathname = isPlatformAdminPage ? "/admin-access" : "/access";
+      return NextResponse.redirect(target);
+    }
+    return NextResponse.next({ request });
+  }
 
+  const hasSupabaseCookies = request.cookies.getAll().some((cookie) => cookie.name.startsWith("sb-"));
   let response = NextResponse.next({ request });
+
+  if (!hasSupabaseCookies) {
+    if (!isPublicRoute) {
+      const target = request.nextUrl.clone();
+      target.pathname = isPlatformAdminPage ? "/admin-access" : "/access";
+      return NextResponse.redirect(target);
+    }
+    return response;
+  }
+
   const supabase = createServerClient(url, key, {
     cookies: {
       getAll: () => request.cookies.getAll(),
@@ -26,14 +64,14 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  let claims = null;
+  let user = null;
   let clearAuthCookies = false;
   try {
-    const { data, error } = await supabase.auth.getClaims();
-    if (error) {
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user) {
       clearAuthCookies = true;
     } else {
-      claims = data?.claims ?? null;
+      user = data.user;
     }
   } catch {
     clearAuthCookies = true;
@@ -43,15 +81,7 @@ export async function proxy(request: NextRequest) {
     clearSupabaseCookies(request, response);
   }
 
-  const isAccessPage = request.nextUrl.pathname.startsWith("/access");
-  const isPlatformAdminAccessPage = request.nextUrl.pathname === "/admin-access";
-  const isPlatformAdminPage = request.nextUrl.pathname === "/admin" || request.nextUrl.pathname.startsWith("/admin/");
-  const isUsernameLoginRoute = request.nextUrl.pathname === "/api/auth/username-login";
-  const isAudioSharePage = request.nextUrl.pathname === "/listen";
-  const isAudioShareRoute = request.nextUrl.pathname === "/api/audio-share/session"
-    || request.nextUrl.pathname === "/api/audio-share/audio";
-
-  if (!claims && !isAccessPage && !isPlatformAdminAccessPage && !isUsernameLoginRoute && !isAudioSharePage && !isAudioShareRoute) {
+  if (!user && !isPublicRoute) {
     const target = request.nextUrl.clone();
     target.pathname = isPlatformAdminPage ? "/admin-access" : "/access";
     const redirect = NextResponse.redirect(target);
@@ -64,9 +94,16 @@ export async function proxy(request: NextRequest) {
     return redirect;
   }
 
-  if (claims && isAccessPage) {
+  const isRecoveryOrAuthCallback =
+    request.nextUrl.searchParams.get("mode") === "recovery"
+    || request.nextUrl.searchParams.get("type") === "recovery"
+    || request.nextUrl.searchParams.has("code")
+    || request.nextUrl.searchParams.has("token_hash");
+
+  if (user && isAccessPage && !isRecoveryOrAuthCallback) {
     const target = request.nextUrl.clone();
     target.pathname = "/";
+    target.search = "";
     const redirect = NextResponse.redirect(target);
     for (const cookie of response.cookies.getAll()) {
       redirect.cookies.set(cookie);

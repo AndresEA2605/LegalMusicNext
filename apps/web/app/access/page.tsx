@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase/client";
 import { useTheme } from "../../components/theme-provider";
 
-type Mode = "signin" | "signup" | "reset";
+type Mode = "signin" | "signup" | "reset" | "update-password";
 type AccountType = "studio_manager" | "collaborator";
 
 export default function AccessPage() {
@@ -15,6 +15,7 @@ export default function AccessPage() {
   const [email, setEmail] = useState("");
   const [signinIdentifier, setSigninIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [messageKind, setMessageKind] = useState<"error" | "success">("error");
@@ -26,11 +27,56 @@ export default function AccessPage() {
 
   const isSignUp = mode === "signup";
   const isReset = mode === "reset";
+  const isUpdatePassword = mode === "update-password";
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("mode") === "recovery" || params.get("type") === "recovery") {
+      setMode("update-password");
+      setMessage("");
+    } else if (params.get("auth_error")) {
+      setMessageKind("error");
+      setMessage("El enlace de confirmación caducó o no es válido. Inicia sesión o solicita uno nuevo.");
+    }
+
+    if (params.has("code")) {
+      const code = params.get("code");
+      if (code) {
+        const supabase = createClient();
+        void supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
+          if (error) {
+            setMessageKind("error");
+            setMessage("No se pudo confirmar tu acceso con ese enlace. Intenta iniciar sesión.");
+            return;
+          }
+          if (params.get("type") === "recovery") {
+            setMode("update-password");
+          } else {
+            window.location.assign("/?welcome=1");
+          }
+        });
+      }
+    }
+
+    try {
+      const supabase = createClient();
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+        if (event === "PASSWORD_RECOVERY") {
+          setMode("update-password");
+          setMessage("");
+        }
+      });
+      return () => subscription.unsubscribe();
+    } catch {
+      return undefined;
+    }
+  }, []);
 
   function switchMode(nextMode: Mode) {
     setMode(nextMode);
     setSignupComplete(false);
     setPassword("");
+    setConfirmPassword("");
     setShowSignInPassword(false);
     setShowSignUpPassword(false);
     setMessage("");
@@ -41,6 +87,9 @@ export default function AccessPage() {
     const description = error instanceof Error ? error.message : "No se pudo completar la solicitud.";
     if (/invalid login credentials|usuario o la contraseña no coinciden/i.test(description)) {
       return "El correo o nombre de usuario y la contraseña no coinciden.";
+    }
+    if (/email not confirmed/i.test(description)) {
+      return "Tu correo aún no está confirmado. Revisa tu bandeja de entrada antes de iniciar sesión.";
     }
     if (/already registered|user already exists/i.test(description)) {
       return "Este correo ya tiene una cuenta. Prueba iniciar sesión o recuperar el acceso.";
@@ -82,15 +131,20 @@ export default function AccessPage() {
         const result = await response.json() as { error?: string };
         if (!response.ok) throw new Error(result.error ?? "No se pudo iniciar sesión.");
       }
-      const adminSession = await fetch("/api/admin/session", { cache: "no-store" });
-      if (adminSession.ok) {
-        window.location.assign("/admin");
-      } else if (adminSession.status === 403 || adminSession.status === 503) {
-        window.location.assign("/");
-      } else {
-        const result = await adminSession.json() as { error?: string };
-        throw new Error(result.error ?? "No se pudo validar la sesión.");
+
+      try {
+        const adminSession = await fetch("/api/admin/session?mode=check", { cache: "no-store" });
+        if (adminSession.ok) {
+          const result = await adminSession.json() as { isPlatformAdmin?: boolean };
+          if (result.isPlatformAdmin) {
+            window.location.assign("/admin");
+            return;
+          }
+        }
+      } catch {
+        // Optional admin role check; regular accounts proceed directly to the dashboard.
       }
+      window.location.assign("/");
     } catch (error) {
       setMessageKind("error");
       setMessage(friendlyError(error));
@@ -112,10 +166,10 @@ export default function AccessPage() {
     try {
       const supabase = createClient();
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: email.trim(),
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/access`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/?welcome=1")}`,
           data: {
             ...(accountType === "collaborator" ? { username: username.trim().toLowerCase() } : {}),
             account_type: accountType,
@@ -124,7 +178,7 @@ export default function AccessPage() {
       });
       if (error) throw error;
       if (data.session) {
-        window.location.assign("/");
+        window.location.assign("/?welcome=1");
         return;
       }
       setPassword("");
@@ -143,12 +197,33 @@ export default function AccessPage() {
     setBusy(true);
     setMessage("");
     try {
-      const { error } = await createClient().auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/access`,
+      const { error } = await createClient().auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/auth/callback?type=recovery`,
       });
       if (error) throw error;
       setMessageKind("success");
       setMessage("Si el correo está registrado, recibirás un enlace para recuperar el acceso.");
+    } catch (error) {
+      setMessageKind("error");
+      setMessage(friendlyError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitUpdatePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessageKind("error");
+    if (password !== confirmPassword) {
+      setMessage("Las contraseñas no coinciden.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await createClient().auth.updateUser({ password });
+      if (error) throw error;
+      window.location.assign("/");
     } catch (error) {
       setMessageKind("error");
       setMessage(friendlyError(error));
@@ -180,14 +255,59 @@ export default function AccessPage() {
           <div className="auth-single-badge" aria-hidden="true">✓</div>
           <h1 id="signup-complete-title">Revisa tu correo</h1>
           <p className="auth-subtitle">
-            Enviamos un enlace de confirmación a <b>{email}</b>. Confirma tu cuenta y vuelve aquí para iniciar sesión.
+            Enviamos un enlace de confirmación a <b>{email}</b>. Confirma tu cuenta para continuar con la configuración paso a paso de tu espacio.
             {accountType === "collaborator"
               ? " Los estudios podrán invitarte con tu usuario."
-              : " Después podrás crear tu estudio e invitar a tu equipo."}
+              : " Después podrás acomodar tu estudio e invitar a tu equipo."}
           </p>
           <button className="auth-cta" type="button" onClick={() => switchMode("signin")}>
             IR A INICIAR SESIÓN
           </button>
+        </section>
+      ) : isUpdatePassword ? (
+        <section className="auth-single-card" aria-labelledby="update-password-title">
+          <h1 id="update-password-title">Nueva contraseña</h1>
+          <p className="auth-subtitle">Elige una nueva contraseña para entrar a tu cuenta.</p>
+          <form className="auth-form" onSubmit={(event) => void submitUpdatePassword(event)}>
+            <label className="auth-input-row">
+              <span className="auth-field-icon" aria-hidden="true">⚿</span>
+              <input
+                autoFocus
+                required
+                minLength={8}
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Nueva contraseña (mín. 8 caracteres)"
+                aria-label="Nueva contraseña"
+              />
+            </label>
+            <label className="auth-input-row">
+              <span className="auth-field-icon" aria-hidden="true">⚿</span>
+              <input
+                required
+                minLength={8}
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                placeholder="Confirma tu nueva contraseña"
+                aria-label="Confirmar nueva contraseña"
+              />
+            </label>
+            {message && (
+              <p className={`auth-alert ${messageKind === "success" ? "auth-alert-success" : "auth-alert-error"}`} role="alert">
+                {message}
+              </p>
+            )}
+            <button className="auth-cta" type="submit" disabled={busy}>
+              {busy ? "GUARDANDO…" : "ACTUALIZAR CONTRASEÑA"}
+            </button>
+            <button type="button" className="auth-text-link" onClick={() => switchMode("signin")}>
+              ← Volver a Iniciar Sesión
+            </button>
+          </form>
         </section>
       ) : (
         <section className={`auth-card ${isSignUp ? "auth-card-signup" : ""}`} aria-label="Acceso a LegalMusic">
