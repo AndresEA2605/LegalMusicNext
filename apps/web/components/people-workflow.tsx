@@ -9,6 +9,7 @@ import { RoleChoices, SelectOrCustom } from "./form-choice-fields";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 import { WorksExcelImport } from "./works-excel-import";
+import { AccessibleModal, useConfirmDialog } from "./accessible-modal";
 
 type Person = {
   id: string;
@@ -212,6 +213,7 @@ function isEmptyPersonDraft(value: PersonWorkflowDraft) {
 
 export function PeopleWorkflow() {
   const { activeStudio, userId } = useStudio();
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const canManagePeople = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const canDeletePeople = Boolean(activeStudio && ["owner", "admin"].includes(activeStudio.role));
   const [people, setPeople] = useState<Person[]>([]);
@@ -275,15 +277,6 @@ export function PeopleWorkflow() {
     setExcelOpen(false);
     setEditing(null);
   }, [activeStudio?.id]);
-
-  useEffect(() => {
-    if (!editorOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) setEditorOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editorOpen, busy]);
 
   const loadPeople = useCallback(async () => {
     if (!activeStudio) return;
@@ -468,7 +461,13 @@ export function PeopleWorkflow() {
       const confirmMessage = workCount > 0
         ? `${person.display_name} está vinculado a ${workCount} ${workCount === 1 ? "obra" : "obras"}. Si lo eliminas, se quitará su crédito de esas obras. ¿Deseas eliminarlo?`
         : `¿Eliminar a ${person.display_name}? Esta acción no se puede deshacer.`;
-      if (!window.confirm(confirmMessage)) return;
+      const confirmed = await requestConfirm({
+        title: "Eliminar persona",
+        description: confirmMessage,
+        confirmLabel: "Eliminar",
+        tone: "danger",
+      });
+      if (!confirmed) return;
 
       if (workCount > 0) {
         const { error: unlinkError } = await createClient().from("work_participants")
@@ -707,15 +706,20 @@ export function PeopleWorkflow() {
       {totalPages > 1 && <nav className="pagination" aria-label="Paginación de personas"><button className="secondary-button" type="button" disabled={page === 0 || loading} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1} de {totalPages} · {total} contactos</span><button className="secondary-button" type="button" disabled={page + 1 >= totalPages || loading} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
     </section>
 
-    {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
-      <section className="workflow-editor people-editor" role="dialog" aria-modal="true" aria-labelledby="person-editor-title">
+    <AccessibleModal
+      open={editorOpen}
+      onClose={() => setEditorOpen(false)}
+      closeDisabled={busy}
+      dialogClassName="workflow-editor people-editor"
+      labelledBy="person-editor-title"
+    >
         <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : "NUEVA PERSONA"}</p><h2 id="person-editor-title">{editing ? "Editar persona" : "Agregar persona"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
         <GuidedProgress steps={personSteps} currentStep={step} onSelectStep={editSection} descriptions={personStepDescriptions} allowFutureSteps />
         <form className="editor-form" onSubmit={(event) => void savePerson(event)}>
           {step === 0 && <div className="wizard-content">
             {!editing && <><h3>¿A quién vas a agregar?</h3><p>Solo el nombre es obligatorio; el resto te ayuda a clasificarlo en contratos y obras.</p></>}
             <div className="editor-grid">
-              <label className="field-wide">Nombre o razón social *<input required maxLength={180} value={draft.display_name} onChange={(event) => updateDraft("display_name", event.target.value)} placeholder="Ej. María Gómez o Sello Norte SAS" autoFocus /></label>
+              <label className="field-wide">Nombre o razón social *<input required maxLength={180} value={draft.display_name} onChange={(event) => updateDraft("display_name", event.target.value)} placeholder="Ej. María Gómez o Sello Norte SAS" /></label>
               <PersonTypeChoices value={draft.person_type} onChange={(value) => updateDraft("person_type", value)} />
               <RoleChoices label="Roles" options={personRoles} value={draft.roles} onChange={(roles) => updateDraft("roles", roles)} />
               <label className="field-wide">Empresa o banda<input maxLength={180} value={draft.company_name ?? ""} onChange={(event) => updateDraft("company_name", event.target.value)} /></label>
@@ -819,8 +823,8 @@ export function PeopleWorkflow() {
           </div>
           {draftWarning && !editing && <p className="access-message" role="status">{draftWarning}</p>}
         </form>
-      </section>
-    </div>}
+    </AccessibleModal>
+    {confirmDialog}
     {activeStudio && userId && canManagePeople && (
       <WorksExcelImport
         studioId={activeStudio.id}

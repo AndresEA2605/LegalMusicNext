@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { createClient } from "../lib/supabase/client";
+import { AccessibleModal } from "./accessible-modal";
 import { workErrorText } from "../lib/work-error";
 import {
   buildWorkImportsFromGrid,
@@ -144,15 +144,6 @@ export function WorksExcelImport({
     if (!open) return;
     void loadExistingPeople();
   }, [open, loadExistingPeople]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, busy, onClose]);
 
   useEffect(() => {
     setSelectedFile(null);
@@ -688,20 +679,15 @@ export function WorksExcelImport({
     );
   const rowsToRender = showAllRows ? visibleRows : visibleRows.slice(0, 25);
 
-  return createPortal(
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
-      }}
+  return (
+    <AccessibleModal
+      open
+      portal
+      onClose={onClose}
+      closeDisabled={busy}
+      dialogClassName="workflow-editor workflow-editor-wide works-excel-modal"
+      labelledBy="works-excel-title"
     >
-      <section
-        className="workflow-editor workflow-editor-wide works-excel-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="works-excel-title"
-      >
         <div className="editor-heading">
           <div>
             <p className="eyebrow">IMPORTACIÓN MASIVA</p>
@@ -1390,8 +1376,6 @@ export function WorksExcelImport({
             </button>
           )}
         </div>
-      </section>
-    </div>,
-    document.body,
+    </AccessibleModal>
   );
 }

@@ -5,6 +5,7 @@ import { createClient } from "../lib/supabase/client";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { GuidedProgress } from "./guided-progress";
 import { useStudio } from "./studio-context";
+import { AccessibleModal, useConfirmDialog } from "./accessible-modal";
 
 export type RiderMicrophone = {
   id: string;
@@ -95,6 +96,7 @@ export function EventRiderEditor({
   onSaved,
 }: EventRiderEditorProps) {
   const { userId } = useStudio();
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [step, setStep] = useState(0);
   const [pa, setPa] = useState(rider?.pa ?? "");
   const [monitoring, setMonitoring] = useState(rider?.monitoring ?? "");
@@ -111,14 +113,6 @@ export function EventRiderEditor({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, onClose]);
   const workflowDraft = { step, pa, monitoring, backline, production, stageNotes, microphones };
   const { warning: draftWarning, clear: clearDraft } = useWorkflowDraft({
     key: userId ? `legalmusic-wizard-v1:riders:${userId}:${studioId}:${eventId}` : null,
@@ -236,7 +230,13 @@ export function EventRiderEditor({
 
   async function deleteRider() {
     if (!rider || !canDelete) return;
-    if (!window.confirm(`¿Eliminar el rider de «${eventName}» y sus micrófonos? Esta acción no se puede deshacer.`)) return;
+    const confirmed = await requestConfirm({
+      title: "Eliminar rider técnico",
+      description: `¿Eliminar el rider de «${eventName}» y sus micrófonos? Esta acción no se puede deshacer.`,
+      confirmLabel: "Eliminar rider",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setBusy(true);
     setError(null);
     try {
@@ -252,10 +252,14 @@ export function EventRiderEditor({
     }
   }
 
-  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
-    if (event.target === event.currentTarget && !busy) onClose();
-  }}>
-    <section className="workflow-editor workflow-editor-wide rider-editor" role="dialog" aria-modal="true" aria-labelledby="rider-editor-title">
+  return <>
+    <AccessibleModal
+      open
+      onClose={onClose}
+      closeDisabled={busy}
+      dialogClassName="workflow-editor workflow-editor-wide rider-editor"
+      labelledBy="rider-editor-title"
+    >
       <div className="editor-heading">
         <div><p className="eyebrow">{rider ? "EDITAR RIDER TÉCNICO" : "NUEVO RIDER TÉCNICO"}</p><h2 id="rider-editor-title">{eventName}</h2></div>
         <button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={onClose}>×</button>
@@ -266,7 +270,7 @@ export function EventRiderEditor({
           <h3>¿Qué necesita de PA y monitoreo?</h3>
           <p>Indica sistema principal, consola, monitores o mezclas de escenario.</p>
           <div className="editor-grid">
-            <label className="field-wide">PA / sistema de sonido<textarea autoFocus rows={4} maxLength={4000} value={pa} onChange={(event) => setPa(event.target.value)} placeholder="Sistema requerido, cobertura o consola…" /></label>
+            <label className="field-wide">PA / sistema de sonido<textarea rows={4} maxLength={4000} value={pa} onChange={(event) => setPa(event.target.value)} placeholder="Sistema requerido, cobertura o consola…" /></label>
             <label className="field-wide">Monitoreo<textarea rows={4} maxLength={4000} value={monitoring} onChange={(event) => setMonitoring(event.target.value)} placeholder="Monitores de piso, mezclas o in-ear…" /></label>
           </div>
         </div>}
@@ -286,13 +290,13 @@ export function EventRiderEditor({
         {step === 2 && <div className="wizard-content">
           <h3>¿Qué backline debe estar listo?</h3>
           <p>Especifica instrumentos, amplificadores, soportes u otro equipo.</p>
-          <label className="wizard-single-field">Backline<textarea autoFocus rows={6} maxLength={4000} value={backline} onChange={(event) => setBackline(event.target.value)} placeholder="Batería, amplificadores, stands…" /></label>
+          <label className="wizard-single-field">Backline<textarea rows={6} maxLength={4000} value={backline} onChange={(event) => setBackline(event.target.value)} placeholder="Batería, amplificadores, stands…" /></label>
         </div>}
         {step === 3 && <div className="wizard-content">
           <h3>¿Qué debe saber producción?</h3>
           <p>Incluye horarios de montaje, necesidades técnicas y notas de escenario.</p>
           <div className="editor-grid">
-            <label className="field-wide">Producción<textarea autoFocus rows={4} maxLength={4000} value={production} onChange={(event) => setProduction(event.target.value)} placeholder="Prueba de sonido, montaje, horarios…" /></label>
+            <label className="field-wide">Producción<textarea rows={4} maxLength={4000} value={production} onChange={(event) => setProduction(event.target.value)} placeholder="Prueba de sonido, montaje, horarios…" /></label>
             <label className="field-wide">Notas de escenario<textarea rows={4} maxLength={4000} value={stageNotes} onChange={(event) => setStageNotes(event.target.value)} placeholder="Distribución, accesos u observaciones…" /></label>
           </div>
         </div>}
@@ -319,6 +323,7 @@ export function EventRiderEditor({
             : <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : rider ? "Sí, guardar rider" : "Sí, crear rider"} <span aria-hidden="true">›</span></button>}
         </div>
       </form>
-    </section>
-  </div>;
+    </AccessibleModal>
+    {confirmDialog}
+  </>;
 }

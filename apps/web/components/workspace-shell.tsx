@@ -180,10 +180,16 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
     if (!mobileMenuOpen && !quickNavigationOpen && !guideOpen && !invitationsOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (guideOpen) {
+          setGuideOpen(false);
+          guideRef.current?.querySelector("button")?.focus();
+        }
+        if (invitationsOpen) {
+          setInvitationsOpen(false);
+          invitationsRef.current?.querySelector("button")?.focus();
+        }
         setMobileMenuOpen(false);
         setQuickNavigationOpen(false);
-        setGuideOpen(false);
-        setInvitationsOpen(false);
       }
     };
     const closeOnOutsideClick = (event: MouseEvent) => {

@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { roleLabels } from "@legalmusic/domain/access";
 import { createClient } from "../../lib/supabase/client";
+import { AccessibleModal } from "../../components/accessible-modal";
 
 type DirectoryKind = "studios" | "artists" | "accounts";
 type StatusFilter = "all" | "active" | "suspended";
@@ -684,14 +685,14 @@ export default function PlatformAdminPage() {
       </div>
 
       {pendingConfirm && (
-        <div className="platform-admin-modal-backdrop" role="presentation" onClick={() => setPendingConfirm(null)}>
-          <div
-            className="platform-admin-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="admin-confirm-title"
-            onClick={(event) => event.stopPropagation()}
-          >
+        <AccessibleModal
+          open
+          role="alertdialog"
+          backdropClassName="platform-admin-modal-backdrop"
+          dialogClassName="platform-admin-modal"
+          labelledBy="admin-confirm-title"
+          onClose={() => setPendingConfirm(null)}
+        >
             <h3 id="admin-confirm-title">{pendingConfirm.title}</h3>
             <p>{pendingConfirm.description}</p>
             <div className="platform-admin-modal-actions">
@@ -706,8 +707,7 @@ export default function PlatformAdminPage() {
                 {pendingConfirm.confirmLabel}
               </button>
             </div>
-          </div>
-        </div>
+        </AccessibleModal>
       )}
     </main>
   );

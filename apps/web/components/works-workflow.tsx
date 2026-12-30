@@ -15,6 +15,7 @@ import { useStudio } from "./studio-context";
 import { WorkAudioPanel } from "./work-audio-panel";
 import { WorksExcelImport } from "./works-excel-import";
 import { useCatalogAudioPlayer } from "./catalog-audio-player";
+import { AccessibleModal, useConfirmDialog } from "./accessible-modal";
 
 type Work = {
   id: string;
@@ -230,6 +231,7 @@ function percentValue(value: string) {
 
 export function WorksWorkflow() {
   const { activeStudio, userId } = useStudio();
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const canManageWorks = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const canDeleteWorks = Boolean(activeStudio && ["owner", "admin"].includes(activeStudio.role));
   const [works, setWorks] = useState<Work[]>([]);
@@ -415,15 +417,6 @@ export function WorksWorkflow() {
     setLoadingPlayWorkId(null);
   }, [activeStudio?.id, closePlayback]);
 
-  useEffect(() => {
-    if (!editorOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) setEditorOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editorOpen, busy]);
-
   useEffect(() => () => { playRequestId.current += 1; }, []);
 
   const loadPeople = useCallback(async () => {
@@ -587,7 +580,14 @@ export function WorksWorkflow() {
   }
 
   async function deleteWork(work: Work) {
-    if (!activeStudio || !window.confirm(`¿Eliminar «${work.title}»? Esta acción no se puede deshacer.`)) return;
+    if (!activeStudio) return;
+    const confirmed = await requestConfirm({
+      title: "Eliminar obra",
+      description: `¿Eliminar «${work.title}»? Esta acción no se puede deshacer.`,
+      confirmLabel: "Eliminar obra",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setError(null);
     setNotice(null);
     try {
@@ -964,8 +964,13 @@ export function WorksWorkflow() {
         </div>}
     </section>
 
-    {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
-      <section className="workflow-editor workflow-editor-wide works-editor" role="dialog" aria-modal="true" aria-labelledby="work-editor-title">
+    <AccessibleModal
+      open={editorOpen}
+      onClose={() => setEditorOpen(false)}
+      closeDisabled={busy}
+      dialogClassName="workflow-editor workflow-editor-wide works-editor"
+      labelledBy="work-editor-title"
+    >
         <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR OBRA" : "NUEVA OBRA"}</p><h2 id="work-editor-title">{editing ? `Editar: ${workSteps[step]}` : "Agregar obra"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" /></svg></button></div>
         <GuidedProgress steps={workSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} descriptions={workStepDescriptions} />
         <form className="editor-form" onSubmit={(event) => void saveWork(event)}>
@@ -973,7 +978,7 @@ export function WorksWorkflow() {
             {!editing && <><h3>¿Qué obra vas a registrar?</h3><p>Empieza por el título y la información principal para identificarla en tu catálogo.</p></>}
             {editing && <h3>Información principal</h3>}
             <div className="editor-grid">
-              <label className="field-wide">Título *<input required maxLength={240} value={draft.title} onChange={(event) => setDraftValue("title", event.target.value)} placeholder="Ej. Noche de estudio" autoFocus /></label>
+              <label className="field-wide">Título *<input required maxLength={240} value={draft.title} onChange={(event) => setDraftValue("title", event.target.value)} placeholder="Ej. Noche de estudio" /></label>
               <label>Título alternativo <small>Opcional (versión, remix o subtítulo)</small><input maxLength={240} value={draft.alternative_title ?? ""} onChange={(event) => setDraftValue("alternative_title", event.target.value)} /></label>
               <label>Estado<select value={draft.status} onChange={(event) => setDraftValue("status", event.target.value)}><option value="borrador">Borrador</option><option value="en_proceso">En proceso</option><option value="lanzada">Lanzada</option><option value="archivada">Archivada</option></select></label>
               <SelectOrCustom label="Tipo de obra" value={draft.work_type ?? ""} options={workTypes} onChange={(value) => setDraftValue("work_type", value)} />
@@ -1044,8 +1049,9 @@ export function WorksWorkflow() {
           </div>
           {draftWarning && !editing && <p className="access-message" role="status">{draftWarning}</p>}
         </form>
-      </section>
-    </div>}
+    </AccessibleModal>
+
+    {confirmDialog}
 
     {activeStudio && userId && canManageWorks && (
       <WorksExcelImport

@@ -5,6 +5,7 @@ import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
+import { useConfirmDialog } from "./accessible-modal";
 
 const bucket = "legalmusic-private";
 const maxFileSize = 25 * 1024 * 1024;
@@ -51,6 +52,7 @@ function readableSize(bytes: number) {
 
 export function ContractDocuments() {
   const { activeStudio, userId } = useStudio();
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [contracts, setContracts] = useState<ContractOption[]>([]);
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [contractId, setContractId] = useState("");
@@ -187,7 +189,14 @@ export function ContractDocuments() {
   }
 
   async function deleteDocument(document: DocumentRecord) {
-    if (!activeStudio || !window.confirm(`¿Eliminar «${document.file_name}»? Esta acción no se puede deshacer.`)) return;
+    if (!activeStudio) return;
+    const confirmed = await requestConfirm({
+      title: "Eliminar documento",
+      description: `¿Eliminar «${document.file_name}»? Esta acción no se puede deshacer.`,
+      confirmLabel: "Eliminar",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setError(null);
     setNotice(null);
     setBusy(true);
@@ -231,5 +240,6 @@ export function ContractDocuments() {
           : <button className="secondary-button" type="button" disabled={busy} onClick={() => void openDocument(document)}>Preparar acceso</button>}
         {(activeStudio?.role === "owner" || activeStudio?.role === "admin") && <button className="danger-button" type="button" disabled={busy} onClick={() => void deleteDocument(document)}>Eliminar</button>}
       </article>)}</div>}
+    {confirmDialog}
   </section>;
 }

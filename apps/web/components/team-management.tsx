@@ -5,6 +5,7 @@ import { roleLabels, type StudioRole } from "@legalmusic/domain/access";
 import { createClient } from "../lib/supabase/client";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
+import { useConfirmDialog } from "./accessible-modal";
 
 type TeamMember = {
   id: string;
@@ -43,6 +44,7 @@ function initials(member: TeamMember) {
 
 export function TeamManagement() {
   const { activeStudio, userId } = useStudio();
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const canManageTeam = Boolean(activeStudio && (activeStudio.role === "owner" || activeStudio.role === "admin"));
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -127,7 +129,13 @@ export function TeamManagement() {
   async function remove(member: TeamMember) {
     if (!activeStudio) return;
     const label = member.person_name || member.email || "esta persona";
-    if (!window.confirm(`¿Quitar a ${label} del estudio? Perderá el acceso de inmediato.`)) return;
+    const confirmed = await requestConfirm({
+      title: "Quitar del equipo",
+      description: `¿Quitar a ${label} del estudio? Perderá el acceso de inmediato.`,
+      confirmLabel: "Quitar acceso",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setWorkingId(member.id);
     setError(null);
     setNotice(null);
@@ -202,5 +210,6 @@ export function TeamManagement() {
         {assignableRoles.map((option) => <li key={option.value}><b>{roleLabels[option.value]}</b><span>{option.hint}</span></li>)}
       </ul>
     </details>
+    {confirmDialog}
   </section>;
 }

@@ -10,6 +10,7 @@ import { EventRiderEditor, type EventRider } from "./event-rider-editor";
 import { GuidedProgress } from "./guided-progress";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
+import { AccessibleModal, useConfirmDialog } from "./accessible-modal";
 
 type EventRecord = {
   id: string;
@@ -53,6 +54,7 @@ function localDateKey(date = new Date()) {
 
 export function EventsWorkflow() {
   const { activeStudio, userId } = useStudio();
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const activeStudioId = activeStudio?.id;
   const canWriteEvents = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const canDeleteEvents = Boolean(activeStudio && ["owner", "admin"].includes(activeStudio.role));
@@ -166,20 +168,6 @@ export function EventsWorkflow() {
     setRiderEvent(null);
     setMessageEvent(null);
   }, [activeStudio?.id]);
-
-  useEffect(() => {
-    if (!editorOpen && !messageEvent) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (messageEvent) {
-        setMessageEvent(null);
-        return;
-      }
-      if (editorOpen && !busy) setEditorOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editorOpen, messageEvent, busy]);
 
   const loadPeople = useCallback(async () => {
     if (!activeStudio || peopleLoaded) return;
@@ -363,9 +351,12 @@ export function EventsWorkflow() {
 
   async function deleteEvent(event: EventRecord) {
     if (!activeStudio || !canDeleteEvents) return;
-    const confirmed = window.confirm(
-      `¿Eliminar «${event.name}»? También se eliminarán sus relaciones con obras y cualquier rider asociado. Esta acción no se puede deshacer.`,
-    );
+    const confirmed = await requestConfirm({
+      title: "Eliminar evento",
+      description: `¿Eliminar «${event.name}»? También se eliminarán sus relaciones con obras y cualquier rider asociado. Esta acción no se puede deshacer.`,
+      confirmLabel: "Eliminar evento",
+      tone: "danger",
+    });
     if (!confirmed) return;
     setBusy(true);
     setError(null);
@@ -525,18 +516,23 @@ export function EventsWorkflow() {
       </div>
     </section>
 
-    {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setEditorOpen(false); }}>
-      <section className="workflow-editor" role="dialog" aria-modal="true" aria-labelledby="event-editor-title">
+    <AccessibleModal
+      open={editorOpen}
+      onClose={() => setEditorOpen(false)}
+      closeDisabled={busy}
+      dialogClassName="workflow-editor"
+      labelledBy="event-editor-title"
+    >
         <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR EVENTO" : "NUEVO EVENTO"}</p><h2 id="event-editor-title">{editing ? "Editar evento" : "Agregar evento"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
         <GuidedProgress steps={eventSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} descriptions={eventStepDescriptions} />
         <form className="editor-form" onSubmit={(event) => void saveEvent(event)}>
           {step === 0 && <div className="wizard-content"><h3>¿Qué evento vas a agendar?</h3><p>Indica el nombre y la fecha. La hora se puede completar después.</p><div className="editor-grid">
-            <label className="field-wide">Nombre del evento *<input required maxLength={240} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Ej. Showcase de lanzamiento" autoFocus /></label>
+            <label className="field-wide">Nombre del evento *<input required maxLength={240} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Ej. Showcase de lanzamiento" /></label>
             <label>Fecha<input type="date" required value={draft.event_date} onChange={(event) => setDraft({ ...draft, event_date: event.target.value })} /></label>
             <label>Hora<input type="time" value={draft.show_time} onChange={(event) => setDraft({ ...draft, show_time: event.target.value })} /></label>
           </div></div>}
           {step === 1 && <div className="wizard-content"><h3>¿Dónde y con quién?</h3><p>El lugar, contacto y notas son opcionales.</p><div className="editor-grid">
-            <label className="field-wide">Lugar<input autoFocus maxLength={240} value={draft.venue} onChange={(event) => setDraft({ ...draft, venue: event.target.value })} /></label>
+            <label className="field-wide">Lugar<input maxLength={240} value={draft.venue} onChange={(event) => setDraft({ ...draft, venue: event.target.value })} /></label>
             <label className="field-wide">Contacto<select value={draft.person_id} onChange={(event) => setDraft({ ...draft, person_id: event.target.value })}><option value="">Sin contacto</option>{people.map((person) => <option value={person.id} key={person.id}>{person.display_name}</option>)}</select></label>
             <label className="field-wide">Notas<textarea rows={3} maxLength={4000} value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} /></label>
           </div></div>}
@@ -554,8 +550,7 @@ export function EventsWorkflow() {
           </div>
           {draftWarning && !editing && <p className="access-message" role="status">{draftWarning}</p>}
         </form>
-      </section>
-    </div>}
+    </AccessibleModal>
 
     {riderEvent && activeStudio && <EventRiderEditor
       studioId={activeStudio.id}
@@ -572,13 +567,17 @@ export function EventsWorkflow() {
       }}
     />}
 
-    {messageEvent && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMessageEvent(null); }}>
-      <section className="workflow-editor message-editor" role="dialog" aria-modal="true" aria-labelledby="message-editor-title">
+    <AccessibleModal
+      open={Boolean(messageEvent)}
+      onClose={() => setMessageEvent(null)}
+      dialogClassName="workflow-editor message-editor"
+      labelledBy="message-editor-title"
+    >
         <div className="editor-heading"><div><p className="eyebrow">MENSAJE SIN ENVIAR</p><h2 id="message-editor-title">Revisa antes de abrir WhatsApp</h2></div><button className="close-button" type="button" aria-label="Cerrar" onClick={() => setMessageEvent(null)}>×</button></div>
         <p className="subheading">El mensaje solo se abrirá en WhatsApp después de que lo revises y pulses el botón.</p>
         <label className="message-field">Mensaje<textarea rows={6} value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} /></label>
         <div className="editor-footer"><button className="secondary-button" type="button" onClick={() => setMessageEvent(null)}>Cancelar</button><button className="primary-button" type="button" onClick={openWhatsApp}>Abrir WhatsApp <span aria-hidden="true">↗</span></button></div>
-      </section>
-    </div>}
+    </AccessibleModal>
+    {confirmDialog}
   </div>;
 }

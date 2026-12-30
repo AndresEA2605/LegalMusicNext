@@ -499,7 +499,15 @@ a { color: inherit; }
 .pagination { min-height: 60px; padding: 10px 18px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 15px; color: var(--muted); font-size: 10px; }
 .pagination .secondary-button { min-height: 30px; }
 .modal-backdrop { position: fixed; z-index: 20; inset: 0; padding: 22px; display: grid; place-items: center; background: #080a08b8; backdrop-filter: blur(7px); }
+.confirm-backdrop { z-index: 70; }
 .workflow-editor { width: min(100%, 680px); max-height: min(90vh, 900px); overflow: auto; padding: 24px; border: 1px solid var(--line-strong); border-radius: 22px; background: var(--surface); box-shadow: 0 28px 90px #0006; }
+.workflow-editor:focus { outline: none; }
+.confirm-dialog { width: min(100%, 440px); padding: 24px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); box-shadow: 0 28px 90px #0007; display: grid; gap: 18px; }
+.confirm-dialog:focus { outline: none; }
+.confirm-dialog-copy { display: grid; gap: 8px; }
+.confirm-dialog-copy h3 { margin: 0; font-size: 17px; letter-spacing: -.02em; color: var(--text); }
+.confirm-dialog-copy p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.confirm-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
 .workflow-editor-wide { width: min(100%, 840px); }
 .editor-heading { margin-bottom: 20px; display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
 .editor-heading .eyebrow { margin-bottom: 6px; }
@@ -6239,6 +6247,7 @@ a.dash-mov-row:hover {
 .platform-admin-text-button.is-danger { color: var(--danger); }
 .platform-admin-modal-backdrop { position: fixed; inset: 0; z-index: 60; padding: 20px; display: grid; place-items: center; background: rgba(0, 0, 0, .58); backdrop-filter: blur(4px); }
 .platform-admin-modal { width: min(100%, 420px); padding: 22px; border: 1px solid var(--line-strong); border-radius: 18px; background: var(--surface); box-shadow: 0 24px 60px var(--shadow); display: grid; gap: 12px; }
+.platform-admin-modal:focus { outline: none; }
 .platform-admin-modal h3 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
 .platform-admin-modal p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .platform-admin-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }

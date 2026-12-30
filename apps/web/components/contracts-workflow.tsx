@@ -11,6 +11,7 @@ import { whatsappProvider } from "../lib/integrations/messaging";
 import { GuidedProgress } from "./guided-progress";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
+import { AccessibleModal, useConfirmDialog } from "./accessible-modal";
 
 type Contract = {
   id: string;
@@ -211,6 +212,7 @@ function emptyDraftWithStructure(structure: ContractStructure): ContractDraft {
 
 export function ContractsWorkflow() {
   const { activeStudio, userId } = useStudio();
+  const { requestConfirm, confirmDialog } = useConfirmDialog();
   const canUpdateContracts = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
   const canDeleteContracts = Boolean(activeStudio && ["owner", "admin"].includes(activeStudio.role));
   const canManagePayments = Boolean(activeStudio && ["owner", "admin", "finance"].includes(activeStudio.role));
@@ -358,18 +360,6 @@ export function ContractsWorkflow() {
     setEditorOpen(false);
     setEditing(null);
   }, [activeStudio?.id]);
-
-  useEffect(() => {
-    if (!editorOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
-        setEditorOpen(false);
-        setError(null);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editorOpen, busy]);
 
   const loadPeople = useCallback(async () => {
     if (!activeStudio || peopleLoaded) return;
@@ -657,7 +647,14 @@ export function ContractsWorkflow() {
   }
 
   async function deleteContract(contract: Contract) {
-    if (!activeStudio || !window.confirm(`¿Eliminar «${contract.title}»? Esta acción no se puede deshacer.`)) return;
+    if (!activeStudio) return;
+    const confirmed = await requestConfirm({
+      title: "Eliminar contrato",
+      description: `¿Eliminar «${contract.title}»? Esta acción no se puede deshacer.`,
+      confirmLabel: "Eliminar contrato",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setError(null);
     setNotice(null);
     try {
@@ -995,8 +992,13 @@ export function ContractsWorkflow() {
       {(page > 0 || hasMore) && <nav className="pagination" aria-label="Paginación de contratos"><button className="secondary-button" type="button" disabled={page === 0 || loading} onClick={() => setPage((current) => current - 1)}>Anterior</button><span>Página {page + 1}</span><button className="secondary-button" type="button" disabled={!hasMore || loading} onClick={() => setPage((current) => current + 1)}>Siguiente</button></nav>}
     </section>
 
-    {editorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) closeEditor(); }}>
-      <section className="workflow-editor workflow-editor-wide" role="dialog" aria-modal="true" aria-labelledby="contract-editor-title">
+    <AccessibleModal
+      open={editorOpen}
+      onClose={closeEditor}
+      closeDisabled={busy}
+      dialogClassName="workflow-editor workflow-editor-wide"
+      labelledBy="contract-editor-title"
+    >
         <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR CONTRATO" : "NUEVO CONTRATO"}</p><h2 id="contract-editor-title">{editing ? `Editar: ${stepTitles[step]}` : stepTitles[step]}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={closeEditor}>×</button></div>
         <GuidedProgress
           steps={stepTitles}
@@ -1021,7 +1023,7 @@ export function ContractsWorkflow() {
               <button type="button" onClick={applyPreviousStructure}><b>Usar estructura anterior</b><small>Tipo, moneda y configuración del cobro</small></button>
             </div>}
             <div className="editor-grid">
-              <label className="field-wide">Nombre del proyecto *<input autoFocus required maxLength={240} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} placeholder="Ej. Producción EP Noche" /></label>
+              <label className="field-wide">Nombre del proyecto *<input required maxLength={240} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} placeholder="Ej. Producción EP Noche" /></label>
               <label className="field-wide">Contraparte <small>Opcional — puedes vincular a una persona o empresa existente</small>
                 <select value={draft.person_id ?? ""} onChange={(event) => updateDraft("person_id", event.target.value || null)}>
                   <option value="">Elegir después</option>{people.map((person) => <option value={person.id} key={person.id}>{person.display_name}</option>)}
@@ -1043,7 +1045,7 @@ export function ContractsWorkflow() {
             <h3>¿Qué incluye y cuándo aplica?</h3>
             <p>Describe el alcance esencial y define las fechas de inicio y cierre del contrato.</p>
             <div className="editor-grid">
-              <label className="field-wide">Alcance del trabajo<textarea autoFocus rows={4} maxLength={4000} value={draft.description ?? ""} onChange={(event) => updateDraft("description", event.target.value)} placeholder="Ej. Producción, grabación, mezcla y entrega de 4 sencillos…" /></label>
+              <label className="field-wide">Alcance del trabajo<textarea rows={4} maxLength={4000} value={draft.description ?? ""} onChange={(event) => updateDraft("description", event.target.value)} placeholder="Ej. Producción, grabación, mezcla y entrega de 4 sencillos…" /></label>
               <label>Fecha de inicio <small>Opcional</small><input type="date" value={draft.start_date ?? ""} onChange={(event) => updateDraft("start_date", event.target.value)} /></label>
               <label>Fecha final del contrato <small>Necesaria para cuotas periódicas</small><input type="date" min={draft.start_date || undefined} value={draft.end_date ?? ""} onChange={(event) => updateDraft("end_date", event.target.value)} /></label>
             </div>
@@ -1055,7 +1057,7 @@ export function ContractsWorkflow() {
             <p>Indica el valor acordado y define si se cobra de una vez o en cuotas programadas.</p>
             {editing && <p className="schedule-edit-note">Editar el valor o el plan del contrato no modifica cuotas ya registradas anteriormente; puedes marcar cuotas pagadas desde la ficha del contrato.</p>}
             <div className="wizard-amount-fields">
-              <label>Valor total *<input autoFocus required type="number" min="0" step="0.01" value={draft.amount} onChange={(event) => updateDraft("amount", event.target.value)} placeholder="0" /></label>
+              <label>Valor total *<input required type="number" min="0" step="0.01" value={draft.amount} onChange={(event) => updateDraft("amount", event.target.value)} placeholder="0" /></label>
               <label>Moneda<select value={draft.currency} onChange={(event) => updateDraft("currency", event.target.value)}><option value="COP">COP · Peso colombiano</option><option value="USD">USD · Dólar estadounidense</option><option value="EUR">EUR · Euro</option><option value="MXN">MXN · Peso mexicano</option><option value="ARS">ARS · Peso argentino</option><option value="CLP">CLP · Peso chileno</option><option value="PEN">PEN · Sol peruano</option></select></label>
             </div>
             {!editing && (
@@ -1122,7 +1124,7 @@ export function ContractsWorkflow() {
               : <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : editing ? "Sí, guardar cambios" : "Sí, crear contrato"} <span aria-hidden="true">›</span></button>}
           </div>
         </form>
-      </section>
-    </div>}
+    </AccessibleModal>
+    {confirmDialog}
   </div>;
 }
