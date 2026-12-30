@@ -26,7 +26,7 @@ type MetadataRecord = Omit<DistributionMetadata, "presave_date"> & { presave_dat
 type DailyMetricRow = {
   id: string; metric_date: string; channel: string; spend: string; currency: string;
   followers: string; streams: string; listeners: string; presaves: string; clicks: string;
-  attributed_revenue: string; notes: string; support_reference: string; isNew?: boolean;
+  attributed_revenue: string; notes: string; support_reference: string; isNew?: boolean; dirty?: boolean;
 };
 type PostLaunchReport = {
   id: string; studio_id: string; work_id: string; updated_at: string;
@@ -39,7 +39,7 @@ type PostLaunchReport = {
 type IncomeSource = "streaming" | "collecting_society" | "sync" | "shows" | "merch" | "youtube" | "other";
 type IncomeEntry = {
   id: string; source: IncomeSource; period_start: string; period_end: string; received_at: string;
-  amount: string; currency: string; status: "expected" | "pending" | "received"; notes: string; isNew?: boolean;
+  amount: string; currency: string; status: "expected" | "pending" | "received"; notes: string; isNew?: boolean; dirty?: boolean;
 };
 type ReleaseReview = { id: string; status: "pending" | "approved"; approved_by: string | null; approved_at: string | null; notes: string; updated_at: string };
 const incomeSourceLabels: Record<IncomeSource, string> = {
@@ -466,7 +466,7 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
     const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
     setDailyMetrics((current) => [{
       id: `new-${crypto.randomUUID()}`, metric_date: localDate, channel: "General", spend: "0", currency: "COP",
-      followers: "0", streams: "0", listeners: "0", presaves: "0", clicks: "0", attributed_revenue: "0", notes: "", support_reference: "", isNew: true,
+      followers: "0", streams: "0", listeners: "0", presaves: "0", clicks: "0", attributed_revenue: "0", notes: "", support_reference: "", isNew: true, dirty: true,
     }, ...current]);
     setDailyMetricsError(null);
   }
@@ -474,7 +474,7 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
   function updateDailyMetric(id: string, patch: Partial<DailyMetricRow>) {
     if (!canEdit) return;
     invalidateReleaseReviewLocally();
-    setDailyMetrics((current) => current.map((row) => row.id === id ? { ...row, ...patch } : row));
+    setDailyMetrics((current) => current.map((row) => row.id === id ? { ...row, ...patch, dirty: true } : row));
     setDailyMetricsError(null);
   }
 
@@ -585,14 +585,14 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
     if (!canEdit) return;
     setIncomeEntries((current) => [{
       id: `new-${crypto.randomUUID()}`, source: "streaming", period_start: "", period_end: "", received_at: "",
-      amount: "0", currency: "COP", status: "expected", notes: "", isNew: true,
+      amount: "0", currency: "COP", status: "expected", notes: "", isNew: true, dirty: true,
     }, ...current]);
     setIncomeError(null);
   }
 
   function updateIncomeEntry(id: string, patch: Partial<IncomeEntry>) {
     if (!canEdit) return;
-    setIncomeEntries((current) => current.map((entry) => entry.id === id ? { ...entry, ...patch } : entry));
+    setIncomeEntries((current) => current.map((entry) => entry.id === id ? { ...entry, ...patch, dirty: true } : entry));
     setIncomeError(null);
   }
 
@@ -686,6 +686,21 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
     setDirty(true);
     setSaveError(null);
   }
+
+  const unsavedMetricCount = dailyMetrics.filter((row) => row.isNew || row.dirty).length;
+  const unsavedIncomeCount = incomeEntries.filter((entry) => entry.isNew || entry.dirty).length;
+  const pendingManualSavesCount = unsavedMetricCount + unsavedIncomeCount;
+  const hasAnyUnsavedChanges = dirty || metadataDirty || reportDirty || pendingManualSavesCount > 0;
+
+  useEffect(() => {
+    if (!hasAnyUnsavedChanges) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasAnyUnsavedChanges]);
 
   const lastSavedLabel = plan?.updated_at
     ? new Date(plan.updated_at).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })
@@ -875,11 +890,13 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
               </section>}
 
               {activeStep === 7 && <section className="prelaunch-checklist-card prelaunch-daily-card">
-                <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE 7 · MÉTRICAS DE LANZAMIENTO</p><h2>Seguimiento diario de métricas y gasto</h2><p>Registra resultados por fecha y canal; el costo por resultado se calcula automáticamente para orientar los ajustes de pauta.</p></div>{canEdit && <button type="button" className="primary-button" onClick={addDailyMetric}>＋ Agregar registro</button>}</div>
+                <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE 7 · MÉTRICAS DE LANZAMIENTO</p><h2>Seguimiento diario de métricas y gasto</h2><p>Registra resultados por fecha y canal; el costo por resultado se calcula automáticamente. Cada fila se guarda por separado con su botón «Guardar».</p></div>{canEdit && <button type="button" className="primary-button" onClick={addDailyMetric}>＋ Agregar registro</button>}</div>
                 {!canEdit && <p className="prelaunch-readonly-note">Puedes consultar el seguimiento. El equipo del estudio registra y ajusta estos datos.</p>}
                 {dailyMetricsError && <p className="prelaunch-save-error" role="alert">{dailyMetricsError}</p>}
                 <div className="prelaunch-metrics-list">
-                  {dailyMetrics.map((row) => <article className="prelaunch-metric-row" key={row.id}>
+                  {dailyMetrics.map((row) => {
+                    const rowDirty = Boolean(row.isNew || row.dirty);
+                    return <article className={`prelaunch-metric-row ${rowDirty ? "is-dirty" : ""}`} key={row.id}>
                     <div className="prelaunch-metric-inputs">
                       <label>Fecha<input disabled={!canEdit} required type="date" value={row.metric_date} onChange={(event) => updateDailyMetric(row.id, { metric_date: event.target.value })} /></label>
                       <label>Canal<input disabled={!canEdit} required maxLength={120} value={row.channel} onChange={(event) => updateDailyMetric(row.id, { channel: event.target.value })} placeholder="TikTok, Instagram…" /></label>
@@ -899,9 +916,17 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
                       <span><small>Por stream</small><b>{costPer(row.spend, row.streams, row.currency)}</b></span>
                       <span><small>Por pre-save</small><b>{costPer(row.spend, row.presaves, row.currency)}</b></span>
                       <span><small>Por clic</small><b>{costPer(row.spend, row.clicks, row.currency)}</b></span>
-                      {canEdit && <button className="secondary-button" type="button" disabled={savingMetricId === row.id} onClick={() => void saveDailyMetric(row)}>{savingMetricId === row.id ? "Guardando…" : row.isNew ? "Guardar registro" : "Guardar cambios"}</button>}
+                      {canEdit && (
+                        <div className="prelaunch-row-actions">
+                          <span className={`prelaunch-row-state ${rowDirty ? "is-dirty" : "is-saved"}`}>
+                            {rowDirty ? "Sin guardar" : "Guardado"}
+                          </span>
+                          <button className={rowDirty ? "primary-button" : "secondary-button"} type="button" disabled={savingMetricId === row.id} onClick={() => void saveDailyMetric(row)}>{savingMetricId === row.id ? "Guardando…" : row.isNew ? "Guardar registro" : "Guardar cambios"}</button>
+                        </div>
+                      )}
                     </div>
-                  </article>)}
+                  </article>;
+                  })}
                   {dailyMetrics.length === 0 && <p className="prelaunch-readonly-note">Todavía no hay registros. Durante la semana de lanzamiento, agrega uno por canal y día.</p>}
                 </div>
               </section>}
@@ -940,10 +965,12 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
               </section>}
 
               {activeStep === 8 && <section className="prelaunch-checklist-card prelaunch-income-card">
-                <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE 8 · MAPA DE INGRESOS Y REGALÍAS</p><h2>Registra ingresos y cobros</h2><p>Separa lo esperado, pendiente y recibido por fuente para dar seguimiento a regalías y otras entradas.</p></div>{canEdit && <button type="button" className="primary-button" onClick={addIncomeEntry}>＋ Agregar ingreso</button>}</div>
+                <div className="prelaunch-section-heading"><div><p className="eyebrow">FASE 8 · MAPA DE INGRESOS Y REGALÍAS</p><h2>Registra ingresos y cobros</h2><p>Separa lo esperado, pendiente y recibido por fuente. Cada ingreso se guarda por separado con su botón «Guardar».</p></div>{canEdit && <button type="button" className="primary-button" onClick={addIncomeEntry}>＋ Agregar ingreso</button>}</div>
                 {incomeError && <p className="prelaunch-save-error" role="alert">{incomeError}</p>}
                 <div className="prelaunch-income-map">{[...incomeBySource.entries()].length === 0 ? <p className="prelaunch-readonly-note">El mapa se completa al registrar ingresos.</p> : [...incomeBySource.entries()].map(([key, totals]) => <article key={key}><small>{key}</small><b>Recibido: {totals.currency} {totals.received.toFixed(2)}</b><span>Pendiente / esperado: {totals.currency} {totals.pending.toFixed(2)}</span></article>)}</div>
-                <div className="prelaunch-income-list">{incomeEntries.map((entry) => <article className="prelaunch-income-row" key={entry.id}>
+                <div className="prelaunch-income-list">{incomeEntries.map((entry) => {
+                  const entryDirty = Boolean(entry.isNew || entry.dirty);
+                  return <article className={`prelaunch-income-row ${entryDirty ? "is-dirty" : ""}`} key={entry.id}>
                   <label>Fuente<select disabled={!canEdit} value={entry.source} onChange={(event) => updateIncomeEntry(entry.id, { source: event.target.value as IncomeSource })}>{Object.entries(incomeSourceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
                   <label>Inicio del periodo<input disabled={!canEdit} type="date" value={entry.period_start} onChange={(event) => updateIncomeEntry(entry.id, { period_start: event.target.value })} /></label>
                   <label>Fin del periodo<input disabled={!canEdit} type="date" value={entry.period_end} onChange={(event) => updateIncomeEntry(entry.id, { period_end: event.target.value })} /></label>
@@ -952,8 +979,16 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
                   <label>Moneda<input disabled={!canEdit} maxLength={3} value={entry.currency} onChange={(event) => updateIncomeEntry(entry.id, { currency: event.target.value.toUpperCase().slice(0, 3) })} /></label>
                   <label>Estado<select disabled={!canEdit} value={entry.status} onChange={(event) => updateIncomeEntry(entry.id, { status: event.target.value as IncomeEntry["status"] })}><option value="expected">Esperado</option><option value="pending">Pendiente</option><option value="received">Recibido</option></select></label>
                   <label className="prelaunch-income-notes">Notas<input disabled={!canEdit} maxLength={1500} value={entry.notes} onChange={(event) => updateIncomeEntry(entry.id, { notes: event.target.value })} placeholder="Distribuidora, periodo de regalías, comprobante…" /></label>
-                  {canEdit && <button className="secondary-button" type="button" disabled={savingIncomeId === entry.id} onClick={() => void saveIncomeEntry(entry)}>{savingIncomeId === entry.id ? "Guardando…" : entry.isNew ? "Guardar ingreso" : "Guardar cambios"}</button>}
-                </article>)}</div>
+                  {canEdit && (
+                    <div className="prelaunch-row-actions">
+                      <span className={`prelaunch-row-state ${entryDirty ? "is-dirty" : "is-saved"}`}>
+                        {entryDirty ? "Sin guardar" : "Guardado"}
+                      </span>
+                      <button className={entryDirty ? "primary-button" : "secondary-button"} type="button" disabled={savingIncomeId === entry.id} onClick={() => void saveIncomeEntry(entry)}>{savingIncomeId === entry.id ? "Guardando…" : entry.isNew ? "Guardar ingreso" : "Guardar cambios"}</button>
+                    </div>
+                  )}
+                </article>;
+                })}</div>
               </section>}
 
               {activeStep === 10 && <section className="prelaunch-checklist-card prelaunch-release-review">
@@ -974,7 +1009,13 @@ export function PrelaunchWorkspace({ workId }: Readonly<{ workId: string }>) {
 
                   <nav className="prelaunch-step-navigation" aria-label="Navegación entre pasos">
                     <button type="button" className="secondary-button" disabled={activeStep === 1} onClick={() => setActiveStep((step) => Math.max(1, step - 1))}>← Anterior</button>
-                    <span>{saving || metadataSaving || reportSaving ? "Guardando cambios…" : "El progreso se conserva automáticamente"}</span>
+                    <span className={pendingManualSavesCount > 0 ? "prelaunch-nav-pending" : undefined}>
+                      {saving || metadataSaving || reportSaving
+                        ? "Guardando cambios…"
+                        : pendingManualSavesCount > 0
+                          ? `${pendingManualSavesCount} ${pendingManualSavesCount === 1 ? "fila con cambios sin guardar" : "filas con cambios sin guardar"} — pulsa «Guardar» en cada fila.`
+                          : "El progreso del plan y checklist se guarda automáticamente"}
+                    </span>
                     <button type="button" className="primary-button" disabled={activeStep === 10} onClick={() => setActiveStep((step) => Math.min(10, step + 1))}>{activeStep === 9 ? "Ir a revisión final" : "Siguiente paso"} <span aria-hidden="true">→</span></button>
                   </nav>
                   <p className="prelaunch-footer-note">Este espacio pertenece al estudio <b>{studioName}</b> y solo es visible para el equipo y los artistas participantes.</p>

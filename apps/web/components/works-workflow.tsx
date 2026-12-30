@@ -873,7 +873,7 @@ export function WorksWorkflow() {
             }}
           />
           <div className="record-actions">
-            {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`} target="_blank" rel="noopener noreferrer">Modo de prelanzamiento <span aria-hidden="true">↗</span></Link>}
+            {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`}>Modo de prelanzamiento <span aria-hidden="true">→</span></Link>}
             {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button>}
             {canDeleteWorks && <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>}
           </div>
