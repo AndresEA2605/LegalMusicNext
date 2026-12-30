@@ -231,6 +231,7 @@ function percentValue(value: string) {
 export function WorksWorkflow() {
   const { activeStudio, userId } = useStudio();
   const canManageWorks = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
+  const canDeleteWorks = Boolean(activeStudio && ["owner", "admin"].includes(activeStudio.role));
   const [works, setWorks] = useState<Work[]>([]);
   const [signedWorkIds, setSignedWorkIds] = useState<Set<string>>(new Set());
   const [contractTitlesByWork, setContractTitlesByWork] = useState<Map<string, string[]>>(new Map());
@@ -873,8 +874,8 @@ export function WorksWorkflow() {
           />
           <div className="record-actions">
             {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`} target="_blank" rel="noopener noreferrer">Modo de prelanzamiento <span aria-hidden="true">↗</span></Link>}
-            <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button>
-            <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>
+            {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button>}
+            {canDeleteWorks && <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>}
           </div>
         </div>}
       </article>
@@ -886,7 +887,7 @@ export function WorksWorkflow() {
       <div><p className="eyebrow">CATÁLOGO MUSICAL</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Tu repertorio separado por firma, código ISRC y etapa de proceso.</p></div>
       <div className="works-heading-actions">
         {canManageWorks && <button className="secondary-button" type="button" onClick={() => { setError(null); setNotice(null); setExcelOpen(true); }}>⇧ Importar Excel</button>}
-        <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button>
+        {canManageWorks && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button>}
       </div>
     </div>
     <section className="workflow-panel works-panel" aria-label="Catálogo de obras">
@@ -942,7 +943,7 @@ export function WorksWorkflow() {
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
       {loading ? <LoadingState label="Cargando tu catálogo…" rows={4} />
-        : filteredWorks.length === 0 ? <div className="works-empty-state"><span className="works-empty-art" aria-hidden="true">♫</span><p className="eyebrow">{hasActiveFilters ? "SIN RESULTADOS" : "EMPIEZA TU CATÁLOGO"}</p><h2>{hasActiveFilters ? "No encontramos obras con esos filtros" : "Tu música merece un buen catálogo"}</h2><p>{hasActiveFilters ? "Prueba otro nombre o limpia alguno de los filtros." : "Registra canciones, créditos y porcentajes, o sube un Excel con tu catálogo."}</p>{hasActiveFilters ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Ver todas las obras</button> : <div className="works-empty-actions">{canManageWorks && <button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>⇧ Importar Excel</button>}<button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button></div>}</div>
+        : filteredWorks.length === 0 ? <div className="works-empty-state"><span className="works-empty-art" aria-hidden="true">♫</span><p className="eyebrow">{hasActiveFilters ? "SIN RESULTADOS" : "EMPIEZA TU CATÁLOGO"}</p><h2>{hasActiveFilters ? "No encontramos obras con esos filtros" : "Tu música merece un buen catálogo"}</h2><p>{hasActiveFilters ? "Prueba otro nombre o limpia alguno de los filtros." : "Registra canciones, créditos y porcentajes, o sube un Excel con tu catálogo."}</p>{hasActiveFilters ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Ver todas las obras</button> : canManageWorks ? <div className="works-empty-actions"><button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>⇧ Importar Excel</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button></div> : null}</div>
         : <div className="works-sections-stack" aria-live="polite">
           {workSections.map((section) => (
             <section className="works-group-section" key={section.id} aria-label={section.label}>
@@ -1008,7 +1009,7 @@ export function WorksWorkflow() {
               : people.length === 0 ? <p className="inline-hint">Primero agrega personas al directorio. <Link href="/people">Ir a Artistas ↗</Link></p>
               : participants.length === 0 ? <p className="inline-hint">Todavía no hay participantes vinculados. Puedes continuar sin participantes o agregar uno ahora.</p>
               : <div className="participant-list">{participants.map((participant, index) => <div className="participant-card" key={`${participant.person_id}-${index}`}>
-                <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => removeParticipant(index)}>Ã—</button></div>
+                <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => removeParticipant(index)}>×</button></div>
                 <RoleChoices label="Roles en esta obra" options={participantRoles} value={participant.roles.split(",").map((role) => role.trim()).filter(Boolean)} onChange={(roles) => updateParticipant(index, { roles: roles.join(", ") })} />
                 <div className="share-grid">{([
                   ["composition_percentage", "Composición"], ["lyrics_percentage", "Letra"],

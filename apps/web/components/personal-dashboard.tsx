@@ -209,13 +209,19 @@ function PersonalPaymentsList({ payments }: Readonly<{ payments: PersonalPayment
     return totals;
   }, {});
 
+  function csvSafeCell(value: string) {
+    const trimmedStart = value.replace(/^[\uFEFF\s]+/, "");
+    const safe = /^[=+\-@\t\r]/.test(trimmedStart) ? `'${value}` : value;
+    return `"${safe.replaceAll('"', '""')}"`;
+  }
+
   function exportPayments() {
     const header = ["Estudio", "Contrato", "Concepto", "Valor", "Moneda", "Fecha prevista", "Estado", "Fecha de pago", "Método", "Notas"];
     const values = payments.map((payment) => [
       payment.studioName, payment.contractTitle, payment.concept, formatMoney(payment.amountMinor, payment.currency),
       payment.currency, payment.dueDate, payment.status, payment.paidAt ?? "", payment.paymentMethod ?? "", payment.notes ?? "",
     ]);
-    const csv = [header, ...values].map((row) => row.map((field) => `"${field.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const csv = [header, ...values].map((row) => row.map(csvSafeCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;

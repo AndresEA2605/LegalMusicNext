@@ -212,6 +212,7 @@ function emptyDraftWithStructure(structure: ContractStructure): ContractDraft {
 export function ContractsWorkflow() {
   const { activeStudio, userId } = useStudio();
   const canUpdateContracts = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
+  const canDeleteContracts = Boolean(activeStudio && ["owner", "admin"].includes(activeStudio.role));
   const canManagePayments = Boolean(activeStudio && ["owner", "admin", "finance"].includes(activeStudio.role));
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [contractPayments, setContractPayments] = useState<Record<string, ContractPaymentRow[]>>({});
@@ -874,7 +875,7 @@ export function ContractsWorkflow() {
   return <div className="contracts-workflow">
     <div className="welcome-row">
       <div><p className="eyebrow">ACUERDOS DEL ESTUDIO</p><h1>Contratos<span className="period">.</span></h1><p className="subheading">Acuerdos, vigencias, cuotas y documentos en un solo lugar.</p></div>
-      <button className="primary-button" type="button" onClick={startCreate}>Nuevo contrato <span aria-hidden="true">＋</span></button>
+      {canUpdateContracts && <button className="primary-button" type="button" onClick={startCreate}>Nuevo contrato <span aria-hidden="true">＋</span></button>}
     </div>
 
     <section className="workflow-panel contracts-panel" aria-label="Portafolio de contratos">
@@ -895,7 +896,7 @@ export function ContractsWorkflow() {
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
       {loading ? <LoadingState label="Cargando contratos…" rows={4} />
-        : contracts.length === 0 ? <div className="contracts-empty"><span className="contracts-empty-mark" aria-hidden="true">◇</span><p className="eyebrow">{searchQuery || statusFilter ? "SIN RESULTADOS" : "PORTAFOLIO VACÍO"}</p><h2>{searchQuery || statusFilter ? "No encontramos ese contrato" : "Empieza con tu primer acuerdo"}</h2><p>{searchQuery || statusFilter ? "Prueba otro nombre o limpia los filtros para volver a ver todos tus contratos." : "Registra la contraparte, el alcance y las condiciones de pago. Podrás revisar las cuotas desde cada contrato."}</p>{searchQuery || statusFilter ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setSearchQuery(""); setStatusFilter(""); }}>Ver todos los contratos</button> : <button className="primary-button" type="button" onClick={startCreate}>Crear primer contrato <span aria-hidden="true">＋</span></button>}</div>
+        : contracts.length === 0 ? <div className="contracts-empty"><span className="contracts-empty-mark" aria-hidden="true">◇</span><p className="eyebrow">{searchQuery || statusFilter ? "SIN RESULTADOS" : "PORTAFOLIO VACÍO"}</p><h2>{searchQuery || statusFilter ? "No encontramos ese contrato" : "Empieza con tu primer acuerdo"}</h2><p>{searchQuery || statusFilter ? "Prueba otro nombre o limpia los filtros para volver a ver todos tus contratos." : "Registra la contraparte, el alcance y las condiciones de pago. Podrás revisar las cuotas desde cada contrato."}</p>{searchQuery || statusFilter ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setSearchQuery(""); setStatusFilter(""); }}>Ver todos los contratos</button> : canUpdateContracts ? <button className="primary-button" type="button" onClick={startCreate}>Crear primer contrato <span aria-hidden="true">＋</span></button> : null}</div>
         : <div className="contracts-grid" aria-live="polite">{contracts.map((contract) => {
           const payments = contractPayments[contract.id];
           const isLoadingPayments = paymentsLoadingId === contract.id;
@@ -982,11 +983,11 @@ export function ContractsWorkflow() {
                 </button>
               </div>}
               <div className="record-actions contract-expanded-actions">
-                <button type="button" className="secondary-button" onClick={() => startEdit(contract)}>Editar</button>
+                {canUpdateContracts && <button type="button" className="secondary-button" onClick={() => startEdit(contract)}>Editar</button>}
                 <button type="button" className="secondary-button" disabled={sharingContractId !== null} onClick={() => void shareContractPdf(contract)}>
                   {sharingContractId === contract.id ? "Preparando PDF…" : "Enviar PDF por WhatsApp"}
                 </button>
-                <button type="button" className="danger-button" onClick={() => void deleteContract(contract)}>Eliminar</button>
+                {canDeleteContracts && <button type="button" className="danger-button" onClick={() => void deleteContract(contract)}>Eliminar</button>}
               </div>
             </div>}
           </article>;

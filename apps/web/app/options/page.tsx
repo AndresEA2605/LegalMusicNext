@@ -26,6 +26,7 @@ export default function OptionsPage() {
     try {
       const { error } = await createClient().auth.signOut();
       if (error) throw error;
+      try { window.localStorage.removeItem("legalmusic-active-studio-v1"); } catch { /* ignore */ }
       window.location.assign("/access");
     } catch (error) {
       setSignOutError(error instanceof Error ? error.message : "No se pudo cerrar la sesión. Inténtalo de nuevo.");

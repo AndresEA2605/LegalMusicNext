@@ -192,6 +192,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
 
   async function signOutFromError() {
     await createClient().auth.signOut({ scope: "local" }).catch(() => undefined);
+    try { window.localStorage.removeItem("legalmusic-active-studio-v1"); } catch { /* ignore */ }
     window.location.assign("/access");
   }
 

@@ -7,7 +7,45 @@ type LoginBody = {
   password?: unknown;
 };
 
+const WINDOW_MS = 5 * 60_000;
+const MAX_ATTEMPTS_PER_IP = 30;
+const MAX_ATTEMPTS_PER_USER_IP = 10;
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function getClientIp(request: NextRequest) {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0].trim();
+  return request.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+function consumeAttempt(key: string, limit: number): boolean {
+  const now = Date.now();
+  if (loginAttempts.size > 2000) {
+    for (const [entryKey, entry] of loginAttempts) {
+      if (entry.resetAt <= now) loginAttempts.delete(entryKey);
+    }
+    while (loginAttempts.size > 2000) {
+      const oldest = loginAttempts.keys().next().value;
+      if (!oldest) break;
+      loginAttempts.delete(oldest);
+    }
+  }
+  const existing = loginAttempts.get(key);
+  if (!existing || existing.resetAt <= now) {
+    loginAttempts.set(key, { count: 1, resetAt: now + WINDOW_MS });
+    return true;
+  }
+  if (existing.count >= limit) return false;
+  existing.count += 1;
+  return true;
+}
+
 export async function POST(request: NextRequest) {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== request.nextUrl.origin) {
+    return NextResponse.json({ error: "Solicitud no válida." }, { status: 403 });
+  }
+
   let body: LoginBody;
   try {
     body = await request.json() as LoginBody;
@@ -19,6 +57,14 @@ export async function POST(request: NextRequest) {
   const password = typeof body.password === "string" ? body.password : "";
   if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username) || password.length < 1 || password.length > 256) {
     return NextResponse.json({ error: "El usuario o la contraseña no coinciden." }, { status: 401 });
+  }
+
+  const ip = getClientIp(request);
+  if (!consumeAttempt(`ip:${ip}`, MAX_ATTEMPTS_PER_IP) || !consumeAttempt(`user:${ip}:${username}`, MAX_ATTEMPTS_PER_USER_IP)) {
+    return NextResponse.json(
+      { error: "Se hicieron demasiados intentos. Espera unos minutos y vuelve a intentarlo." },
+      { status: 429 },
+    );
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

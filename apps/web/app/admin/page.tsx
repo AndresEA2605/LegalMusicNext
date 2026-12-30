@@ -217,6 +217,7 @@ export default function PlatformAdminPage() {
       setBusyAction("");
       return;
     }
+    try { window.localStorage.removeItem("legalmusic-active-studio-v1"); } catch { /* ignore */ }
     window.location.assign("/access");
   }
 

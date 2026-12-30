@@ -213,6 +213,7 @@ function isEmptyPersonDraft(value: PersonWorkflowDraft) {
 export function PeopleWorkflow() {
   const { activeStudio, userId } = useStudio();
   const canManagePeople = Boolean(activeStudio && ["owner", "admin", "production"].includes(activeStudio.role));
+  const canDeletePeople = Boolean(activeStudio && ["owner", "admin"].includes(activeStudio.role));
   const [people, setPeople] = useState<Person[]>([]);
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<PeopleDirectorySummary>({ people: 0, with_works: 0, with_contracts: 0, new_this_month: 0 });
@@ -596,7 +597,12 @@ export function PeopleWorkflow() {
       {person.tax_id && <p><b>NIT:</b> {person.tax_id}</p>}
       {person.legal_representative && <p><b>Representante legal:</b> {person.legal_representative}</p>}
       {person.notes && <p><b>Notas:</b> {person.notes}</p>}
-      <div className="record-actions"><button type="button" className="secondary-button" onClick={() => startEdit(person)}>Editar</button><button type="button" className="danger-button" onClick={() => void deletePerson(person)}>Eliminar</button></div>
+      {(canManagePeople || canDeletePeople) && (
+        <div className="record-actions">
+          {canManagePeople && <button type="button" className="secondary-button" onClick={() => startEdit(person)}>Editar</button>}
+          {canDeletePeople && <button type="button" className="danger-button" onClick={() => void deletePerson(person)}>Eliminar</button>}
+        </div>
+      )}
     </div>;
   }
 
@@ -637,7 +643,7 @@ export function PeopleWorkflow() {
             <span aria-hidden="true">⇧</span> Extraer desde Excel
           </button>
         )}
-        <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>
+        {canManagePeople && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>}
       </div>
     </div>
     {!loading && !error && (
@@ -691,7 +697,7 @@ export function PeopleWorkflow() {
       {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
       {loading ? <LoadingState label="Cargando personas…" rows={4} />
-        : people.length === 0 ? <div className="workflow-state"><span className="module-icon" aria-hidden="true">◉</span><h2>{hasFilters ? "No hay coincidencias" : "Tu directorio empieza aquí"}</h2><p>{hasFilters ? "Prueba con otro nombre, rol o tipo de contacto." : "Agrega contactos para vincularlos con obras y contratos."}</p>{!hasFilters && <button className="secondary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar la primera persona" : "Continuar borrador"}</button>}</div>
+        : people.length === 0 ? <div className="workflow-state"><span className="module-icon" aria-hidden="true">◉</span><h2>{hasFilters ? "No hay coincidencias" : "Tu directorio empieza aquí"}</h2><p>{hasFilters ? "Prueba con otro nombre, rol o tipo de contacto." : "Agrega contactos para vincularlos con obras y contratos."}</p>{!hasFilters && canManagePeople && <button className="secondary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar la primera persona" : "Continuar borrador"}</button>}</div>
         : view === "list" ? <div className="record-list people-roster-list" aria-live="polite">{people.map(renderPersonRow)}</div>
         : groupedByName ? <div className="roster-groups" aria-live="polite">{groups.map(([letter, group]) => <section className="roster-group" key={letter} aria-label={`Contactos con ${letter}`}>
           <div className="roster-group-heading"><span aria-hidden="true">{letter}</span><small>{group.length}</small></div>

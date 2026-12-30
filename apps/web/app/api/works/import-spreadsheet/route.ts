@@ -16,6 +16,61 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const maxColumns = 60;
+const maxZipEntries = 300;
+const maxUncompressedXlsxBytes = 25 * 1024 * 1024;
+
+function assertSafeXlsxArchive(buffer: ArrayBuffer) {
+  const bytes = Buffer.from(buffer);
+  if (bytes.length < 22 || bytes.readUInt32LE(0) !== 0x04034b50) {
+    throw new Error("El archivo .xlsx no es un paquete Excel válido.");
+  }
+
+  const searchStart = Math.max(0, bytes.length - 65_557);
+  let eocdOffset = -1;
+  for (let offset = bytes.length - 22; offset >= searchStart; offset -= 1) {
+    if (bytes.readUInt32LE(offset) === 0x06054b50) {
+      eocdOffset = offset;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new Error("El archivo .xlsx tiene una estructura dañada o incompleta.");
+  }
+
+  const totalEntries = bytes.readUInt16LE(eocdOffset + 10);
+  const centralDirSize = bytes.readUInt32LE(eocdOffset + 12);
+  const centralDirOffset = bytes.readUInt32LE(eocdOffset + 16);
+  if (
+    totalEntries === 0xffff
+    || centralDirSize === 0xffffffff
+    || centralDirOffset === 0xffffffff
+    || totalEntries > maxZipEntries
+    || centralDirOffset + centralDirSize > bytes.length
+  ) {
+    throw new Error("El archivo Excel excede el límite seguro de contenido permitido.");
+  }
+
+  let cursor = centralDirOffset;
+  let totalUncompressed = 0;
+  for (let entry = 0; entry < totalEntries; entry += 1) {
+    if (cursor + 46 > bytes.length || bytes.readUInt32LE(cursor) !== 0x02014b50) {
+      throw new Error("El archivo .xlsx contiene encabezados inválidos.");
+    }
+    const compressedSize = bytes.readUInt32LE(cursor + 20);
+    const uncompressedSize = bytes.readUInt32LE(cursor + 24);
+    const nameLen = bytes.readUInt16LE(cursor + 28);
+    const extraLen = bytes.readUInt16LE(cursor + 30);
+    const commentLen = bytes.readUInt16LE(cursor + 32);
+    if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff) {
+      throw new Error("El archivo Excel excede el límite seguro de tamaño al descomprimir.");
+    }
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > maxUncompressedXlsxBytes) {
+      throw new Error("El archivo Excel excede el límite seguro de tamaño al descomprimir (25 MB).");
+    }
+    cursor += 46 + nameLen + extraLen + commentLen;
+  }
+}
 
 function jsonError(message: string, status: number) {
   return NextResponse.json(
@@ -280,8 +335,11 @@ export async function POST(request: NextRequest) {
       return jsonError("Formato no compatible. Sube un archivo Excel (.xlsx) o CSV.", 400);
     }
 
+    const rawBuffer = await file.arrayBuffer();
+    assertSafeXlsxArchive(rawBuffer);
+
     const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(await file.arrayBuffer());
+    await workbook.xlsx.load(rawBuffer);
 
     const sheetsWithData = workbook.worksheets.filter((sheet) => sheet.rowCount > 0);
     if (sheetsWithData.length === 0) {

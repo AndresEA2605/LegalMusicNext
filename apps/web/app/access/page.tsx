@@ -97,6 +97,11 @@ export default function AccessPage() {
     if (/user_profiles_username_key|duplicate key.*username/i.test(description)) {
       return "Ese nombre de usuario ya está en uso. Elige otro.";
     }
+    if (/database error saving new user/i.test(description)) {
+      return accountType === "collaborator"
+        ? "No se pudo crear la cuenta. Ese nombre de usuario ya puede estar en uso; prueba con otro."
+        : "No se pudo registrar la cuenta en este momento. Verifica tus datos e inténtalo de nuevo.";
+    }
     if (/password.*(least|characters)|weak password/i.test(description)) {
       return "Usa una contraseña de al menos 8 caracteres.";
     }
