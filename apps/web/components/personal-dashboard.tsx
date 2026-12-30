@@ -12,6 +12,7 @@ import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
 import { CollaboratorInvitationList } from "./collaborator-invitations";
 import { useCatalogAudioPlayer } from "./catalog-audio-player";
+import { WorkPlaybackIndicator } from "./work-playback-indicator";
 
 type PersonalDashboardView = "overview" | "works" | "contracts" | "payments" | "events";
 
@@ -334,6 +335,7 @@ function PersonalWorksList({ works }: Readonly<{ works: PersonalWork[] }>) {
           >
             {isLoadingThis ? "…" : isPlayingThis ? "Ⅱ" : "▶"}
           </button>
+          <WorkPlaybackIndicator studioId={work.studioId} workId={work.workId} audioDriveUrl={work.audioDriveUrl} />
         </div>
 
         {isOpen && (

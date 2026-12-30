@@ -46,16 +46,28 @@ export async function GET(
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return statusResponse("unknown", "Inicia sesión para comprobar el audio.", 401);
 
-  const { data: work, error: workError } = await supabase.from("works")
-    .select("audio_drive_url")
-    .eq("studio_id", studioId)
-    .eq("id", workId)
-    .maybeSingle();
-  if (workError) return statusResponse("unknown", "No se pudo comprobar el audio.", 500);
-  if (!work) return statusResponse("unknown", "No tienes acceso a esta obra.", 404);
+  const { data: access, error: accessError } = await supabase.rpc("get_work_audio_access", {
+    target_work_id: workId,
+    target_file_id: null,
+  });
+  if (accessError) {
+    return statusResponse(
+      "unknown",
+      accessError.code === "42501" ? "No tienes acceso a esta obra." : "No se pudo comprobar el audio.",
+      accessError.code === "42501" ? 404 : 500,
+    );
+  }
+  if (typeof access !== "object" || access === null || Array.isArray(access)) {
+    return statusResponse("unknown", "No tienes acceso a esta obra.", 404);
+  }
+  const work = access as Record<string, unknown>;
+  if (work.studio_id !== studioId) {
+    return statusResponse("unknown", "No tienes acceso a esta obra.", 404);
+  }
 
   try {
-    const driveLink = work.audio_drive_url ? parseDriveAudioLink(work.audio_drive_url) : null;
+    const rawDriveUrl = typeof work.audio_drive_url === "string" ? work.audio_drive_url : null;
+    const driveLink = rawDriveUrl ? parseDriveAudioLink(rawDriveUrl) : null;
     if (driveLink) {
       const response = process.env.GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON_BASE64
         ? await streamPrivateDriveAudio(driveLink.fileId, "bytes=0-0")
@@ -68,23 +80,12 @@ export async function GET(
       return statusResponse(status, deniedMessage(result.status, result.isAudio));
     }
 
-    const { data: links, error: linksError } = await supabase.from("file_works")
-      .select("files!inner(id, storage_path, media_type, created_at)")
-      .eq("studio_id", studioId)
-      .eq("work_id", workId)
-      .like("files.media_type", "audio/%")
-      .order("created_at", { referencedTable: "files", ascending: false })
-      .limit(1);
-    if (linksError) return statusResponse("unknown", "No se pudo comprobar el audio.", 500);
-    const file = (links ?? [])
-      .map((link) => Array.isArray(link.files) ? link.files[0] : link.files)
-      .filter((candidate) => candidate && typeof candidate.media_type === "string" && candidate.media_type.startsWith("audio/"))
-      .sort((left, right) => String(right.created_at ?? "").localeCompare(String(left.created_at ?? "")))[0];
-    if (!file) return statusResponse("unavailable", "Esta obra no tiene un audio vinculado.");
+    const storagePath = typeof work.storage_path === "string" ? work.storage_path : null;
+    if (!storagePath) return statusResponse("unavailable", "Esta obra no tiene un audio vinculado.");
 
     const { data: signedFile, error: signedUrlError } = await supabase.storage
       .from("legalmusic-private")
-      .createSignedUrl(file.storage_path, 60);
+      .createSignedUrl(storagePath, 60);
     if (signedUrlError || !signedFile?.signedUrl) {
       return statusResponse("unavailable", "El archivo de audio no está disponible en el almacenamiento.");
     }
