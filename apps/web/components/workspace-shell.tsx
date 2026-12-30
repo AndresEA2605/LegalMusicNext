@@ -54,6 +54,24 @@ function friendlyRole(role: string | undefined): string {
   return (roleLabels as Record<string, string>)[role] ?? role;
 }
 
+function srgbChannelLuminance(channel255: number): number {
+  const c = channel255 / 255;
+  return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+function relativeLuminance(hex: string): number {
+  const red = srgbChannelLuminance(Number.parseInt(hex.slice(1, 3), 16));
+  const green = srgbChannelLuminance(Number.parseInt(hex.slice(3, 5), 16));
+  const blue = srgbChannelLuminance(Number.parseInt(hex.slice(5, 7), 16));
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrastRatio(lumA: number, lumB: number): number {
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 export function WorkspaceShell({ children }: Readonly<{ children: React.ReactNode }>) {
   return <StudioProvider><CatalogAudioPlayerProvider><WorkspaceChrome>{children}</WorkspaceChrome></CatalogAudioPlayerProvider></StudioProvider>;
 }
@@ -112,10 +130,11 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
     const accent = /^#[0-9a-f]{6}$/i.test(studioBranding.accentColor) && studioBranding.accentColor.toLowerCase() !== "#191d18"
       ? studioBranding.accentColor
       : "#1b695e";
-    const red = Number.parseInt(primary.slice(1, 3), 16) / 255;
-    const green = Number.parseInt(primary.slice(3, 5), 16) / 255;
-    const blue = Number.parseInt(primary.slice(5, 7), 16) / 255;
-    const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    const luminance = relativeLuminance(primary);
+    const darkInk = "#081614";
+    const contrastWithDark = contrastRatio(luminance, relativeLuminance(darkInk));
+    const contrastWithWhite = contrastRatio(luminance, 1);
+    const inkColor = contrastWithDark >= contrastWithWhite ? darkInk : "#ffffff";
     root.setProperty("--lime", primary);
     root.setProperty("--lime-deep", `color-mix(in srgb, ${primary} 72%, #0b2621)`);
     if (resolved === "light") {
@@ -127,7 +146,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
         ? `color-mix(in srgb, ${primary} 80%, white)`
         : `color-mix(in srgb, ${primary} 64%, white)`);
     }
-    root.setProperty("--ink", luminance > 0.54 ? "#10211d" : "#ffffff");
+    root.setProperty("--ink", inkColor);
     root.setProperty("--accent-surface", resolved === "light"
       ? `color-mix(in srgb, ${primary} 15%, transparent)`
       : `color-mix(in srgb, ${primary} 18%, transparent)`);
@@ -230,7 +249,9 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   }
 
   return (
-    <main className="workspace">
+    <>
+      <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
+      <main className="workspace">
       <aside className={`sidebar ${isCollaborator ? "sidebar-collaborator" : ""}`}>
         <Link className="brand" href="/" aria-label="LegalMusic, inicio"><LegalMusicMark /><span>legal<span className="brand-light">music</span></span></Link>
         <p className="nav-label">{isCollaborator ? "TU ESPACIO" : "ESTUDIO"}</p>
@@ -349,10 +370,13 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
             <span aria-hidden="true">{quickNavigationOpen ? "×" : "+"}</span>
           </button>
         </div>
-        {isCollaborator
-          ? pathname === "/" ? <PersonalDashboard /> : collaboratorAllowedPaths.has(pathname) ? children : <PersonalDashboard />
-          : children}
+        <div id="main-content" className="workspace-main-content" tabIndex={-1}>
+          {isCollaborator
+            ? pathname === "/" ? <PersonalDashboard /> : collaboratorAllowedPaths.has(pathname) ? children : <PersonalDashboard />
+            : children}
+        </div>
       </section>
     </main>
+    </>
   );
 }

@@ -241,7 +241,7 @@ export default function AccessPage() {
     <main className="auth-stage">
       <header className="auth-topbar">
         <Link className="brand auth-brand" href="/">
-          <span className="brand-mark">L</span>
+          <span className="brand-mark" aria-hidden="true">L</span>
           <span>legal<span className="brand-light">music</span></span>
         </Link>
         <button
@@ -277,7 +277,6 @@ export default function AccessPage() {
             <label className="auth-input-row">
               <span className="auth-field-icon" aria-hidden="true">⚿</span>
               <input
-                autoFocus
                 required
                 minLength={8}
                 type="password"
@@ -317,7 +316,11 @@ export default function AccessPage() {
       ) : (
         <section className={`auth-card ${isSignUp ? "auth-card-signup" : ""}`} aria-label="Acceso a LegalMusic">
           {/* Panel de Iniciar Sesión / Recuperar */}
-          <div className={`auth-form-pane auth-signin-pane ${isSignUp ? "auth-pane-hidden" : ""}`}>
+          <div
+            className={`auth-form-pane auth-signin-pane ${isSignUp ? "auth-pane-hidden" : ""}`}
+            aria-hidden={isSignUp}
+            inert={isSignUp}
+          >
             {isReset ? (
               <form className="auth-form" onSubmit={(event) => void submitReset(event)}>
                 <h1>Recuperar Acceso</h1>
@@ -325,7 +328,6 @@ export default function AccessPage() {
                 <label className="auth-input-row">
                   <span className="auth-field-icon" aria-hidden="true">✉</span>
                   <input
-                    autoFocus
                     required
                     type="email"
                     autoComplete="email"
@@ -360,7 +362,6 @@ export default function AccessPage() {
                 <label className="auth-input-row">
                   <span className="auth-field-icon" aria-hidden="true">✉</span>
                   <input
-                    autoFocus={!isSignUp}
                     required
                     type="text"
                     autoComplete="username"
@@ -412,7 +413,11 @@ export default function AccessPage() {
           </div>
 
           {/* Panel de Registrarse */}
-          <div className={`auth-form-pane auth-signup-pane ${!isSignUp ? "auth-pane-hidden" : ""}`}>
+          <div
+            className={`auth-form-pane auth-signup-pane ${!isSignUp ? "auth-pane-hidden" : ""}`}
+            aria-hidden={!isSignUp}
+            inert={!isSignUp}
+          >
             <form className="auth-form" onSubmit={(event) => void submitSignUp(event)}>
               <h1>Registrarse</h1>
               <div className="auth-role-tabs" role="radiogroup" aria-label="Tipo de cuenta">
