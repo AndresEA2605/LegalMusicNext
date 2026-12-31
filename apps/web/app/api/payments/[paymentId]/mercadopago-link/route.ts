@@ -1,0 +1,83 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "../../../../../lib/supabase/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function jsonError(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+export async function POST(_request: NextRequest, context: { params: Promise<{ paymentId: string }> }) {
+  const { paymentId } = await context.params;
+  const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
+  if (!accessToken) return jsonError("MERCADOPAGO_ACCESS_TOKEN no está configurado.", 500);
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return jsonError("No autorizado.", 401);
+
+  const { data: payment, error } = await supabase
+    .from("payments")
+    .select("id, studio_id, contract_id, concept, amount_minor, currency, status, due_date, contracts(title, person_id, people(display_name))")
+    .eq("id", paymentId)
+    .maybeSingle();
+  if (error) return jsonError(error.message, 400);
+  if (!payment) return jsonError("Cuota no encontrada.", 404);
+
+  // Permission check: must be able to manage finances in studio
+  const { data: membership } = await supabase.from("studio_memberships")
+    .select("role")
+    .eq("studio_id", payment.studio_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const role = (membership as { role?: string } | null)?.role;
+  if (!role || !["owner", "admin", "manager"].includes(role)) {
+    // owner/admin/manager can manage finances; keep simple
+    // also allow if role has manage_finances via RPC-less simple check
+    if (role !== "owner" && role !== "admin" && role !== "manager") return jsonError("No tienes permiso para generar links de pago.", 403);
+  }
+
+  if (payment.status === "paid" || payment.status === "cancelled") {
+    return jsonError("La cuota ya no está pendiente.", 400);
+  }
+
+  const contract = Array.isArray((payment as any).contracts) ? (payment as any).contracts[0] : (payment as any).contracts;
+  const person = contract?.people ? (Array.isArray(contract.people) ? contract.people[0] : contract.people) : null;
+  const title = `Cuota: ${payment.concept} - ${contract?.title ?? "Contrato"}`;
+  const unitPrice = Number(payment.amount_minor) / 100;
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` || "http://localhost:3000";
+
+  const prefRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      items: [{ id: payment.id, title: title.slice(0, 256), quantity: 1, unit_price: unitPrice, currency_id: payment.currency || "COP" }],
+      external_reference: `payment:${payment.id}`,
+      statement_descriptor: "LEGALMUSIC",
+      back_urls: {
+        success: `${appUrl}/contracts`,
+        failure: `${appUrl}/contracts`,
+        pending: `${appUrl}/contracts`,
+      },
+      auto_return: "approved",
+      metadata: { payment_id: payment.id, studio_id: payment.studio_id, contract_title: contract?.title ?? null, person_name: person?.display_name ?? null },
+    }),
+  });
+
+  const pref = await prefRes.json().catch(() => ({}));
+  if (!prefRes.ok) {
+    return jsonError((pref as any)?.message || "Mercado Pago no pudo crear el link de pago.", 502);
+  }
+
+  const link = process.env.MERCADOPAGO_ENV === "production" ? (pref as any).init_point : ((pref as any).sandbox_init_point || (pref as any).init_point);
+  const reference = String((pref as any).id ?? "");
+
+  const { error: updateError } = await supabase.from("payments").update({ payment_link: link, payment_reference: reference }).eq("id", payment.id).eq("studio_id", payment.studio_id);
+  if (updateError) return jsonError(updateError.message, 400);
+
+  return NextResponse.json({ link, reference }, { headers: { "Cache-Control": "private, no-store" } });
+}

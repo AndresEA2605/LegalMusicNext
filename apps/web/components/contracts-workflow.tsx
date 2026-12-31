@@ -57,6 +57,9 @@ type ContractPaymentRow = {
   due_date: string;
   status: string;
   paid_at: string | null;
+  payment_link: string | null;
+  payment_reference: string | null;
+  reminder_sent_at: string | null;
 };
 type ContractStructure = Pick<ContractDraft, "contract_type" | "currency" | "payment_frequency" | "installment" | "first_installment" | "custom_days_input">;
 type ContractWorkflowDraft = { draft: ContractDraft; step: number };
@@ -753,7 +756,7 @@ export function ContractsWorkflow() {
     let rows = contractPayments[contract.id];
     if (!rows) {
       const { data, error } = await createClient().from("payments")
-        .select("id, concept, due_date, amount_minor, currency, status, paid_at")
+        .select("id, concept, due_date, amount_minor, currency, status, paid_at, payment_link, payment_reference, reminder_sent_at")
         .eq("studio_id", activeStudio?.id ?? "")
         .eq("contract_id", contract.id)
         .order("due_date", { ascending: true });
@@ -791,7 +794,7 @@ export function ContractsWorkflow() {
     let rows = contractPayments[contract.id];
     if (!rows) {
       const { data, error } = await createClient().from("payments")
-        .select("id, concept, due_date, amount_minor, currency, status, paid_at")
+        .select("id, concept, due_date, amount_minor, currency, status, paid_at, payment_link, payment_reference, reminder_sent_at")
         .eq("studio_id", activeStudio?.id ?? "")
         .eq("contract_id", contract.id)
         .order("due_date", { ascending: true });
@@ -904,6 +907,46 @@ export function ContractsWorkflow() {
       setNotice(`Cuota «${payment.concept}» marcada como pagada.`);
     } catch (updateError) {
       setError(errorMessage(updateError, "No se pudo marcar la cuota como pagada."));
+    } finally {
+      setMarkingPaymentId(null);
+    }
+  }
+
+  async function generatePaymentLink(contract: Contract, payment: ContractPaymentRow) {
+    setMarkingPaymentId(payment.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/payments/${payment.id}/mercadopago-link`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data as any).error || "No se pudo generar el link de pago.");
+      const link = (data as any).link as string;
+      setContractPayments((current) => ({
+        ...current,
+        [contract.id]: (current[contract.id] ?? []).map((item) => item.id === payment.id ? { ...item, payment_link: link, payment_reference: (data as any).reference ?? item.payment_reference ?? null } : item),
+      }));
+      try { await navigator.clipboard.writeText(link); setNotice("Link de pago generado y copiado."); }
+      catch { setNotice("Link de pago generado."); }
+    } catch (cause) {
+      setError(errorMessage(cause, "No se pudo generar el link de pago."));
+    } finally {
+      setMarkingPaymentId(null);
+    }
+  }
+
+  async function sendPaymentReminderEmail(contract: Contract, payment: ContractPaymentRow) {
+    setMarkingPaymentId(payment.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/payments/${payment.id}/send-reminder`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data as any).error || "No se pudo enviar el recordatorio.");
+      setContractPayments((current) => ({
+        ...current,
+        [contract.id]: (current[contract.id] ?? []).map((item) => item.id === payment.id ? { ...item, reminder_sent_at: new Date().toISOString() } : item),
+      }));
+      setNotice("Recordatorio enviado por correo.");
+    } catch (cause) {
+      setError(errorMessage(cause, "No se pudo enviar el recordatorio por correo."));
     } finally {
       setMarkingPaymentId(null);
     }
@@ -1057,6 +1100,10 @@ export function ContractsWorkflow() {
                         <strong className="contract-payment-amount">{formatMoney(payment.amount_minor, payment.currency, 2)}</strong>
                         {payment.status !== "paid" && payment.status !== "cancelled" && (
                           <>
+                            {payment.payment_link
+                              ? <button type="button" className="secondary-button" onClick={() => { void navigator.clipboard.writeText(payment.payment_link!); setNotice("Link de pago copiado."); }}>Copiar link de pago</button>
+                              : <button type="button" className="secondary-button" disabled={markingPaymentId === payment.id} onClick={() => void generatePaymentLink(contract, payment)}>Generar link de pago</button>}
+                            <button type="button" className="secondary-button" disabled={markingPaymentId === payment.id} onClick={() => void sendPaymentReminderEmail(contract, payment)}>Enviar correo</button>
                             <button type="button" className="secondary-button contract-whatsapp-button" onClick={() => notifyPaymentByWhatsApp(contract, payment)}>
                               Notificar por WhatsApp
                             </button>
