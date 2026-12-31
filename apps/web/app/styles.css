@@ -8797,3 +8797,20 @@ button.dash-card-link { width: auto; color: var(--lime-soft); }
 .dash-board .dash-stack { gap: 22px; }
 .dash-hero-headline, .dash-recaudo-strip, .dash-hero-chart-block { padding-left: 4px; padding-right: 4px; }
 .dash-ops-pane .bento-segmented, .dash-ops-pane .quick-action-group, .dash-ops-pane .payable-form { margin-left: 4px; margin-right: 4px; }
+
+/* Global spacing pass */
+.content { padding-left: clamp(20px, 3vw, 44px); padding-right: clamp(20px, 3vw, 44px); }
+.dash-card, .workflow-panel, .works-panel, .onboarding-card, .dash-banner { padding: 24px !important; }
+.dash-card-head, .dash-section-head, .works-panel-heading, .welcome-row { margin-bottom: 20px; gap: 16px; }
+.dash-card-head > div, .dash-section-head > div, .works-panel-heading > div { display:grid; gap: 6px; }
+.dash-ops-unified-grid { gap: 20px !important; }
+.dash-ops-pane { padding: 20px !important; }
+.dash-mov-row, .dash-contract-row, .dash-event-row, .dash-triage-row, .work-list-item { padding-left: 12px !important; padding-right: 12px !important; }
+.dash-mov-list, .dash-contract-list, .dash-triage-list { gap: 4px; }
+.bento-segmented, .works-toolbar, .works-quick-summary { margin-bottom: 18px; }
+.bento-segmented { padding: 4px; gap: 6px; }
+.payable-form, .bento-payable-form { padding: 16px; margin: 12px 0 16px; gap: 14px; }
+.payable-form label, .bento-payable-form label { gap: 8px; }
+table th, table td { padding: 14px 12px; }
+.record-detail, .work-record-detail { padding: 20px !important; }
+.modal-body, .dialog-body { padding: 20px; }
