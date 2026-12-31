@@ -303,14 +303,11 @@ export function ArtistAnalytics() {
         {artists.map((artist) => <button key={artist.id} type="button" className={artist.id === selectedArtistId ? "selected" : ""} onClick={() => setSelectedArtistId(artist.id)}>{artist.name}<span>›</span></button>)}
       </aside>}
       <div className="artist-analytics-content">
-        {selectedArtist && <section className="artist-metrics-card">
-          <div className="section-heading"><div><h2>{selectedArtist.name}</h2><p>{artistWorks.length} {artistWorks.length === 1 ? "obra vinculada" : "obras vinculadas"} · {selectedReports.length} reportes disponibles</p></div></div>
-          {selectedReports.length > 0
-            ? <ArtistMetrics reports={selectedReports} />
-            : <p className="personal-muted">Todavía no hay métricas conectadas para este artista.</p>}
-        </section>}
         {isCollaborator && <section className="youtube-metrics-panel" aria-label="Tus métricas de YouTube">
-          <div className="section-heading"><div><h2>YouTube Analytics</h2><p>Conecta tu canal para consultar las métricas reales de tus perfiles.</p></div></div>
+          <div className="section-heading">
+            <div><h2>YouTube Analytics</h2><p>Conecta tu canal para consultar las métricas reales de los últimos 28 días.</p></div>
+            <span className="works-total"><b>{personalYoutubeArtists.filter((artist) => artist.connection.connected).length}</b><span>conectados</span></span>
+          </div>
           {youtubeLoading && <p className="personal-muted">Consultando tus canales…</p>}
           {youtubeError && <p className="form-error" role="alert">{youtubeError}</p>}
           {youtubeNotice && <p className="form-success" role="status">{youtubeNotice}</p>}
@@ -322,7 +319,7 @@ export function ArtistAnalytics() {
                 ? <span className="artist-connection-state">Requiere configuración</span>
                 : <button className="primary-button" type="button" disabled={youtubeBusy || youtubeLoading} onClick={() => void connectYoutube(artist.studioId, artist.personId)}>Conectar YouTube</button>}
             {artist.connection.connected && <>
-              <p className="youtube-channel-label">{artist.connection.accountName} - {artist.connection.metrics.startDate} a {artist.connection.metrics.endDate}</p>
+              <p className="youtube-channel-label">{artist.connection.accountName} · {artist.connection.metrics.startDate} a {artist.connection.metrics.endDate}</p>
               <div className="artist-metric-grid">{[["Vistas", artist.connection.metrics.views], ["Minutos vistos", artist.connection.metrics.watchMinutes], ["Suscriptores nuevos", artist.connection.metrics.subscribersGained], ["Me gusta", artist.connection.metrics.likes], ["Compartidos", artist.connection.metrics.shares]].map(([label, value]) => <div key={label}><small>{label}</small><strong>{numberLabel(Number(value))}</strong></div>)}</div>
             </>}
             {!artist.connection.connected && artist.connection.configured === false && (
@@ -330,6 +327,12 @@ export function ArtistAnalytics() {
             )}
           </article>)}
           {!youtubeLoading && personalYoutubeArtists.length === 0 && !youtubeError && <p className="personal-muted">No hay perfiles de artista vinculados a esta cuenta todavía.</p>}
+        </section>}
+        {selectedArtist && <section className="artist-metrics-card">
+          <div className="section-heading"><div><h2>{isCollaborator ? "Reportes de campañas" : selectedArtist.name}</h2><p>{artistWorks.length} {artistWorks.length === 1 ? "obra con reportes" : "obras con reportes"} · {selectedReports.length} {selectedReports.length === 1 ? "reporte disponible" : "reportes disponibles"}</p></div></div>
+          {selectedReports.length > 0
+            ? <ArtistMetrics reports={selectedReports} />
+            : <p className="personal-muted">Todavía no hay reportes de campañas publicados por el estudio para tus obras.</p>}
         </section>}
         {!isCollaborator && selectedArtist && activeStudio && <section className="youtube-metrics-panel" aria-label="Métricas de YouTube">
           <div className="section-heading"><div><h2>YouTube Analytics</h2><p>Datos privados del canal conectado por el artista.</p></div>
@@ -362,7 +365,7 @@ export function ArtistAnalytics() {
         </section>}
         <section className="artist-connections-card">
           <div className="section-heading"><div><h2>Conexiones de plataformas</h2><p>Disponibilidad de métricas oficiales y alternativas de importación.</p></div></div>
-          <div className="artist-platform-list">{platforms.map((platform) => {
+          <div className="artist-platform-list artist-platform-grid">{platforms.map((platform) => {
             const youtubeUnconfigured = isCollaborator
               ? personalYoutubeArtists.some((artist) => artist.connection.configured === false)
               : !youtubeConnection.connected && youtubeConnection.configured === false;

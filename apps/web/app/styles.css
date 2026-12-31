@@ -7683,3 +7683,112 @@ a.dash-mov-row:hover {
     margin-left: 0;
   }
 }
+
+/* --- Portal unificado del artista (Bento Inicio, Workflow Panels y Métricas) --- */
+.personal-studio-cards {
+  display: grid;
+  gap: 10px;
+}
+.personal-studio-row {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.personal-studio-row > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.personal-studio-row b {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.personal-studio-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.personal-inline-alert {
+  margin: 14px 28px 0;
+}
+.personal-contracts-grid {
+  padding: 18px 28px 26px;
+  display: grid;
+  gap: 12px;
+}
+.personal-contracts-grid .personal-contract-item {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+}
+.personal-payments-head-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.personal-payments-body {
+  padding: 20px 28px 26px;
+  display: grid;
+  gap: 16px;
+}
+.personal-payment-totals .is-overdue-amount {
+  color: var(--danger);
+}
+.personal-payment-totals .is-paid-amount {
+  color: var(--success);
+}
+.personal-payments-body .payment-priority-list {
+  display: grid;
+  gap: 10px;
+}
+.personal-payment-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--bg);
+}
+.personal-payment-card.is-overdue {
+  border-color: var(--danger-border);
+}
+.payment-priority-icon.paid {
+  border-color: var(--success-border);
+  background: var(--success-surface);
+  color: var(--success);
+}
+.personal-events-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.personal-events-grid-padded {
+  padding: 20px 22px 24px;
+}
+.artist-platform-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.collaborator-profile-page .studio-profile-jump-links {
+  margin-bottom: 16px;
+}
+@media (max-width: 760px) {
+  .personal-contracts-grid,
+  .personal-payments-body,
+  .personal-events-grid-padded {
+    padding: 14px;
+  }
+  .personal-inline-alert {
+    margin-inline: 14px;
+  }
+  .personal-events-overview,
+  .artist-platform-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

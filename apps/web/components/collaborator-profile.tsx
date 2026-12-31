@@ -96,9 +96,11 @@ export function CollaboratorProfile() {
   const [coverUrl, setCoverUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [requestStudioFilter, setRequestStudioFilter] = useState("");
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -181,6 +183,7 @@ export function CollaboratorProfile() {
       });
       if (saveError) throw saveError;
       setProfile((current) => ({ ...current, links }));
+      setDirty(false);
       setNotice("Perfil guardado. Solo lo ven los estudios vinculados a tu cuenta.");
     } catch (saveError) {
       setError(errorMessage(saveError, "No se pudo guardar el perfil."));
@@ -207,6 +210,7 @@ export function CollaboratorProfile() {
       const { data, error: urlError } = await supabase.storage.from("collaborator-files").createSignedUrl(path, 3600);
       if (urlError) throw urlError;
       setProfile((current) => ({ ...current, [field]: path }));
+      setDirty(true);
       if (field === "avatar_path") setAvatarUrl(data.signedUrl);
       else setCoverUrl(data.signedUrl);
       setNotice("Imagen cargada. Guarda el perfil para aplicar los cambios.");
@@ -256,23 +260,43 @@ export function CollaboratorProfile() {
     }
   }
 
+  const completenessChecks = [
+    Boolean(profile.artist_name.trim()),
+    Boolean(profile.bio.trim()),
+    Boolean(profile.avatar_path),
+    profile.roles.length > 0 || profile.genres.length > 0,
+    profile.links.some((link) => link.label && link.url),
+  ];
+  const completenessCount = completenessChecks.filter(Boolean).length;
+  const filteredRequests = requestStudioFilter
+    ? requests.filter((request) => request.studio_id === requestStudioFilter)
+    : requests;
+
   if (loading) return <div className="content"><LoadingState label="Cargando perfil artístico…" rows={4} /></div>;
 
   return <div className="content collaborator-profile-page">
     <div className="welcome-row">
-      <div><p className="eyebrow">TU ESPACIO ARTÍSTICO</p><h1>Mi perfil<span className="period">.</span></h1><p className="subheading">Personaliza tu presencia y gestiona tu trabajo con tus estudios.</p></div>
+      <div><p className="eyebrow">TU ESPACIO ARTÍSTICO</p><h1>Mi perfil<span className="period">.</span></h1><p className="subheading">Personaliza tu presencia pública para tus estudios, documentos privados e historial de conversaciones.</p></div>
       <div className="artist-heading-actions">
-        <span className="artist-visibility-badge"><span aria-hidden="true">◉</span> Solo tus estudios</span>
-        <button className="primary-button" type="submit" form="artist-profile-form" disabled={saving || uploading}>{saving ? "Guardando…" : "Guardar cambios"}</button>
+        <span className="artist-visibility-badge"><span aria-hidden="true">◉</span> {completenessCount}/5 completo</span>
+        <button className="primary-button" type="submit" form="artist-profile-form" disabled={saving || uploading}>
+          {saving ? "Guardando…" : dirty ? "Guardar cambios *" : "Guardar cambios"}
+        </button>
       </div>
     </div>
+
+    <nav className="studio-profile-jump-links" aria-label="Secciones de mi perfil">
+      <a href="#identity"><b>1. Identidad</b><span>Portada, bio y enlaces</span></a>
+      <a href="#documents"><b>2. Documentos</b><span>{documents.length} {documents.length === 1 ? "archivo" : "archivos"}</span></a>
+      <a href="#requests"><b>3. Conversaciones</b><span>{requests.length} {requests.length === 1 ? "hilo" : "hilos"}</span></a>
+    </nav>
 
     {error && <section className="dashboard-state" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void load()}>Reintentar</button></section>}
     {notice && <p className="access-message" role="status">{notice}</p>}
 
-    <section className="personal-section artist-profile-card">
-      <div className="section-heading"><div><h2>Identidad artística</h2><p>Tu información profesional. Los datos legales de los estudios no se publican.</p></div></div>
-      <form id="artist-profile-form" className="editor-form artist-profile-form" onSubmit={(event) => void saveProfile(event)}>
+    <section className="personal-section artist-profile-card" id="identity">
+      <div className="section-heading"><div><h2>Identidad artística</h2><p>Tu información profesional visible únicamente para los estudios donde participas.</p></div></div>
+      <form id="artist-profile-form" className="editor-form artist-profile-form" onChange={() => setDirty(true)} onSubmit={(event) => void saveProfile(event)}>
         <div className="artist-profile-hero">
           <div className="artist-cover-preview" style={{ backgroundImage: coverUrl ? `linear-gradient(90deg, rgba(0,0,0,.4), transparent), url("${coverUrl}")` : `linear-gradient(135deg, color-mix(in srgb, ${profile.primary_color} 23%, var(--surface)), var(--surface))` }}>
             {!coverUrl && <div className="artist-cover-empty">
@@ -315,10 +339,21 @@ export function CollaboratorProfile() {
     </section>
 
     <section className="personal-section" id="requests">
-      <div className="section-heading"><div><h2>Mis conversaciones</h2><p>Solicitudes enviadas y mensajes de tus estudios.</p></div></div>
-      {requests.length === 0
-        ? <p className="personal-muted">{studios.length ? "Aún no has enviado consultas. Usa el botón de mensajes en la barra superior para iniciar una conversación." : "Cuando aceptes una invitación a un estudio, podrás iniciar una conversación desde la barra superior."}</p>
-        : <div className="artist-request-list">{requests.map((request) => <article className="artist-request-card" key={request.id}>
+      <div className="section-heading">
+        <div><h2>Mis conversaciones</h2><p>Solicitudes enviadas, reportes de pago y mensajes con tus estudios.</p></div>
+        {studios.length > 1 && (
+          <label className="filter-label">
+            <span>Estudio</span>
+            <select value={requestStudioFilter} onChange={(event) => setRequestStudioFilter(event.target.value)}>
+              <option value="">Todos ({requests.length})</option>
+              {studios.map((studio) => <option key={studio.studioId} value={studio.studioId}>{studio.studioName}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      {filteredRequests.length === 0
+        ? <p className="personal-muted">{studios.length ? "Aún no tienes consultas en esta vista. Usa el botón de mensajes en la barra superior para iniciar una conversación." : "Cuando aceptes una invitación a un estudio, podrás iniciar una conversación desde la barra superior."}</p>
+        : <div className="artist-request-list">{filteredRequests.map((request) => <article className="artist-request-card" key={request.id}>
         <div className="artist-request-heading"><b>{collaboratorRequestTypes.find(([value]) => value === request.request_type)?.[1] ?? "Solicitud"}</b><span className={`artist-request-status artist-request-${request.status}`}>{requestStatuses[request.status] ?? request.status}</span></div>
         <p>{request.message}</p><small>{studios.find((studio) => studio.studioId === request.studio_id)?.studioName ?? "Estudio"} · {new Date(request.created_at).toLocaleDateString("es-CO")}</small>
         {userId && <CollaboratorRequestThread requestId={request.id} initialMessage={request.message} legacyResponse={request.response} currentUserId={userId} viewer="artist" />}

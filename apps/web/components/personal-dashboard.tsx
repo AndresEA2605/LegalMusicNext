@@ -811,6 +811,19 @@ function PersonalContractsList({
       .toLocaleLowerCase("es")
       .includes(normalizedQuery);
   }), [normalizedQuery, snapshot.contracts, statusFilter, studioFilter]);
+  const hasContractFilters = Boolean(query || statusFilter || studioFilter);
+
+  const contractStats = useMemo(() => {
+    let active = 0;
+    let draft = 0;
+    let completed = 0;
+    for (const contract of snapshot.contracts) {
+      if (contract.status === "firmado" || contract.status === "en_ejecucion") active += 1;
+      else if (contract.status === "borrador") draft += 1;
+      else if (contract.status === "completado") completed += 1;
+    }
+    return { total: snapshot.contracts.length, active, draft, completed };
+  }, [snapshot.contracts]);
 
   async function toggleDetails(contractId: string) {
     if (expandedId === contractId) {
@@ -876,34 +889,76 @@ function PersonalContractsList({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <section className="personal-section">
-    <div className="section-heading"><div><h2>Contratos asociados a tu perfil</h2><p>Consulta vigencia, cuotas, documentos y reporta pagos o cambios directo al estudio</p></div><span className="personal-result-count">{filteredContracts.length}</span></div>
+  return <section className="workflow-panel works-panel personal-contracts-panel" aria-label="Contratos asociados">
+    <div className="works-panel-heading">
+      <div>
+        <p className="eyebrow">ACUERDOS Y DOCUMENTOS</p>
+        <h2>Tus contratos</h2>
+        <p>Consulta vigencia, calendario de cuotas, archivos privados y reporta pagos o ajustes al estudio.</p>
+      </div>
+      <span className="works-total">
+        <b>{filteredContracts.length}</b>
+        <span>{filteredContracts.length === 1 ? "contrato" : "contratos"}</span>
+      </span>
+    </div>
     {snapshot.contracts.length > 0 && (
-      <div className="personal-page-toolbar personal-contracts-toolbar">
-        <label className="personal-search">
-          <span aria-hidden="true">⌕</span>
-          <input aria-label="Buscar mis contratos" placeholder="Buscar contrato, estudio o rol…" value={query} onChange={(event) => setQuery(event.target.value)} />
-        </label>
-        <label className="personal-studio-filter">
-          <span>Estado</span>
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-            <option value="">Todos</option>
-            {Object.entries(contractStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        {studioNames.length > 1 && (
-          <label className="personal-studio-filter">
-            <span>Estudio</span>
-            <select value={studioFilter} onChange={(event) => setStudioFilter(event.target.value)}>
-              <option value="">Todos</option>
-              {studioNames.map((name) => <option key={name} value={name}>{name}</option>)}
+      <>
+        <div className="workflow-toolbar works-toolbar">
+          <label className="workflow-search">
+            <span aria-hidden="true">⌕</span>
+            <input aria-label="Buscar mis contratos" placeholder="Buscar por título, estudio o rol…" value={query} onChange={(event) => setQuery(event.target.value)} />
+          </label>
+          <label className="filter-label">
+            <span>Estado</span>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <option value="">Todos ({contractStats.total})</option>
+              {Object.entries(contractStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
+          {studioNames.length > 1 && (
+            <label className="filter-label">
+              <span>Estudio</span>
+              <select value={studioFilter} onChange={(event) => setStudioFilter(event.target.value)}>
+                <option value="">Todos ({studioNames.length})</option>
+                {studioNames.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
+          {hasContractFilters && (
+            <button type="button" className="works-clear-filters" onClick={() => { setQuery(""); setStatusFilter(""); setStudioFilter(""); }}>
+              Limpiar filtros
+            </button>
+          )}
+          <span className="result-count" aria-live="polite">
+            {filteredContracts.length} {filteredContracts.length === 1 ? "resultado" : "resultados"}
+          </span>
+        </div>
+        <div className="works-quick-summary" aria-label="Resumen rápido de contratos">
+          <div className="works-segment-group" role="group" aria-label="Filtrar por estado">
+            <span className="works-filter-caption">Estado:</span>
+            <button type="button" className={`works-filter-pill ${statusFilter === "" ? "is-active" : ""}`} onClick={() => setStatusFilter("")}>Todos ({contractStats.total})</button>
+            <button type="button" className={`works-filter-pill ${statusFilter === "en_ejecucion" ? "is-active" : ""}`} onClick={() => setStatusFilter((current) => current === "en_ejecucion" ? "" : "en_ejecucion")}>En ejecución</button>
+            <button type="button" className={`works-filter-pill ${statusFilter === "firmado" ? "is-active" : ""}`} onClick={() => setStatusFilter((current) => current === "firmado" ? "" : "firmado")}>Firmados ({contractStats.active})</button>
+            <button type="button" className={`works-filter-pill ${statusFilter === "borrador" ? "is-active" : ""}`} onClick={() => setStatusFilter((current) => current === "borrador" ? "" : "borrador")}>Borrador ({contractStats.draft})</button>
+            <button type="button" className={`works-filter-pill ${statusFilter === "completado" ? "is-active" : ""}`} onClick={() => setStatusFilter((current) => current === "completado" ? "" : "completado")}>Completados ({contractStats.completed})</button>
+          </div>
+        </div>
+      </>
+    )}
+    {error && <p className="form-error personal-inline-alert" role="alert">{error}</p>}
+    {filteredContracts.length === 0 ? (
+      <div className="works-empty-state">
+        <span className="works-empty-art" aria-hidden="true">▤</span>
+        <p className="eyebrow">{hasContractFilters ? "SIN RESULTADOS" : "TUS ACUERDOS"}</p>
+        <h2>{hasContractFilters ? "Ningún contrato coincide con esos filtros" : "Aún no tienes contratos asociados"}</h2>
+        <p>{hasContractFilters ? "Prueba otra búsqueda o limpia alguno de los filtros." : "Cuando un estudio te vincule a un contrato o una obra en acuerdo, verás aquí su alcance, cuotas y documentos."}</p>
+        {hasContractFilters && (
+          <button type="button" className="secondary-button" onClick={() => { setQuery(""); setStatusFilter(""); setStudioFilter(""); }}>
+            Ver todos los contratos
+          </button>
         )}
       </div>
-    )}
-    {error && <p className="form-error" role="alert">{error}</p>}
-    {filteredContracts.length === 0 ? <p className="personal-muted">{snapshot.contracts.length ? "Ningún contrato coincide con los filtros." : "Aún no tienes contratos asociados."}</p> : <div className="personal-list">{filteredContracts.map((contract) => {
+    ) : <div className="personal-contracts-grid">{filteredContracts.map((contract) => {
       const detail = details[contract.id];
       const nextUnpaid = detail?.payments.find((payment) => payment.status === "overdue" || payment.status === "pending");
       const paidTotal = detail?.payments.filter((payment) => payment.status === "paid").reduce((sum, payment) => sum + payment.amountMinor, 0) ?? 0;
@@ -1114,17 +1169,49 @@ function PersonalEventsList({ events }: Readonly<{ events: PersonalEvent[] }>) {
     });
   }
 
-  return <section className="personal-section">
-    <div className="section-heading">
+  return <>
+    <div className="personal-events-overview" aria-label="Resumen de agenda">
+      <article className="events-overview-card events-overview-featured">
+        <span className="events-overview-icon" aria-hidden="true">▦</span>
+        <div>
+          <small>PRÓXIMOS EVENTOS</small>
+          <strong>{upcomingCount}</strong>
+        </div>
+        <span className="events-overview-caption">Fechas por realizar</span>
+      </article>
+      <article className="events-overview-card">
+        <span className="events-overview-icon" aria-hidden="true">♫</span>
+        <div>
+          <small>CON RIDER TÉCNICO</small>
+          <strong>{events.filter((event) => Boolean(event.rider)).length}</strong>
+        </div>
+        <span className="events-overview-caption">Especificaciones listas</span>
+      </article>
+      <article className="events-overview-card">
+        <span className="events-overview-icon" aria-hidden="true">◷</span>
+        <div>
+          <small>HISTORIAL</small>
+          <strong>{pastCount}</strong>
+        </div>
+        <span className="events-overview-caption">Eventos pasados</span>
+      </article>
+    </div>
+
+    <section className="events-panel" aria-label="Agenda de eventos del artista">
+    <div className="events-panel-heading">
       <div>
-        <h2>Logística y fechas vinculadas</h2>
-        <p>Direcciones, horarios de prueba de sonido/show, contactos directos y rider técnico</p>
+        <p className="eyebrow">LOGÍSTICA DE SHOWS</p>
+        <h2>Fechas y coordinación</h2>
+        <p>Direcciones con mapa, horarios de prueba de sonido/show, contactos directos y rider técnico.</p>
       </div>
-      <span className="personal-result-count">{filteredEvents.length} {filteredEvents.length === 1 ? "evento" : "eventos"}</span>
+      <div className="events-loaded-count">
+        <b>{filteredEvents.length}</b>
+        <small>{filteredEvents.length === 1 ? "evento" : "eventos"}</small>
+      </div>
     </div>
 
     {events.length > 0 && (
-      <div className="personal-events-controls">
+      <div className="events-controls">
         <div className="events-filter-list" role="group" aria-label="Filtrar eventos por fecha">
           <button type="button" className={`events-filter ${scope === "upcoming" ? "is-active" : ""}`} onClick={() => setScope("upcoming")}>
             Próximos <span>{upcomingCount}</span>
@@ -1137,16 +1224,16 @@ function PersonalEventsList({ events }: Readonly<{ events: PersonalEvent[] }>) {
           </button>
         </div>
 
-        <div className="personal-page-toolbar">
-          <label className="personal-search">
+        <div className="personal-page-toolbar" style={{ marginBottom: 0 }}>
+          <label className="events-search">
             <span aria-hidden="true">⌕</span>
             <input aria-label="Buscar en mis eventos" placeholder="Buscar evento, dirección, contacto o canción…" value={query} onChange={(event) => setQuery(event.target.value)} />
           </label>
           {studioNames.length > 1 && (
-            <label className="personal-studio-filter">
+            <label className="filter-label">
               <span>Estudio</span>
               <select value={studioFilter} onChange={(event) => setStudioFilter(event.target.value)}>
-                <option value="">Todos</option>
+                <option value="">Todos ({studioNames.length})</option>
                 {studioNames.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
             </label>
@@ -1156,11 +1243,19 @@ function PersonalEventsList({ events }: Readonly<{ events: PersonalEvent[] }>) {
     )}
 
     {filteredEvents.length === 0 ? (
-      <p className="personal-muted">
-        {events.length === 0 ? "Aún no tienes eventos asociados a tu perfil." : "No hay eventos en esta vista con los filtros actuales."}
-      </p>
+      <div className="events-empty">
+        <span className="events-empty-icon" aria-hidden="true">▦</span>
+        <p className="eyebrow">TU AGENDA</p>
+        <h2>{events.length === 0 ? "Aún no tienes eventos vinculados" : "No hay eventos con estos filtros"}</h2>
+        <p>{events.length === 0 ? "Cuando un estudio te asocie a un concierto o fecha, verás aquí cómo llegar, horarios, contactos y rider." : "Prueba cambiando entre Próximos, Pasados o limpiando la búsqueda."}</p>
+        {events.length > 0 && (
+          <button type="button" className="secondary-button" onClick={() => { setScope("all"); setStudioFilter(""); setQuery(""); }}>
+            Ver todos los eventos
+          </button>
+        )}
+      </div>
     ) : (
-      <div className="personal-events-grid">
+      <div className="personal-events-grid personal-events-grid-padded">
         {filteredEvents.map((event) => {
           const key = `${event.studioId}:${event.id}`;
           const isOpen = expandedId === key;
@@ -1354,7 +1449,8 @@ function PersonalEventsList({ events }: Readonly<{ events: PersonalEvent[] }>) {
         })}
       </div>
     )}
-  </section>;
+  </section>
+  </>;
 }
 
 function PersonalPaymentsList({
@@ -1412,47 +1508,101 @@ function PersonalPaymentsList({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <section className="priority-panel personal-panel personal-section">
-    <div className="section-heading"><div><h2>Historial de pagos</h2><p>Reporta pagos realizados, pide enlaces de pago o consulta cuotas con el estudio</p></div>{filteredPayments.length > 0 && <button className="secondary-button" type="button" onClick={exportPayments}>Descargar CSV</button>}</div>
+  const hasPaymentFilters = Boolean(query || statusFilter || studioFilter);
+
+  return <section className="workflow-panel works-panel personal-payments-panel" aria-label="Historial de pagos">
+    <div className="works-panel-heading">
+      <div>
+        <p className="eyebrow">CUENTAS Y REGALÍAS</p>
+        <h2>Historial de pagos</h2>
+        <p>Reporta pagos realizados, pide enlaces de cobro o consulta cualquier cuota directamente al estudio.</p>
+      </div>
+      <div className="personal-payments-head-right">
+        {filteredPayments.length > 0 && <button className="secondary-button" type="button" onClick={exportPayments}>⇩ Exportar CSV</button>}
+        <span className="works-total">
+          <b>{filteredPayments.length}</b>
+          <span>{filteredPayments.length === 1 ? "cuota" : "cuotas"}</span>
+        </span>
+      </div>
+    </div>
     {payments.length > 0 && (
-      <div className="personal-page-toolbar personal-contracts-toolbar">
-        <label className="personal-search">
-          <span aria-hidden="true">⌕</span>
-          <input aria-label="Buscar en mis pagos" placeholder="Buscar concepto, contrato o estudio…" value={query} onChange={(event) => setQuery(event.target.value)} />
-        </label>
-        <label className="personal-studio-filter">
-          <span>Estado</span>
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "" | "pending" | "overdue" | "paid")}>
-            <option value="">Todos ({payments.length})</option>
-            <option value="overdue">Vencidos ({payments.filter((p) => p.status === "overdue").length})</option>
-            <option value="pending">Pendientes ({payments.filter((p) => p.status === "pending").length})</option>
-            <option value="paid">Pagados ({payments.filter((p) => p.status === "paid").length})</option>
-          </select>
-        </label>
-        {studioNames.length > 1 && (
-          <label className="personal-studio-filter">
-            <span>Estudio</span>
-            <select value={studioFilter} onChange={(event) => setStudioFilter(event.target.value)}>
-              <option value="">Todos</option>
-              {studioNames.map((name) => <option key={name} value={name}>{name}</option>)}
+      <>
+        <div className="workflow-toolbar works-toolbar">
+          <label className="workflow-search">
+            <span aria-hidden="true">⌕</span>
+            <input aria-label="Buscar en mis pagos" placeholder="Buscar concepto, contrato o estudio…" value={query} onChange={(event) => setQuery(event.target.value)} />
+          </label>
+          <label className="filter-label">
+            <span>Estado</span>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "" | "pending" | "overdue" | "paid")}>
+              <option value="">Todos ({payments.length})</option>
+              <option value="overdue">Vencidos ({payments.filter((p) => p.status === "overdue").length})</option>
+              <option value="pending">Pendientes ({payments.filter((p) => p.status === "pending").length})</option>
+              <option value="paid">Pagados ({payments.filter((p) => p.status === "paid").length})</option>
             </select>
           </label>
+          {studioNames.length > 1 && (
+            <label className="filter-label">
+              <span>Estudio</span>
+              <select value={studioFilter} onChange={(event) => setStudioFilter(event.target.value)}>
+                <option value="">Todos ({studioNames.length})</option>
+                {studioNames.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
+          {hasPaymentFilters && (
+            <button type="button" className="works-clear-filters" onClick={() => { setQuery(""); setStatusFilter(""); setStudioFilter(""); }}>
+              Limpiar filtros
+            </button>
+          )}
+          <span className="result-count" aria-live="polite">
+            {filteredPayments.length} {filteredPayments.length === 1 ? "resultado" : "resultados"}
+          </span>
+        </div>
+        <div className="works-quick-summary" aria-label="Filtros rápidos de pagos">
+          <div className="works-segment-group" role="group" aria-label="Filtrar por estado de pago">
+            <span className="works-filter-caption">Estado:</span>
+            <button type="button" className={`works-filter-pill ${statusFilter === "" ? "is-active" : ""}`} onClick={() => setStatusFilter("")}>Todos ({payments.length})</button>
+            <button type="button" className={`works-filter-pill ${statusFilter === "overdue" ? "is-active" : ""}`} onClick={() => setStatusFilter((current) => current === "overdue" ? "" : "overdue")}>! Vencidos ({payments.filter((p) => p.status === "overdue").length})</button>
+            <button type="button" className={`works-filter-pill ${statusFilter === "pending" ? "is-active" : ""}`} onClick={() => setStatusFilter((current) => current === "pending" ? "" : "pending")}>◷ Pendientes ({payments.filter((p) => p.status === "pending").length})</button>
+            <button type="button" className={`works-filter-pill ${statusFilter === "paid" ? "is-active" : ""}`} onClick={() => setStatusFilter((current) => current === "paid" ? "" : "paid")}>✓ Pagados ({payments.filter((p) => p.status === "paid").length})</button>
+          </div>
+        </div>
+      </>
+    )}
+    {filteredPayments.length === 0 ? (
+      <div className="works-empty-state">
+        <span className="works-empty-art" aria-hidden="true">◷</span>
+        <p className="eyebrow">{hasPaymentFilters ? "SIN RESULTADOS" : "HISTORIAL FINANCIERO"}</p>
+        <h2>{hasPaymentFilters ? "Ningún pago coincide con esos filtros" : "Aún no hay pagos asociados"}</h2>
+        <p>{hasPaymentFilters ? "Prueba otra búsqueda o limpia alguno de los filtros." : "Cuando tengas cuotas registradas en tus contratos, aparecerán aquí con su vencimiento y opciones para reportar o solicitar cobro."}</p>
+        {hasPaymentFilters && (
+          <button type="button" className="secondary-button" onClick={() => { setQuery(""); setStatusFilter(""); setStudioFilter(""); }}>
+            Ver todos los pagos
+          </button>
         )}
       </div>
-    )}
-    {filteredPayments.length === 0 ? <p className="personal-muted">{payments.length ? "Ningún pago coincide con los filtros." : "Aún no hay pagos asociados a tus contratos."}</p> : <>
+    ) : <div className="personal-payments-body">
       <div className="personal-payment-totals" aria-label="Totales por moneda">
         {Object.entries(totalsByCurrency).map(([currency, totals]) => <article key={currency}>
           <b>{currency}</b>
           <span><small>Pendiente</small><strong>{formatMoney(totals.pending, currency)}</strong></span>
-          <span><small>Vencido</small><strong>{formatMoney(totals.overdue, currency)}</strong></span>
-          <span><small>Recibido / pagado</small><strong>{formatMoney(totals.paid, currency)}</strong></span>
+          <span><small>Vencido</small><strong className={totals.overdue > 0 ? "is-overdue-amount" : ""}>{formatMoney(totals.overdue, currency)}</strong></span>
+          <span><small>Pagado / recibido</small><strong className="is-paid-amount">{formatMoney(totals.paid, currency)}</strong></span>
         </article>)}
       </div>
-      <ul className="payment-priority-list">{filteredPayments.map((payment) => <li key={payment.id}>
+      <ul className="payment-priority-list">{filteredPayments.map((payment) => <li className={`personal-payment-card is-${payment.status}`} key={payment.id}>
       <div className="personal-row">
-        <span className={`payment-priority-icon ${payment.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">{payment.status === "paid" ? "✓" : payment.status === "overdue" ? "!" : "◷"}</span>
-        <span className="payment-priority-copy"><b>{payment.concept}</b><small>{payment.contractTitle} · {payment.studioName} · {payment.status === "paid" ? `Pagado${payment.paidAt ? ` ${formatDate(payment.paidAt, true)}` : ""}` : payment.status === "overdue" ? `Vencido desde ${formatDate(payment.dueDate, true)}` : `Vence ${formatDate(payment.dueDate, true)}`}</small></span>
+        <span className={`payment-priority-icon ${payment.status === "overdue" ? "overdue" : payment.status === "paid" ? "paid" : ""}`} aria-hidden="true">{payment.status === "paid" ? "✓" : payment.status === "overdue" ? "!" : "◷"}</span>
+        <span className="payment-priority-copy">
+          <div className="personal-status-inline">
+            <b>{payment.concept}</b>
+            <span className={`status-pill status-${payment.status === "paid" ? "completado" : payment.status === "overdue" ? "cancelado" : "borrador"}`}>
+              {paymentStatusLabel(payment.status)}
+            </span>
+          </div>
+          <small>{payment.contractTitle} · {payment.studioName} · {payment.status === "paid" ? `Pagado${payment.paidAt ? ` ${formatDate(payment.paidAt, true)}` : ""}` : payment.status === "overdue" ? `Vencido desde ${formatDate(payment.dueDate, true)}` : `Vence ${formatDate(payment.dueDate, true)}`}</small>
+        </span>
         <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
       </div>
       {(payment.paymentMethod || payment.notes) && <div className="personal-payment-meta">
@@ -1486,7 +1636,7 @@ function PersonalPaymentsList({
         })}>Consultar este pago <span aria-hidden="true">↗</span></button>
       </div>
     </li>)}</ul>
-    </>}
+    </div>}
     <PaymentActionModal target={paymentAction} userId={userId} onClose={() => setPaymentAction(null)} />
   </section>;
 }
@@ -1568,20 +1718,150 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
   ] as const;
 
   const copy = pageCopy[view];
+  const todayKey = new Date().toISOString().slice(0, 10);
 
-  return <div className="content personal-content">
-    <div className="welcome-row">
-      <div><p className="eyebrow">{copy.eyebrow}</p><h1>{copy.title}<span className="period">.</span></h1><p className="subheading">{copy.description}{view === "overview" && username ? ` · @${username}` : ""}</p></div>
-      <div className="personal-dashboard-actions"><Link className="secondary-button" href="/my-profile">Mi perfil</Link><button className="secondary-button" type="button" onClick={() => void loadDashboard()} disabled={loading}>Actualizar</button></div>
+  const overviewStats = useMemo(() => {
+    if (!snapshot) return null;
+    const overduePayments = snapshot.payments.filter((payment) => payment.status === "overdue");
+    const totalsByCurrency = new Map<string, number>();
+    for (const payment of snapshot.payments) {
+      totalsByCurrency.set(payment.currency, (totalsByCurrency.get(payment.currency) ?? 0) + payment.amountMinor);
+    }
+    const primaryCurrencyEntry = [...totalsByCurrency.entries()][0] ?? null;
+    const pendingAmountLabel = primaryCurrencyEntry
+      ? formatMoney(primaryCurrencyEntry[1], primaryCurrencyEntry[0])
+      : "Al día";
+
+    const activeContracts = snapshot.contracts.filter((contract) => contract.status === "firmado" || contract.status === "en_ejecucion").length;
+    const upcomingEvents = snapshot.events.filter((event) => event.eventDate >= todayKey);
+    const nextEvent = upcomingEvents[0] ?? snapshot.events[0] ?? null;
+    const sevenDaysLater = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const eventsSoonCount = upcomingEvents.filter((event) => event.eventDate <= sevenDaysLater).length;
+    const worksWithSplits = snapshot.works.filter((work) =>
+      work.compositionPercentage !== null
+      || work.lyricsPercentage !== null
+      || work.publishingPercentage !== null
+      || work.masterPercentage !== null,
+    ).length;
+
+    const alerts: Array<{ key: string; count: number; label: string; href: string; severity: "danger" | "warn" }> = [];
+    if (overduePayments.length > 0) {
+      alerts.push({
+        key: "overdue",
+        count: overduePayments.length,
+        label: overduePayments.length === 1 ? "pago vencido" : "pagos vencidos",
+        href: "/my-payments",
+        severity: "danger",
+      });
+    }
+    if (invitations.length > 0) {
+      alerts.push({
+        key: "invites",
+        count: invitations.length,
+        label: invitations.length === 1 ? "invitación pendiente" : "invitaciones pendientes",
+        href: "/#invitations",
+        severity: "warn",
+      });
+    }
+    if (eventsSoonCount > 0) {
+      alerts.push({
+        key: "events",
+        count: eventsSoonCount,
+        label: eventsSoonCount === 1 ? "evento esta semana" : "eventos esta semana",
+        href: "/my-events",
+        severity: "warn",
+      });
+    }
+
+    const primaryCta = overduePayments.length > 0
+      ? { href: "/my-payments", label: "Atender pagos" }
+      : snapshot.works.length > 0
+        ? { href: "/my-works", label: "Abrir mis obras" }
+        : { href: "/my-profile", label: "Completar perfil" };
+
+    return {
+      overdueCount: overduePayments.length,
+      pendingAmountLabel,
+      extraCurrenciesCount: Math.max(0, totalsByCurrency.size - 1),
+      activeContracts,
+      upcomingEvents,
+      nextEvent,
+      worksWithSplits,
+      alerts,
+      primaryCta,
+    };
+  }, [invitations.length, snapshot, todayKey]);
+
+  return <div className={`content personal-content ${view === "overview" ? "dash-board" : ""}`}>
+    <div className={`welcome-row ${view === "overview" ? "dash-header" : ""}`}>
+      <div>
+        <p className="eyebrow">{copy.eyebrow}</p>
+        <h1>{copy.title}<span className="period">.</span></h1>
+        <p className="subheading">{copy.description}{view === "overview" && username ? ` · @${username}` : ""}</p>
+      </div>
+      <div className="dash-header-actions">
+        <button className="secondary-button dashboard-refresh" type="button" onClick={() => void loadDashboard()} disabled={loading}>
+          <span aria-hidden="true">↻</span>{loading ? "Actualizando…" : "Actualizar"}
+        </button>
+        {view === "overview" && overviewStats ? (
+          <Link className="primary-button bento-cta-link" href={overviewStats.primaryCta.href}>{overviewStats.primaryCta.label}</Link>
+        ) : (
+          <Link className="secondary-button" href="/my-profile">Mi perfil</Link>
+        )}
+      </div>
     </div>
 
     {workspaceError && <section className="dashboard-state" role="alert"><p>{workspaceError}</p><button className="secondary-button" type="button" onClick={() => void refreshWorkspace()}>Revisar de nuevo</button></section>}
     {loading && <LoadingState label="Cargando tu información personal…" rows={4} />}
     {error && !loading && <section className="dashboard-state" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void loadDashboard()}>Reintentar</button></section>}
 
-    {view === "overview" && !loading && !error && snapshot && <>
-      {invitations.length > 0 && <section className="personal-section">
-        <div className="section-heading"><div><p className="eyebrow">INVITACIONES A ESTUDIOS</p><h2>Revisa quién te invita</h2><p>Al aceptar, aparecerán aquí las obras y acuerdos asociados a tu perfil.</p></div></div>
+    {view === "overview" && !loading && !error && snapshot && overviewStats && <>
+      <div className="dash-toolbar">
+        <nav className="dash-quick-pills" aria-label="Accesos rápidos del artista">
+          <Link className="dash-quick-pill" href="/my-works"><span aria-hidden="true">♫</span><span>Mis obras</span></Link>
+          <Link className="dash-quick-pill" href="/my-contracts"><span aria-hidden="true">▤</span><span>Mis contratos</span></Link>
+          <Link className="dash-quick-pill" href="/my-payments"><span aria-hidden="true">◷</span><span>Mis pagos</span></Link>
+          <Link className="dash-quick-pill" href="/my-events"><span aria-hidden="true">▦</span><span>Mis eventos</span></Link>
+          <Link className="dash-quick-pill" href="/artists"><span aria-hidden="true">✦</span><span>Métricas</span></Link>
+          <Link className="dash-quick-pill" href="/calendar"><span aria-hidden="true">◷</span><span>Calendario</span></Link>
+          <button
+            type="button"
+            className="dash-quick-pill"
+            onClick={() => openCollaboratorContact({
+              requestType: "otro",
+              initialMessage: "Hola, quisiera hacer una consulta general sobre mi cuenta.",
+            })}
+          >
+            <span aria-hidden="true">✉</span><span>Hablar con estudio</span>
+          </button>
+        </nav>
+      </div>
+
+      {overviewStats.alerts.length > 0 && (
+        <section className="dash-alerts-bar" aria-label="Atención requerida">
+          <div className="dash-alerts-label">
+            <span className="dash-alerts-dot" aria-hidden="true" />
+            <b>Atención requerida</b>
+          </div>
+          <div className="dash-alerts-chips">
+            {overviewStats.alerts.map((item) => (
+              <Link key={item.key} href={item.href} className={`dash-alert-chip ${item.severity}`}>
+                <strong>{item.count}</strong>
+                <span>{item.label}</span>
+                <span aria-hidden="true">↗</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {invitations.length > 0 && <section className="dash-card" id="invitations">
+        <div className="dash-card-head">
+          <div>
+            <h2>Invitaciones a estudios</h2>
+            <p className="dash-card-sub">Al aceptar, aparecerán aquí las obras, contratos y eventos asociados a tu perfil.</p>
+          </div>
+        </div>
         <CollaboratorInvitationList onAccepted={() => void loadDashboard()} />
       </section>}
 
@@ -1589,48 +1869,213 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
         <span className="module-icon" aria-hidden="true">◉</span>
         <h2>Tu espacio está listo</h2>
         <p>Cuando un estudio te invite con <b>{username ? `@${username}` : "tu nombre de usuario"}</b> y asocie tu perfil, tus obras, contratos y eventos aparecerán aquí.</p>
-        <Link className="secondary-button" href="/my-profile">Completar mi perfil <span aria-hidden="true">↗</span></Link>
+        <Link className="primary-button" href="/my-profile">Completar mi perfil <span aria-hidden="true">↗</span></Link>
       </section>}
 
-      {(snapshot.studios.length > 0 || invitations.length > 0) && <>
-      <section className="personal-summary" aria-label="Resumen personal">
-        {summary.map(([label, count]) => <div className="overview-count" key={label}><span>{label}</span><strong>{count}</strong></div>)}
-      </section>
+      {(snapshot.studios.length > 0 || invitations.length > 0) && <div className="dash-stack">
+        {/* NIVEL 1: 4 KPIs ejecutivos interactivos */}
+        <section className="dash-kpi-strip" aria-label="Indicadores clave del artista">
+          <Link href="/my-payments" className="dash-kpi-tile">
+            <div className="dash-kpi-top">
+              <span>Pagos por atender</span>
+              <small>{snapshot.payments.length === 1 ? "1 cuota" : `${snapshot.payments.length} cuotas`}</small>
+            </div>
+            <strong className={snapshot.payments.length > 0 ? "dash-kpi-accent" : ""}>{overviewStats.pendingAmountLabel}</strong>
+            <span className={`dash-kpi-pill ${overviewStats.overdueCount > 0 ? "warn" : "good"}`}>
+              {overviewStats.overdueCount > 0
+                ? `${overviewStats.overdueCount} vencidas`
+                : snapshot.payments.length > 0
+                  ? `${snapshot.payments.length} pendientes${overviewStats.extraCurrenciesCount > 0 ? ` (+${overviewStats.extraCurrenciesCount} monedas)` : ""}`
+                  : "Sin pagos pendientes"}
+            </span>
+          </Link>
 
-      <section className="personal-quick-grid" aria-label="Secciones de tu espacio">
-        <PersonalQuickLink href="/my-works" icon="♫" label="Mis obras" count={snapshot.works.length} description="Roles y porcentajes" />
-        <PersonalQuickLink href="/my-contracts" icon="▤" label="Mis contratos" count={snapshot.contracts.length} description="Acuerdos vinculados" />
-        <PersonalQuickLink href="/my-payments" icon="◷" label="Mis pagos" count={snapshot.payments.length} description="Pendientes y vencidos" />
-        <PersonalQuickLink href="/my-events" icon="▦" label="Mis eventos" count={snapshot.events.length} description="Fechas y agenda" />
-      </section>
+          <Link href="/my-works" className="dash-kpi-tile">
+            <div className="dash-kpi-top">
+              <span>Obras vinculadas</span>
+              <small>{snapshot.studios.length === 1 ? "1 estudio" : `${snapshot.studios.length} estudios`}</small>
+            </div>
+            <strong>{snapshot.works.length}</strong>
+            <span className="dash-kpi-pill neutral">
+              {overviewStats.worksWithSplits > 0 ? `${overviewStats.worksWithSplits} con splits` : "Repertorio y audio"}
+            </span>
+          </Link>
 
-      <div className="personal-overview-columns">
-        <section className="personal-section">
-          <div className="section-heading"><div><h2>Lo próximo</h2><p>Pagos y eventos más cercanos</p></div></div>
-          <div className="personal-upcoming-list">
-            {snapshot.payments[0] && <Link className="personal-upcoming-item" href="/my-payments">
-              <span className={`payment-priority-icon ${snapshot.payments[0].status === "overdue" ? "overdue" : ""}`} aria-hidden="true">{snapshot.payments[0].status === "overdue" ? "!" : "◷"}</span>
-              <span><b>{snapshot.payments[0].concept}</b><small>{snapshot.payments[0].contractTitle} · {snapshot.payments[0].studioName}</small></span>
-              <strong>{snapshot.payments[0].status === "overdue" ? "Vencido" : formatDate(snapshot.payments[0].dueDate, true)}</strong>
-            </Link>}
-            {snapshot.events[0] && <Link className="personal-upcoming-item" href="/my-events">
-              <span className="personal-upcoming-icon" aria-hidden="true">▦</span>
-              <span><b>{snapshot.events[0].name}</b><small>{snapshot.events[0].studioName}{snapshot.events[0].venue ? ` · ${snapshot.events[0].venue}` : ""}</small></span>
-              <strong>{formatDate(snapshot.events[0].eventDate, true)}</strong>
-            </Link>}
-            {snapshot.payments.length === 0 && snapshot.events.length === 0 && <p className="personal-muted">No tienes pagos o eventos próximos por ahora.</p>}
-          </div>
+          <Link href="/my-contracts" className="dash-kpi-tile">
+            <div className="dash-kpi-top">
+              <span>Contratos</span>
+              <small>{snapshot.contracts.length === 1 ? "1 registrado" : `${snapshot.contracts.length} registrados`}</small>
+            </div>
+            <strong>{overviewStats.activeContracts}</strong>
+            <span className="dash-kpi-pill neutral">Activos o firmados</span>
+          </Link>
+
+          <Link href={overviewStats.nextEvent ? "/my-events" : "/calendar"} className="dash-kpi-tile">
+            <div className="dash-kpi-top">
+              <span>Próximo evento</span>
+              <small>{overviewStats.nextEvent ? formatDate(overviewStats.nextEvent.eventDate, true) : "Agenda"}</small>
+            </div>
+            <strong className="dash-kpi-event-title">
+              {overviewStats.nextEvent ? overviewStats.nextEvent.name : "Sin eventos próximos"}
+            </strong>
+            <span className="dash-kpi-pill neutral">
+              {overviewStats.nextEvent
+                ? `${overviewStats.nextEvent.showTime ? `${overviewStats.nextEvent.showTime.slice(0, 5)} · ` : ""}${overviewStats.nextEvent.venue ?? overviewStats.nextEvent.studioName}`
+                : "Ver calendario ↗"}
+            </span>
+          </Link>
         </section>
 
-        <section className="personal-section">
-          <div className="section-heading"><div><h2>Mis estudios</h2><p>Espacios donde tu perfil está vinculado</p></div></div>
-          <div className="personal-list">{snapshot.studios.map((studio) => <article className="personal-item" key={studio.studioId}>
-            <div><b>{studio.studioName}</b><small>Perfil asociado: {studio.personName}</small></div>
-            <span className="artist-connection-state">Colaborador</span>
-          </article>)}</div>
+        {/* NIVEL 2: Pagos por atender | Agenda y eventos */}
+        <section className="dash-split-grid" aria-label="Pagos y eventos próximos">
+          <article className="dash-card dash-mov-card" aria-label="Próximos pagos">
+            <div className="dash-card-head">
+              <div>
+                <h2>Pagos y cuotas</h2>
+                <p className="dash-card-sub">Vencimientos pendientes y por reportar</p>
+              </div>
+              <Link href="/my-payments" className="dash-card-link">Historial completo ↗</Link>
+            </div>
+
+            {snapshot.payments.length > 0 ? (
+              <ul className="dash-mov-list">
+                {snapshot.payments.slice(0, 5).map((payment, index) => (
+                  <li key={`${payment.studioName}-${payment.contractTitle}-${payment.dueDate}-${index}`}>
+                    <Link href="/my-payments" className="dash-mov-row">
+                      <span className={`dash-mov-badge ${payment.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">
+                        {payment.status === "overdue" ? "!" : "◷"}
+                      </span>
+                      <div className="dash-mov-copy">
+                        <b>{payment.concept}</b>
+                        <small>{payment.contractTitle} · {payment.studioName} · {payment.status === "overdue" ? `Vencido (${formatDate(payment.dueDate, true)})` : formatDate(payment.dueDate, true)}</small>
+                      </div>
+                      <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="bento-chart-empty">
+                <b>Sin pagos pendientes</b>
+                <span>No tienes cuotas próximas ni vencidas por atender.</span>
+              </div>
+            )}
+
+            <div className="dash-mov-foot">
+              <Link href="/my-payments" className="dash-card-link">Reportar o consultar pago ↗</Link>
+            </div>
+          </article>
+
+          <article className="dash-card" aria-label="Próximos eventos">
+            <div className="dash-card-head">
+              <div>
+                <h2>Agenda y logística</h2>
+                <p className="dash-card-sub">Fechas, lugares y horarios de tus shows</p>
+              </div>
+              <Link href="/my-events" className="dash-card-link">Cómo llegar y contactos ↗</Link>
+            </div>
+
+            {snapshot.events.length > 0 ? (
+              <ul className="dash-mov-list">
+                {snapshot.events.slice(0, 5).map((event, index) => (
+                  <li key={`${event.studioName}-${event.name}-${event.eventDate}-${index}`}>
+                    <Link href="/my-events" className="dash-mov-row">
+                      <span className="dash-mov-badge" aria-hidden="true">▦</span>
+                      <div className="dash-mov-copy">
+                        <b>{event.name}</b>
+                        <small>{event.studioName}{event.venue ? ` · ${event.venue}` : ""}</small>
+                      </div>
+                      <strong>{formatDate(event.eventDate, true)}{event.showTime ? ` · ${event.showTime.slice(0, 5)}` : ""}</strong>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="bento-chart-empty">
+                <b>Sin eventos programados</b>
+                <span>Cuando te asignen una fecha, aquí verás lugar, horario y contactos.</span>
+              </div>
+            )}
+
+            <div className="dash-mov-foot">
+              <Link href="/calendar" className="dash-card-link">Abrir calendario mensual ↗</Link>
+            </div>
+          </article>
         </section>
-      </div>
-      </>}
+
+        {/* NIVEL 3: Obras destacadas | Estudios y accesos */}
+        <section className="dash-split-grid" aria-label="Obras y estudios vinculados">
+          <article className="dash-card" aria-label="Tus obras recientes">
+            <div className="dash-card-head">
+              <div>
+                <h2>Tu repertorio</h2>
+                <p className="dash-card-sub">Canciones vinculadas, roles y porcentajes</p>
+              </div>
+              <Link href="/my-works" className="dash-card-link">Ver las {snapshot.works.length} obras ↗</Link>
+            </div>
+
+            {snapshot.works.length > 0 ? (
+              <ul className="dash-mov-list">
+                {snapshot.works.slice(0, 5).map((work, index) => (
+                  <li key={`${work.studioId}-${work.title}-${index}`}>
+                    <Link href="/my-works" className="dash-mov-row">
+                      <span className="dash-mov-badge" aria-hidden="true">♫</span>
+                      <div className="dash-mov-copy">
+                        <b>{work.title}</b>
+                        <small>{work.studioName} · {work.roles.length ? work.roles.join(", ") : "Participante"}</small>
+                      </div>
+                      <span className={`status-pill status-${work.status}`}>{friendlyWorkStatus(work.status)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="bento-chart-empty">
+                <b>Sin obras vinculadas</b>
+                <span>Las canciones en las que participas aparecerán aquí para escuchar y revisar splits.</span>
+              </div>
+            )}
+          </article>
+
+          <article className="dash-card" aria-label="Estudios asociados">
+            <div className="dash-card-head">
+              <div>
+                <h2>Estudios asociados</h2>
+                <p className="dash-card-sub">Espacios con acceso activo a tu perfil</p>
+              </div>
+              <Link href="/my-profile" className="dash-card-link">Mi perfil ↗</Link>
+            </div>
+
+            <div className="personal-studio-cards">
+              {snapshot.studios.map((studio) => (
+                <div className="personal-studio-row" key={studio.studioId}>
+                  <div>
+                    <b>{studio.studioName}</b>
+                    <small>Ficha vinculada: {studio.personName}</small>
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => openCollaboratorContact({
+                      studioId: studio.studioId,
+                      requestType: "otro",
+                      initialMessage: `Hola equipo de ${studio.studioName}, les escribo desde mi portal de artista.`,
+                    })}
+                  >
+                    Escribir ↗
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="dash-summary-foot">
+              <span className="dash-summary-foot-copy">
+                Gestiona tu biografía, documentos y conversaciones en <Link href="/my-profile">Mi perfil artístico</Link>, o revisa tus reproducciones en <Link href="/artists">Métricas</Link>.
+              </span>
+            </div>
+          </article>
+        </section>
+      </div>}
     </>}
 
     {view === "works" && !loading && !error && <PersonalWorksList works={personalWorks} />}
