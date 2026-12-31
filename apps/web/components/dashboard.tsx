@@ -240,7 +240,16 @@ export function Dashboard() {
     if (!silent) setLoading((prev) => prev || !snapshotRef.current);
     setError(null);
     try {
-      const { data, error: queryError } = await createClient().rpc("get_studio_dashboard", {
+      const supabase = createClient();
+      const todayIso = new Date().toISOString().slice(0, 10);
+      // Best-effort dunning sync (Shopify-style): mark past-due pending items as overdue.
+      if (can(currentRole, "manage_finances")) {
+        await Promise.all([
+          supabase.from("payments").update({ status: "overdue" }).eq("studio_id", activeStudio.id).eq("status", "pending").lt("due_date", todayIso),
+          supabase.from("accounts_payable").update({ status: "overdue" }).eq("studio_id", activeStudio.id).eq("status", "pending").lt("due_date", todayIso),
+        ]);
+      }
+      const { data, error: queryError } = await supabase.rpc("get_studio_dashboard", {
         p_studio_id: activeStudio.id,
       });
       if (queryError) throw queryError;
@@ -257,7 +266,7 @@ export function Dashboard() {
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [activeStudio?.id]);
+  }, [activeStudio?.id, currentRole]);
 
   useEffect(() => {
     void loadDashboard();
