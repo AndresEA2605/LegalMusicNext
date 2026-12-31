@@ -1007,20 +1007,20 @@ export function WorksWorkflow() {
         count={loading ? "Actualizando…" : `${filteredWorks.length} ${filteredWorks.length === 1 ? "resultado" : "resultados"}`}
       />
       {!loading && works.length > 0 && (
-        <div className="works-quick-summary" aria-label="Filtros por firma e ISRC">
+        <div className="works-quick-summary" aria-label="Filtros rápidos">
           <FilterPills
-            caption="Firma:"
+            caption="Firma"
             ariaLabel="Estado de firma"
             value={signedFilter}
             onChange={(value) => setSignedFilter((current) => current === value ? "" : value)}
             options={[
               { value: "", label: "Todas" },
-              { value: "signed", label: `✓ Firmadas (${catalogStats.signed})` },
+              { value: "signed", label: `Firmadas (${catalogStats.signed})` },
               { value: "unsigned", label: `Sin firmar (${catalogStats.unsigned})` },
             ]}
           />
           <FilterPills
-            caption="ISRC:"
+            caption="ISRC"
             ariaLabel="Código ISRC"
             value={isrcFilter}
             onChange={(value) => setIsrcFilter((current) => current === value ? "" : value)}
