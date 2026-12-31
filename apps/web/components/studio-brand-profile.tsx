@@ -35,7 +35,7 @@ const emptyProfile: ProfileForm = {
   logoPath: "",
   coverPath: "",
   primaryColor: "#2ea190",
-  accentColor: "#1b695e",
+  accentColor: "#ffffff",
   tagline: "",
   specialties: "",
   location: "",
@@ -309,7 +309,7 @@ export function StudioBrandProfile() {
         <div className="studio-profile-layout">
         <aside className="studio-profile-sidebar">
         <section className="studio-brand-preview" aria-label="Vista previa del perfil del estudio" style={{ borderColor: `color-mix(in srgb, ${form.primaryColor} 45%, var(--line))`, boxShadow: `0 0 0 2px color-mix(in srgb, ${form.primaryColor} 14%, transparent), 0 18px 40px color-mix(in srgb, ${form.primaryColor} 10%, transparent)` }}>
-          <div className="studio-brand-cover" style={{ backgroundColor: form.accentColor, borderBottom: `4px solid ${form.primaryColor}` }}>
+          <div className="studio-brand-cover" style={{ backgroundColor: "color-mix(in srgb, " + form.primaryColor + " 18%, #11181d)", borderBottom: `4px solid ${form.primaryColor}` }}>
             {coverPreview && <img src={coverPreview} alt="" />}
             <div className="studio-brand-cover-shade" />
             {canEdit && <div className="studio-cover-actions">
@@ -318,7 +318,7 @@ export function StudioBrandProfile() {
             </div>}
           </div>
           <div className="studio-brand-preview-content">
-            <div className="studio-brand-avatar" style={{ backgroundColor: form.accentColor, outlineColor: form.primaryColor }}>
+            <div className="studio-brand-avatar" style={{ backgroundColor: "#1d2730", outlineColor: form.primaryColor }}>
               {logoPreview ? <img src={logoPreview} alt="Logo del estudio" /> : <span>{form.name.trim().slice(0, 2).toUpperCase() || "LM"}</span>}
             </div>
             <div className="studio-brand-heading">
@@ -355,7 +355,7 @@ export function StudioBrandProfile() {
             <div className="settings-title"><span className="settings-icon" aria-hidden="true">✦</span><div><h2 id="studio-profile-title">Identidad</h2></div></div>
             <fieldset disabled={!canEdit || saving} className="studio-profile-fields">
               <div className="studio-profile-logo">
-                <div className="studio-logo-preview" style={{ backgroundColor: form.accentColor }}>
+                <div className="studio-logo-preview" style={{ backgroundColor: "#1d2730" }}>
                   {logoPreview ? <img src={logoPreview} alt="Vista previa del logo del estudio" /> : <span>{form.name.trim().slice(0, 2).toUpperCase() || "LM"}</span>}
                 </div>
                 <div className="studio-logo-controls">
