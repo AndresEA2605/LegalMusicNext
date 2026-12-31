@@ -796,12 +796,18 @@ export function WorksWorkflow() {
     const isCurrentPlaying = playback?.workId === work.id && playbackPlaying;
     const isLoadingPlay = loadingPlayWorkId === work.id || (playbackLoading && playback?.workId === work.id);
     const showPrelaunchBar = Boolean(canSeePrelaunch && prelaunchProgress && prelaunchProgress.has_plan && prelaunchProgress.total_tasks > 0);
+    const missing = [
+      !artists.length ? "artista" : null,
+      !hasIsrc ? "ISRC" : null,
+      !isSigned ? "contrato" : null,
+      !work.audio_drive_url ? "audio" : null,
+    ].filter((item): item is string => Boolean(item));
     const audioLabel = signedContracts.length > 0
       ? signedContracts[0]
       : work.iswc
-        ? `ISWC · ${work.iswc}`
+        ? `ISWC ${work.iswc}`
         : work.audio_drive_url
-          ? "Audio Drive"
+          ? "Audio"
           : "Sin audio";
 
     if (viewMode === "list") {
@@ -816,7 +822,7 @@ export function WorksWorkflow() {
               disabled={isLoadingPlay}
               onClick={() => void playWork(work)}
             >
-              {isLoadingPlay ? "…" : isCurrentPlaying ? "Ⅱ" : "▶"}
+              {isLoadingPlay ? "…" : isCurrentPlaying ? "❚❚" : "▶"}
             </button>
             <button
               type="button"
@@ -826,18 +832,19 @@ export function WorksWorkflow() {
             >
               <span className="work-list-main">
                 <strong>{work.title}</strong>
-                {subtitleParts.length > 0 && <small>{subtitleParts.join(" · ")}</small>}
+                <small>{[artists.length ? artists.join(", ") : "Sin artista", work.genre || typeLabel].filter(Boolean).join(" · ")}</small>
               </span>
               <span className={`status-pill status-${work.status}`}>{statusText}</span>
               <span className="work-list-tags">
                 {isSigned && <span className="work-meta-badge is-signed">Firmada</span>}
-                {hasIsrc && <span className="work-meta-badge is-has-isrc">ISRC · {work.isrc}</span>}
+                {hasIsrc && <span className="work-meta-badge is-has-isrc">ISRC</span>}
+                {missing.length > 0 && <span className="work-meta-badge is-muted">Falta: {missing.slice(0,2).join(", ")}{missing.length > 2 ? "…" : ""}</span>}
               </span>
               <span className="work-list-audio">
                 {activeStudio && <WorkPlaybackIndicator studioId={activeStudio.id} workId={work.id} audioDriveUrl={work.audio_drive_url} />}
                 <span>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</span>
               </span>
-              <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "⌃" : "↗"}</span>
+              <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "▴" : "▾"}</span>
             </button>
           </div>
           {selected?.id === work.id && <div className="record-detail work-record-detail">
@@ -850,14 +857,14 @@ export function WorksWorkflow() {
               <div className="work-detail-item"><span>Contratos</span><b>{signedContracts.length > 0 ? signedContracts.join(", ") : "Sin contrato firmado"}</b></div>
             </div>
             {(() => {
-              const missing = [
+              const missingItems = [
                 !(workArtistNames.get(work.id) ?? []).length ? "artista" : null,
                 !work.isrc ? "ISRC" : null,
                 !signedContracts.length ? "contrato firmado" : null,
                 !work.audio_drive_url ? "audio" : null,
               ].filter(Boolean);
-              return missing.length ? (
-                <p className="work-detail-missing"><b>Siguiente paso:</b> falta {missing.join(", ")}.</p>
+              return missingItems.length ? (
+                <p className="work-detail-missing"><b>Siguiente paso:</b> falta {missingItems.join(", ")}.</p>
               ) : (
                 <p className="work-detail-ready">Lista para operación: tiene artista, ISRC, contrato y audio.</p>
               );
