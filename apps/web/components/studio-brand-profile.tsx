@@ -67,6 +67,11 @@ export function StudioBrandProfile() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [mpToken, setMpToken] = useState("");
+  const [mpConfigured, setMpConfigured] = useState(false);
+  const [mpSaving, setMpSaving] = useState(false);
+  const [mpNotice, setMpNotice] = useState<string | null>(null);
+  const [mpError, setMpError] = useState<string | null>(null);
 
   useEffect(() => {
     if (studioBrandingLoading || !activeStudio || accountType === "collaborator") return;
@@ -106,6 +111,61 @@ export function StudioBrandProfile() {
       if (coverFile && coverUrl) URL.revokeObjectURL(coverUrl);
     };
   }, [form.logoPath, form.coverPath, logoFile, coverFile]);
+
+  useEffect(() => {
+    if (!activeStudio?.id || !canEdit) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/studio-integrations/mercadopago?studioId=${encodeURIComponent(activeStudio.id)}`, { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok) setMpConfigured(Boolean((data as any).configured));
+      } catch { /* ignore */ }
+    })();
+    return () => { cancelled = true; };
+  }, [activeStudio?.id, canEdit]);
+
+  async function saveMpToken() {
+    if (!activeStudio?.id) return;
+    setMpSaving(true); setMpError(null); setMpNotice(null);
+    try {
+      const res = await fetch("/api/studio-integrations/mercadopago", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studioId: activeStudio.id, accessToken: mpToken.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data as any).error || "No se pudo guardar la integración.");
+      setMpConfigured(Boolean((data as any).configured));
+      setMpToken("");
+      setMpNotice((data as any).configured ? "Token de Mercado Pago guardado. Los links automáticos se cobrarán en esta cuenta." : "Integración de Mercado Pago eliminada.");
+    } catch (e) {
+      setMpError(e instanceof Error ? e.message : "No se pudo guardar la integración.");
+    } finally {
+      setMpSaving(false);
+    }
+  }
+
+  async function removeMpToken() {
+    if (!activeStudio?.id) return;
+    setMpSaving(true); setMpError(null); setMpNotice(null);
+    try {
+      const res = await fetch("/api/studio-integrations/mercadopago", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studioId: activeStudio.id, accessToken: "" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data as any).error || "No se pudo eliminar la integración.");
+      setMpConfigured(false);
+      setMpToken("");
+      setMpNotice("Integración de Mercado Pago eliminada.");
+    } catch (e) {
+      setMpError(e instanceof Error ? e.message : "No se pudo eliminar la integración.");
+    } finally {
+      setMpSaving(false);
+    }
+  }
 
   if (accountType === "collaborator" || !activeStudio) return null;
 
@@ -334,6 +394,23 @@ export function StudioBrandProfile() {
           {(error || studioBrandingError) && <p className="form-error" role="alert">{error ?? studioBrandingError}</p>}
           {notice && <p className="form-success" role="status">{notice}</p>}
           {canEdit && <button className="primary-button studio-profile-save" type="submit" disabled={saving || studioBrandingLoading}>{saving ? "Guardando…" : "Guardar perfil"}</button>}
+        
+
+        {canEdit && <section className="settings-section studio-profile-section" id="profile-integrations" aria-labelledby="studio-integrations-title" style={{marginTop: 16}}>
+          <div className="settings-title"><span className="settings-icon" aria-hidden="true">💳</span><div><h2 id="studio-integrations-title">Integraciones de cobro</h2><p className="subheading" style={{margin: 0}}>Cada estudio recibe su dinero en su propia cuenta. El token se guarda de forma segura y no se vuelve a mostrar.</p></div></div>
+          <div className="studio-profile-fields">
+            <label className="studio-profile-field studio-profile-wide">Access Token de Mercado Pago (del estudio)
+              <input type="password" autoComplete="off" value={mpToken} onChange={(e) => setMpToken(e.target.value)} placeholder={mpConfigured ? "Token configurado — pega uno nuevo para reemplazar" : "Pega aquí el Access Token de la cuenta MP de este estudio"} />
+            </label>
+            <p className="personal-muted">Estado: {mpConfigured ? "Configurado (los links automáticos se cobran en esta cuenta)" : "No configurado (puedes usar \"Pegar link manual\" por cuota)"}.</p>
+            {mpError && <p className="form-error" role="alert">{mpError}</p>}
+            {mpNotice && <p className="form-success" role="status">{mpNotice}</p>}
+            <div className="quick-action-group">
+              <button className="primary-button" type="button" onClick={() => void saveMpToken()} disabled={mpSaving || !mpToken.trim()}>{mpSaving ? "Guardando..." : "Guardar token"}</button>
+              {mpConfigured && <button className="secondary-button" type="button" onClick={() => void removeMpToken()} disabled={mpSaving}>Quitar integración</button>}
+            </div>
+          </div>
+        </section>}
         </form>
         </div>
         </div>
