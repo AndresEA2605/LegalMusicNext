@@ -711,21 +711,41 @@ export function ContractsWorkflow() {
       }
   }
 
-  function exportContractsCsv() {
+  async function exportContractsCsv() {
+    const supabase = createClient();
+    const { data: paymentRows } = await supabase.from("payments")
+      .select("contract_id, amount_minor, status, due_date")
+      .eq("studio_id", activeStudio?.id ?? "");
+    const byContract = new Map<string, { paid: number; pending: number; overdue: number }>();
+    for (const row of (paymentRows ?? []) as Array<{ contract_id: string; amount_minor: number; status: string; due_date: string }>) {
+      const entry = byContract.get(row.contract_id) ?? { paid: 0, pending: 0, overdue: 0 };
+      if (row.status === "paid") entry.paid += row.amount_minor;
+      else if (row.status !== "cancelled") {
+        entry.pending += row.amount_minor;
+        if (row.due_date < todayIso) entry.overdue += row.amount_minor;
+      }
+      byContract.set(row.contract_id, entry);
+    }
     downloadCsv(
       `contratos-${activeStudio?.name ?? "studio"}.csv`,
-      ["Título", "Tipo", "Contraparte", "Estado", "Valor", "Moneda", "Inicio", "Fin", "Frecuencia"],
-      contracts.map((c) => [
-        c.title,
-        contractTypes.find(([value]) => value === c.contract_type)?.[1] ?? c.contract_type,
-        c.person_name ?? "",
-        contractStatusLabel(c.status),
-        (c.amount_minor / 100).toFixed(2),
-        c.currency,
-        c.start_date ?? "",
-        c.end_date ?? "",
-        c.payment_frequency ?? "",
-      ]),
+      ["Título", "Tipo", "Contraparte", "Estado", "Valor total", "Cobrado", "Pendiente", "Vencido", "Moneda", "Inicio", "Fin", "Frecuencia"],
+      contracts.map((c) => {
+        const sums = byContract.get(c.id) ?? { paid: 0, pending: 0, overdue: 0 };
+        return [
+          c.title,
+          contractTypes.find(([value]) => value === c.contract_type)?.[1] ?? c.contract_type,
+          c.person_name ?? "",
+          contractStatusLabel(c.status),
+          (c.amount_minor / 100).toFixed(2),
+          (sums.paid / 100).toFixed(2),
+          (sums.pending / 100).toFixed(2),
+          (sums.overdue / 100).toFixed(2),
+          c.currency,
+          c.start_date ?? "",
+          c.end_date ?? "",
+          c.payment_frequency ?? "",
+        ];
+      }),
     );
   }
 

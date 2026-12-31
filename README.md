@@ -23,10 +23,10 @@ Monorepo de LegalMusic Next: una aplicación de gestión para estudios y profesi
 
 - Acceso para estudios y colaboradores, con inicio de sesión por correo o nombre de usuario para colaboradores.
 - Espacios multiestudio con roles y políticas de acceso basadas en Supabase RLS.
-- Panel del estudio con resumen de actividad, cobros, pagos, contratos recientes y agenda.
-- Gestión de obras musicales, participantes, porcentajes de derechos y audio asociado.
-- Personas y equipos, contratos con planes de cuotas, eventos y riders técnicos.
-- Recordatorios de cuotas y eventos preparados para WhatsApp. La app abre WhatsApp con el mensaje listo; el usuario revisa y lo envía.
+- Panel del estudio con resumen de actividad, cobros/cuentas por pagar, flujo, contratos recientes y agenda; exportación CSV de cartera.
+- Gestión de obras musicales, participantes, porcentajes de derechos (splits), ISRC/ISWC, audio asociado y exportación de catálogo CSV.
+- Personas y equipos, contratos con planes de cuotas, estado de cuenta por contrato, eventos/riders técnicos y exportación CSV.
+- Recordatorios de cuotas/eventos por WhatsApp (abre mensaje listo) y copia de recordatorio/estado de cuenta para compartir por cualquier canal.
 - Calendario mensual y enlaces privados para escuchar audio compartido. Un reproductor permanece disponible al navegar por las secciones.
 - Métricas de campañas mediante importación de CSV. Las conexiones OAuth de plataformas no están habilitadas; no se muestran cifras simuladas.
 - Perfil de marca del estudio, portal de colaborador, preferencias de apariencia e importación de respaldos de la versión anterior.
@@ -123,6 +123,8 @@ La función de inicio de sesión por nombre de usuario requiere `SUPABASE_SERVIC
 La consola de administración se abre desde `/admin-access` o al iniciar sesión normalmente con un usuario cuyo UUID esté en `PLATFORM_ADMIN_USER_IDS`. Crea y verifica esa cuenta de forma controlada desde Supabase Auth y configura su UUID en el entorno del servidor. El acceso de administración no ofrece registro público: las cuentas nuevas se autorizan únicamente mediante esa allowlist. La consola utiliza la clave de servicio solo en rutas protegidas del servidor y consulta únicamente cuentas, estudios, artistas y membresías; no consulta obras, contratos, pagos, archivos, eventos ni mensajes.
 
 ## Supabase
+
+> Nota operativa: aplica las migraciones pendientes antes de usar en producción (incluye `20261230235200_contract_delete_cascade.sql` para borrado seguro de contratos con cuotas).
 
 ### Vincular un proyecto remoto
 

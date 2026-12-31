@@ -813,7 +813,7 @@ export function Dashboard() {
               {activityTab === "receivable" ? (
                 snapshot.upcomingPayments.length > 0 ? (
                   <>
-                  <div className="quick-action-group" style={{marginBottom: 8}}><button type="button" className="text-button" onClick={exportReceivablesCsv}>Exportar CSV</button></div>
+                  <div className="quick-action-group activity-export-row"><button type="button" className="text-button" onClick={exportReceivablesCsv}>Exportar CSV</button></div>
                   <ul className="dash-mov-list">
                     {snapshot.upcomingPayments.slice(0, 5).map((payment) => (
                       <li key={payment.id}>
@@ -838,7 +838,7 @@ export function Dashboard() {
               ) : (
                 snapshot.upcomingPayables.length > 0 ? (
                   <>
-                  <div className="quick-action-group" style={{marginBottom: 8}}><button type="button" className="text-button" onClick={exportPayablesCsv}>Exportar CSV</button></div>
+                  <div className="quick-action-group activity-export-row"><button type="button" className="text-button" onClick={exportPayablesCsv}>Exportar CSV</button></div>
                   <ul className="dash-mov-list">
                     {snapshot.upcomingPayables.slice(0, 5).map((payable) => (
                       <li key={payable.id} className="dash-payable-item">

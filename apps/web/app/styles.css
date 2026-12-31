@@ -8452,6 +8452,7 @@ a.dash-mov-row:hover {
 
 /* Quick-create launcher + inline quick actions */
 .quick-action-group { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.activity-export-row { margin-bottom: 8px; }
 .quick-create-wrap { position: relative; }
 .quick-create-trigger { white-space: nowrap; }
 .quick-create-popover {
