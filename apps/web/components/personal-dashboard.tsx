@@ -1650,6 +1650,19 @@ function PersonalQuickLink({ href, icon, label, count, description }: Readonly<{
   </Link>;
 }
 
+const spotlightMonths = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+
+function formatSpotlightDate(dateValue: string): { day: string; month: string } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateValue.trim());
+  if (match) {
+    return {
+      day: match[3],
+      month: spotlightMonths[Number(match[2]) - 1] ?? "MES",
+    };
+  }
+  return { day: "—", month: "FECHA" };
+}
+
 export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: PersonalDashboardView }>) {
   const { userId, username, refresh, invitations, error: workspaceError } = useStudio();
   const [snapshot, setSnapshot] = useState<PersonalDashboardData | null>(null);
@@ -1925,7 +1938,7 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
             </div>
           </article>
 
-          <aside className="dash-triage-rail" aria-label="Alertas y próximo show">
+          <aside className="dash-triage-rail" aria-label="Alertas, próximo show y accesos">
             <section className={`dash-card dash-triage-card ${overviewStats.alerts.length > 0 ? "has-alerts" : "is-calm"}`} aria-label="Atención requerida">
               <div className="dash-card-head">
                 <div className="dash-triage-title">
@@ -1966,25 +1979,60 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
                 <span className="eyebrow">PRÓXIMO SHOW O EVENTO</span>
                 <span className="dash-card-link">{overviewStats.nextEvent ? "Cómo llegar ↗" : "Calendario ↗"}</span>
               </div>
-              {overviewStats.nextEvent ? (
-                <div className="dash-spotlight-body">
-                  <div className="dash-spotlight-date" aria-hidden="true">
-                    <strong>{overviewStats.nextEvent.eventDate.slice(8, 10) || "—"}</strong>
-                    <span>{formatDate(overviewStats.nextEvent.eventDate, true).replace(/^\d+\s*(de\s*)?/i, "").slice(0, 6)}</span>
+              {overviewStats.nextEvent ? (() => {
+                const datePart = formatSpotlightDate(overviewStats.nextEvent.eventDate);
+                return (
+                  <div className="dash-spotlight-body">
+                    <div className="dash-spotlight-date" aria-hidden="true">
+                      <strong>{datePart.day}</strong>
+                      <span>{datePart.month}</span>
+                    </div>
+                    <div className="dash-spotlight-copy">
+                      <b>{overviewStats.nextEvent.name}</b>
+                      <small>{formatDate(overviewStats.nextEvent.eventDate, true)}{overviewStats.nextEvent.showTime ? ` · ${overviewStats.nextEvent.showTime.slice(0, 5)}` : ""}</small>
+                      <small className="dash-spotlight-venue">{overviewStats.nextEvent.venue ?? overviewStats.nextEvent.studioName}</small>
+                    </div>
                   </div>
-                  <div className="dash-spotlight-copy">
-                    <b>{overviewStats.nextEvent.name}</b>
-                    <small>{formatDate(overviewStats.nextEvent.eventDate, true)}{overviewStats.nextEvent.showTime ? ` · ${overviewStats.nextEvent.showTime.slice(0, 5)}` : ""}</small>
-                    <small className="dash-spotlight-venue">{overviewStats.nextEvent.venue ?? overviewStats.nextEvent.studioName}</small>
-                  </div>
-                </div>
-              ) : (
+                );
+              })() : (
                 <div className="dash-triage-calm">
                   <b>Sin eventos programados</b>
                   <span>Cuando un estudio te asigne una fecha, aquí verás lugar, horario y contactos.</span>
                 </div>
               )}
             </Link>
+
+            <section className="dash-card dash-mini-matrix-card" aria-label="Resumen de tu espacio">
+              <div className="dash-card-head">
+                <div>
+                  <h2>Tu espacio</h2>
+                  <p className="dash-card-sub">Acceso rápido por módulo</p>
+                </div>
+                <Link href="/artists" className="dash-card-link">Métricas ↗</Link>
+              </div>
+              <div className="dash-mini-matrix">
+                <Link href="/my-works" className="dash-mini-cell">
+                  <span>Obras</span>
+                  <strong>{snapshot.works.length}</strong>
+                </Link>
+                <Link href="/my-contracts" className="dash-mini-cell">
+                  <span>Contratos</span>
+                  <strong>{snapshot.contracts.length}</strong>
+                </Link>
+                <Link href="/my-events" className="dash-mini-cell">
+                  <span>Eventos</span>
+                  <strong>{overviewStats.upcomingEvents.length}</strong>
+                </Link>
+                <Link href="/my-payments" className="dash-mini-cell">
+                  <span>Cuotas</span>
+                  <strong>{snapshot.payments.length}</strong>
+                </Link>
+              </div>
+              <div className="dash-mini-foot">
+                <span>Agenda mensual</span>
+                <Link href="/calendar" className="dash-card-link">Calendario ↗</Link>
+              </div>
+            </section>
           </aside>
         </section>
 
@@ -2059,32 +2107,6 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
               </span>
             </div>
           </article>
-        </section>
-
-        {/* TIER 3: Índice ligero de herramientas del artista */}
-        <section className="dash-index-strip" aria-label="Accesos directos por módulo">
-          <div className="dash-index-grid">
-            <Link href="/my-works" className="dash-index-cell">
-              <span>Mis obras</span>
-              <strong>{snapshot.works.length}</strong>
-              <small>Repertorio y audio ↗</small>
-            </Link>
-            <Link href="/my-contracts" className="dash-index-cell">
-              <span>Mis contratos</span>
-              <strong>{snapshot.contracts.length}</strong>
-              <small>{overviewStats.activeContracts} activos ↗</small>
-            </Link>
-            <Link href="/my-events" className="dash-index-cell">
-              <span>Mis eventos</span>
-              <strong>{overviewStats.upcomingEvents.length}</strong>
-              <small>Logística y contactos ↗</small>
-            </Link>
-            <Link href="/artists" className="dash-index-cell">
-              <span>Estudios vinculados</span>
-              <strong>{snapshot.studios.length}</strong>
-              <small>Ver métricas y alcance ↗</small>
-            </Link>
-          </div>
         </section>
       </div>}
     </>}

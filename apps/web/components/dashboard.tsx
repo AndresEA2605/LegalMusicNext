@@ -40,6 +40,18 @@ function categoryLabel(category: string) {
 
 const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
+function formatSpotlightDate(dateValue: string): { day: string; month: string } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateValue.trim());
+  if (match) {
+    const monthIndex = Number(match[2]) - 1;
+    return {
+      day: match[3],
+      month: (monthNames[monthIndex] ?? "MES").toUpperCase(),
+    };
+  }
+  return { day: "—", month: "FECHA" };
+}
+
 type CashflowBucket = {
   key: string;
   label: string;
@@ -586,7 +598,7 @@ export function Dashboard() {
               </div>
             </article>
 
-            <aside className="dash-triage-rail" aria-label="Prioridades y próximo evento">
+            <aside className="dash-triage-rail" aria-label="Prioridades, próximo evento y resumen">
               <section className={`dash-card dash-triage-card ${alertItems.length > 0 ? "has-alerts" : "is-calm"}`} aria-label="Atención requerida">
                 <div className="dash-card-head">
                   <div className="dash-triage-title">
@@ -627,25 +639,64 @@ export function Dashboard() {
                   <span className="eyebrow">PRÓXIMO EVENTO</span>
                   <span className="dash-card-link">{snapshot.nextEvent ? "Gestionar ↗" : "Calendario ↗"}</span>
                 </div>
-                {snapshot.nextEvent ? (
-                  <div className="dash-spotlight-body">
-                    <div className="dash-spotlight-date" aria-hidden="true">
-                      <strong>{snapshot.nextEvent.eventDate.slice(8, 10) || "—"}</strong>
-                      <span>{formatDate(snapshot.nextEvent.eventDate, true).replace(/^\d+\s*(de\s*)?/i, "").slice(0, 6)}</span>
+                {snapshot.nextEvent ? (() => {
+                  const datePart = formatSpotlightDate(snapshot.nextEvent.eventDate);
+                  return (
+                    <div className="dash-spotlight-body">
+                      <div className="dash-spotlight-date" aria-hidden="true">
+                        <strong>{datePart.day}</strong>
+                        <span>{datePart.month}</span>
+                      </div>
+                      <div className="dash-spotlight-copy">
+                        <b>{snapshot.nextEvent.name}</b>
+                        <small>{formatDate(snapshot.nextEvent.eventDate, true)}{snapshot.nextEvent.showTime ? ` · ${snapshot.nextEvent.showTime.slice(0, 5)}` : ""}</small>
+                        <small className="dash-spotlight-venue">{snapshot.nextEvent.venue ?? "Lugar por confirmar"}</small>
+                      </div>
                     </div>
-                    <div className="dash-spotlight-copy">
-                      <b>{snapshot.nextEvent.name}</b>
-                      <small>{formatDate(snapshot.nextEvent.eventDate, true)}{snapshot.nextEvent.showTime ? ` · ${snapshot.nextEvent.showTime.slice(0, 5)}` : ""}</small>
-                      <small className="dash-spotlight-venue">{snapshot.nextEvent.venue ?? "Lugar por confirmar"}</small>
-                    </div>
-                  </div>
-                ) : (
+                  );
+                })() : (
                   <div className="dash-triage-calm">
                     <b>Sin eventos próximos</b>
                     <span>Programa ensayos, shows o entregas en tu agenda.</span>
                   </div>
                 )}
               </Link>
+
+              <section className="dash-card dash-mini-matrix-card" aria-label="Catálogo e inventario del estudio">
+                <div className="dash-card-head">
+                  <div>
+                    <h2>Catálogo y estudio</h2>
+                    <p className="dash-card-sub">Resumen rápido por módulo</p>
+                  </div>
+                  <Link href="/profile" className="dash-card-link">Perfil ↗</Link>
+                </div>
+                <div className="dash-mini-matrix">
+                  <Link href="/people" className="dash-mini-cell">
+                    <span>Artistas</span>
+                    <strong>{summaryValue(counts?.people)}</strong>
+                  </Link>
+                  <Link href="/works" className="dash-mini-cell">
+                    <span>Obras</span>
+                    <strong>{summaryValue(counts?.works)}</strong>
+                  </Link>
+                  <Link href="/contracts" className="dash-mini-cell">
+                    <span>Contratos</span>
+                    <strong>{summaryValue(counts?.contracts)}</strong>
+                  </Link>
+                  <Link href="/events" className="dash-mini-cell">
+                    <span>Eventos</span>
+                    <strong>{summaryValue(counts?.events)}</strong>
+                  </Link>
+                </div>
+                <div className="dash-mini-foot">
+                  <span>
+                    {canManageTeam
+                      ? <>Equipo y permisos en <Link href="/options#team">Opciones</Link></>
+                      : <>Rol actual: {roleLabels[currentRole]}</>}
+                  </span>
+                  <Link href="/calendar" className="dash-card-link">Calendario ↗</Link>
+                </div>
+              </section>
             </aside>
           </section>
 
@@ -824,39 +875,6 @@ export function Dashboard() {
                 </div>
               )}
             </article>
-          </section>
-
-          {/* TIER 3: Índice ligero del estudio (sin cajas anidadas) */}
-          <section className="dash-index-strip" aria-label="Catálogo e inventario del estudio">
-            <div className="dash-index-grid">
-              <Link href="/people" className="dash-index-cell">
-                <span>Artistas y contactos</span>
-                <strong>{summaryValue(counts?.people)}</strong>
-                <small>Directorio y equipo ↗</small>
-              </Link>
-              <Link href="/works" className="dash-index-cell">
-                <span>Obras musicales</span>
-                <strong>{summaryValue(counts?.works)}</strong>
-                <small>Catálogo y splits ↗</small>
-              </Link>
-              <Link href="/contracts" className="dash-index-cell">
-                <span>Contratos</span>
-                <strong>{summaryValue(counts?.contracts)}</strong>
-                <small>{snapshot.activeContracts} activos ↗</small>
-              </Link>
-              <Link href="/events" className="dash-index-cell">
-                <span>Eventos y riders</span>
-                <strong>{summaryValue(counts?.events)}</strong>
-                <small>{summaryValue(counts?.riders)} riders vinculados ↗</small>
-              </Link>
-            </div>
-            <div className="dash-index-foot">
-              <span>
-                {canManageTeam
-                  ? <>Gestiona equipo, roles y marca desde <Link href="/options#team">Opciones</Link> o consulta el <Link href="/profile">Perfil del estudio</Link>.</>
-                  : <>Acceso según rol: {roleLabels[currentRole]} · <Link href="/profile">Perfil del estudio</Link>.</>}
-              </span>
-            </div>
           </section>
         </div>
       )}
