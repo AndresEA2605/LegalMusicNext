@@ -807,6 +807,19 @@ export function WorksWorkflow() {
               <div className="work-detail-item"><span>ISRC / ISWC</span><b>{[work.isrc ? `ISRC ${work.isrc}` : null, work.iswc ? `ISWC ${work.iswc}` : null].filter(Boolean).join(" · ") || "Sin códigos"}</b></div>
               <div className="work-detail-item"><span>Contratos</span><b>{signedContracts.length > 0 ? signedContracts.join(", ") : "Sin contrato firmado"}</b></div>
             </div>
+            {(() => {
+              const missing = [
+                !(workArtistNames.get(work.id) ?? []).length ? "artista" : null,
+                !work.isrc ? "ISRC" : null,
+                !signedContracts.length ? "contrato firmado" : null,
+                !work.audio_drive_url ? "audio" : null,
+              ].filter(Boolean);
+              return missing.length ? (
+                <p className="work-detail-missing"><b>Siguiente paso:</b> falta {missing.join(", ")}.</p>
+              ) : (
+                <p className="work-detail-ready">Lista para operación: tiene artista, ISRC, contrato y audio.</p>
+              );
+            })()}
             {(work.alternative_title || work.description || work.notes) && <div className="work-detail-notes">
               {work.alternative_title && <p><span>Título alternativo</span>{work.alternative_title}</p>}
               {work.description && <p><span>Descripción</span>{work.description}</p>}
@@ -878,13 +891,26 @@ export function WorksWorkflow() {
         </div>
         {selected?.id === work.id && <div className="record-detail work-record-detail">
           <div className="work-detail-grid">
-            <div className="work-detail-item"><span>Artista(s)</span><b>{(workArtistNames.get(work.id) ?? []).join(", ") || "Sin artista"}</b></div>
-            <div className="work-detail-item"><span>Género / tipo</span><b>{[work.genre, work.work_type].filter(Boolean).join(" · ") || "Sin definir"}</b></div>
-            <div className="work-detail-item"><span>Fecha</span><b>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</b></div>
-            <div className="work-detail-item"><span>Idioma</span><b>{work.language || "Sin definir"}</b></div>
-            <div className="work-detail-item"><span>ISRC / ISWC</span><b>{[work.isrc ? `ISRC ${work.isrc}` : null, work.iswc ? `ISWC ${work.iswc}` : null].filter(Boolean).join(" · ") || "Sin códigos"}</b></div>
-            <div className="work-detail-item"><span>Contratos</span><b>{signedContracts.length > 0 ? signedContracts.join(", ") : "Sin contrato firmado"}</b></div>
-          </div>
+              <div className="work-detail-item"><span>Artista(s)</span><b>{(workArtistNames.get(work.id) ?? []).join(", ") || "Sin artista"}</b></div>
+              <div className="work-detail-item"><span>Género / tipo</span><b>{[work.genre, work.work_type].filter(Boolean).join(" · ") || "Sin definir"}</b></div>
+              <div className="work-detail-item"><span>Fecha</span><b>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</b></div>
+              <div className="work-detail-item"><span>Idioma</span><b>{work.language || "Sin definir"}</b></div>
+              <div className="work-detail-item"><span>ISRC / ISWC</span><b>{[work.isrc ? `ISRC ${work.isrc}` : null, work.iswc ? `ISWC ${work.iswc}` : null].filter(Boolean).join(" · ") || "Sin códigos"}</b></div>
+              <div className="work-detail-item"><span>Contratos</span><b>{signedContracts.length > 0 ? signedContracts.join(", ") : "Sin contrato firmado"}</b></div>
+            </div>
+            {(() => {
+              const missing = [
+                !(workArtistNames.get(work.id) ?? []).length ? "artista" : null,
+                !work.isrc ? "ISRC" : null,
+                !signedContracts.length ? "contrato firmado" : null,
+                !work.audio_drive_url ? "audio" : null,
+              ].filter(Boolean);
+              return missing.length ? (
+                <p className="work-detail-missing"><b>Siguiente paso:</b> falta {missing.join(", ")}.</p>
+              ) : (
+                <p className="work-detail-ready">Lista para operación: tiene artista, ISRC, contrato y audio.</p>
+              );
+            })()}
           {(work.alternative_title || work.description || work.notes) && <div className="work-detail-notes">
             {work.alternative_title && <p><span>Título alternativo</span>{work.alternative_title}</p>}
             {work.description && <p><span>Descripción</span>{work.description}</p>}

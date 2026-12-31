@@ -8592,3 +8592,8 @@ th { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: u
 .work-detail-notes p span { display:block; font-size:11px; color:var(--muted); margin-bottom:4px; text-transform:uppercase; letter-spacing:.04em; font-weight:700; }
 @media (max-width: 900px) { .work-detail-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
 @media (max-width: 560px) { .work-detail-grid { grid-template-columns: 1fr; } }
+
+.work-detail-missing, .work-detail-ready { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; font-size: 12px; line-height: 1.5; }
+.work-detail-missing { background: var(--warning-surface); border: 1px solid var(--warning-border); color: var(--text); }
+.work-detail-missing b { color: var(--warning); }
+.work-detail-ready { background: var(--success-surface); border: 1px solid var(--success-border); color: var(--text); }
