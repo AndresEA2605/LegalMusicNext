@@ -952,15 +952,15 @@ export function Dashboard() {
               <div className="dash-card-head">
                 <div>
                   <h2>Contratos recientes</h2>
-                  <p className="dash-card-sub">Progreso de cobro y próximos vencimientos</p>
+                  <p className="dash-card-sub">Cobro y próximo vencimiento</p>
                 </div>
-                <Link href="/contracts">Ver todos ↗</Link>
+                <Link href="/contracts" className="dash-card-link">Ver todos</Link>
               </div>
 
               {snapshot.contracts.length === 0 ? (
                 <div className="bento-chart-empty">
                   <b>Aún no hay contratos</b>
-                  <span>Crea tu primer contrato para seguir su cobro y vencimientos aquí.</span>
+                  <span>Crea tu primer contrato para seguir cobros aquí.</span>
                 </div>
               ) : (
                 <div className="dash-contract-list">
@@ -974,7 +974,7 @@ export function Dashboard() {
                         <div className="dash-contract-main">
                           <div className="dash-contract-title">
                             <b>{contract.title}</b>
-                            <small>{categoryLabel(contract.category)} · Total {formatMoney(contract.amountMinor, contract.currency)}</small>
+                            <small>{categoryLabel(contract.category)} · {formatMoney(contract.amountMinor, contract.currency)}</small>
                           </div>
                           <span className={`status-pill status-${contract.status}`}>{statusLabel(contract.status)}</span>
                         </div>
@@ -983,9 +983,9 @@ export function Dashboard() {
                           <span>{progress}%</span>
                         </div>
                         <div className="dash-contract-foot">
-                          <small>Cobrado: {formatMoney(contract.collectedMinor, contract.currency)} · Saldo: {formatMoney(due, contract.currency)}</small>
+                          <small><strong style={{color:"var(--text)"}}>Saldo {formatMoney(due, contract.currency)}</strong> · Cobrado {formatMoney(contract.collectedMinor, contract.currency)}</small>
                           <small className="dash-contract-due">
-                            {contract.nextPaymentDate ? `Próxima cuota: ${formatDate(contract.nextPaymentDate, true)}` : due === 0 ? "Al día" : "Sin fecha"}
+                            {contract.nextPaymentDate ? `Próx. cuota ${formatDate(contract.nextPaymentDate, true)}` : due === 0 ? "Al día" : "Sin fecha"}
                           </small>
                         </div>
                       </Link>
