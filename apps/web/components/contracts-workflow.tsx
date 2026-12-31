@@ -637,7 +637,7 @@ export function ContractsWorkflow() {
     if (!activeStudio) return;
     const confirmed = await requestConfirm({
       title: "Eliminar contrato",
-      description: `¿Eliminar «${contract.title}»? Esta acción no se puede deshacer.`,
+      description: `¿Eliminar “${contract.title}”? Se eliminarán también sus cuotas. Esta acción no se puede deshacer.`,
       confirmLabel: "Eliminar contrato",
       tone: "danger",
     });
@@ -645,11 +645,17 @@ export function ContractsWorkflow() {
     setError(null);
     setNotice(null);
     try {
-      const { error: deleteError } = await createClient().from("contracts")
+      const supabase = createClient();
+      // Remove dependent schedule rows first for compatibility with schemas where the FK is RESTRICT.
+      const { error: paymentsError } = await supabase.from("payments")
+        .delete().eq("contract_id", contract.id).eq("studio_id", activeStudio.id);
+      if (paymentsError) throw paymentsError;
+      const { error: deleteError } = await supabase.from("contracts")
         .delete().eq("id", contract.id).eq("studio_id", activeStudio.id);
       if (deleteError) throw deleteError;
       setSelected(null);
       setContracts((current) => current.filter((item) => item.id !== contract.id));
+      setContractPayments((current) => { const next = { ...current }; delete next[contract.id]; return next; });
       setNotice("Contrato eliminado.");
       if (contracts.length === 1 && page > 0) setPage((current) => current - 1);
     } catch (deleteError) {
