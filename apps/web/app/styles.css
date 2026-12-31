@@ -8926,3 +8926,51 @@ table th, table td { padding: 14px 12px; }
   .workflow-toolbar .view-toggle { width: 100%; justify-content: space-between; }
   .workflow-toolbar .clear-filters, .workflow-toolbar .text-button { justify-self: start; padding: 6px 0; }
 }
+
+/* Profile customization */
+.artist-profile-hero { display:grid; gap: 0; margin-bottom: 8px; }
+.artist-cover-preview { min-height: 280px; border-radius: 20px; background-size: cover; background-position: center; position: relative; overflow:hidden; border:1px solid var(--line); }
+.artist-cover-empty { min-height: 280px; display:grid; place-content:center; justify-items:center; gap: 10px; text-align:center; padding: 24px; color: var(--text); }
+.artist-cover-empty b { font-size: 24px; letter-spacing:-0.02em; }
+.artist-cover-empty small { color: var(--muted); font-size: 13px; }
+.artist-cover-empty-icon { font-size: 28px; color: var(--muted); }
+.artist-image-actions { position:absolute; right: 16px; bottom: 16px; display:flex; gap: 10px; flex-wrap:wrap; }
+.artist-cover-picker { display:inline-flex; align-items:center; gap:8px; padding: 10px 14px; border-radius: 10px; background: rgba(15,20,24,.58); border:1px solid rgba(255,255,255,.18); color:#fff; cursor:pointer; font-size:13px; font-weight:600; backdrop-filter: blur(8px); }
+.artist-cover-picker input { display:none; }
+.artist-identity-row { display:flex; gap: 20px; align-items:flex-end; padding: 0 22px 0; margin-top: -42px; position: relative; flex-wrap:wrap; }
+.artist-avatar-preview { width: 132px; height: 132px; border-radius: 28px; border: 4px solid var(--lime); background: var(--raised); overflow:hidden; display:grid; place-items:center; font-size: 34px; font-weight: 800; color: var(--text); flex: 0 0 auto; }
+.artist-avatar-preview img { width:100%; height:100%; object-fit:cover; display:block; }
+.artist-identity-actions { display:grid; gap: 10px; padding-bottom: 10px; min-width: 0; flex:1; }
+.artist-identity-copy b { display:block; font-size: 20px; color: var(--text); }
+.artist-identity-copy small { display:block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.artist-identity-buttons { display:flex; gap: 12px; align-items:center; flex-wrap:wrap; }
+.artist-avatar-picker input { display:none; }
+.artist-color-picker { display:inline-flex; align-items:center; gap: 8px; font-size: 13px; color: var(--muted); font-weight:600; }
+.artist-color-picker input { width: 42px; height: 42px; padding: 2px; border-radius: 10px; border:1px solid var(--line-strong); background: var(--field-bg); }
+.artist-color-presets { display:flex; gap: 8px; flex-wrap:wrap; }
+.artist-color-preset { width: 24px; height: 24px; border-radius: 999px; border: 2px solid transparent; cursor:pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+.artist-color-preset.active { border-color: var(--text); transform: scale(1.08); }
+@media (max-width: 700px) {
+  .artist-cover-preview, .artist-cover-empty { min-height: 220px; }
+  .artist-identity-row { padding: 0 14px; margin-top: -34px; gap: 14px; }
+  .artist-avatar-preview { width: 104px; height: 104px; border-radius: 24px; font-size: 28px; }
+  .artist-identity-buttons { flex-direction: column; align-items:flex-start; }
+}
+
+/* Studio profile customization */
+.studio-brand-cover { min-height: 260px; border-radius: 20px; overflow:hidden; position:relative; }
+.studio-brand-cover img { width:100%; height:100%; object-fit:cover; display:block; position:absolute; inset:0; }
+.studio-brand-cover-shade { position:absolute; inset:0; background: linear-gradient(180deg, rgba(0,0,0,.08), rgba(0,0,0,.35)); }
+.studio-cover-actions { position:absolute; right:16px; bottom:16px; display:flex; gap:10px; flex-wrap:wrap; z-index:2; }
+.studio-brand-avatar { width: 120px; height:120px; border-radius: 28px; overflow:hidden; display:grid; place-items:center; font-size: 32px; font-weight:800; outline: 4px solid var(--lime); margin-top: -44px; position:relative; z-index:2; }
+.studio-brand-avatar img { width:100%; height:100%; object-fit:cover; display:block; }
+.studio-logo-preview { width: 110px; height:110px; border-radius: 24px; overflow:hidden; display:grid; place-items:center; font-size: 28px; font-weight:800; border:1px solid var(--line); }
+.studio-logo-preview img { width:100%; height:100%; object-fit:cover; display:block; }
+.studio-profile-logo { display:flex; gap: 18px; align-items:center; flex-wrap:wrap; padding: 16px; border:1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--raised) 35%, transparent); }
+.studio-logo-controls { display:grid; gap: 8px; }
+.studio-logo-controls small { color: var(--muted); line-height:1.5; }
+@media (max-width: 700px) {
+  .studio-brand-cover { min-height: 200px; }
+  .studio-brand-avatar { width: 96px; height:96px; border-radius: 22px; margin-top: -34px; }
+  .studio-profile-logo { padding: 14px; }
+}

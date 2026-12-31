@@ -298,21 +298,36 @@ export function CollaboratorProfile() {
       <div className="section-heading"><div><h2>Identidad artística</h2><p>Tu información profesional visible únicamente para los estudios donde participas.</p></div></div>
       <form id="artist-profile-form" className="editor-form artist-profile-form" onChange={() => setDirty(true)} onSubmit={(event) => void saveProfile(event)}>
         <div className="artist-profile-hero">
-          <div className="artist-cover-preview" style={{ backgroundImage: coverUrl ? `linear-gradient(90deg, rgba(0,0,0,.4), transparent), url("${coverUrl}")` : `linear-gradient(135deg, color-mix(in srgb, ${profile.primary_color} 23%, var(--surface)), var(--surface))` }}>
+          <div className="artist-cover-preview" style={{ backgroundImage: coverUrl ? `linear-gradient(180deg, rgba(0,0,0,.10), rgba(0,0,0,.45)), url("${coverUrl}")` : `linear-gradient(135deg, color-mix(in srgb, ${profile.primary_color} 28%, #0f1418), color-mix(in srgb, ${profile.primary_color} 10%, var(--surface)))` }}>
             {!coverUrl && <div className="artist-cover-empty">
               <span className="artist-cover-empty-icon" aria-hidden="true">▧</span>
-              <b>Añade una portada</b>
-              <small>JPG, PNG o WebP · máximo 8 MB</small>
-              <label className="artist-cover-picker">Subir imagen<input aria-label="Subir imagen de portada" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void uploadProfileImage(event.target.files?.[0], "cover_path")} /></label>
+              <b>Personaliza tu portada</b>
+              <small>Usa una imagen horizontal (JPG, PNG o WebP, máx. 8 MB)</small>
+              <label className="artist-cover-picker">Subir portada<input aria-label="Subir imagen de portada" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void uploadProfileImage(event.target.files?.[0], "cover_path")} /></label>
             </div>}
             {coverUrl && <div className="artist-image-actions"><label className="artist-cover-picker">Cambiar portada<input aria-label="Cambiar imagen de portada" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void uploadProfileImage(event.target.files?.[0], "cover_path")} /></label><button className="artist-cover-picker" type="button" onClick={() => { setProfile({ ...profile, cover_path: "" }); setCoverUrl(""); }}>Quitar</button></div>}
           </div>
           <div className="artist-identity-row">
-            <div className="artist-avatar-preview" style={{ borderColor: profile.primary_color }}>{avatarUrl ? <img src={avatarUrl} alt="Foto de perfil" /> : <span>{(profile.artist_name || username || "AR").slice(0, 2).toUpperCase()}</span>}</div>
-            <label className="artist-avatar-picker secondary-button">Foto de perfil<input aria-label="Subir foto de perfil" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void uploadProfileImage(event.target.files?.[0], "avatar_path")} /></label>{profile.avatar_path && <button className="text-button" type="button" onClick={() => { setProfile({ ...profile, avatar_path: "" }); setAvatarUrl(""); }}>Quitar foto</button>}
-            <label className="artist-color-picker">Color de perfil<input type="color" value={profile.primary_color} onChange={(event) => setProfile({ ...profile, primary_color: event.target.value })} /></label>
+            <div className="artist-avatar-preview" style={{ borderColor: profile.primary_color, boxShadow: `0 0 0 4px color-mix(in srgb, ${profile.primary_color} 18%, transparent)` }}>{avatarUrl ? <img src={avatarUrl} alt="Foto de perfil" /> : <span>{(profile.artist_name || username || "AR").slice(0, 2).toUpperCase()}</span>}</div>
+            <div className="artist-identity-actions">
+              <div className="artist-identity-copy">
+                <b>{profile.artist_name || username || "Tu perfil artístico"}</b>
+                <small>Foto, color y portada se ven en tu espacio y en los estudios.</small>
+              </div>
+              <div className="artist-identity-buttons">
+                <label className="artist-avatar-picker secondary-button">Cambiar foto<input aria-label="Subir foto de perfil" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void uploadProfileImage(event.target.files?.[0], "avatar_path")} /></label>
+                {profile.avatar_path && <button className="text-button" type="button" onClick={() => { setProfile({ ...profile, avatar_path: "" }); setAvatarUrl(""); }}>Quitar foto</button>}
+                <label className="artist-color-picker">Color<input type="color" value={profile.primary_color} onChange={(event) => setProfile({ ...profile, primary_color: event.target.value })} /></label>
+              </div>
+              <div className="artist-color-presets" aria-label="Colores sugeridos">
+                {["#2ea190","#6c8cff","#f59e0b","#ef4444","#10b981","#e879f9"].map((color) => (
+                  <button key={color} type="button" className={`artist-color-preset ${profile.primary_color.toLowerCase()===color ? "active" : ""}`} style={{ background: color }} aria-label={`Usar color ${color}`} onClick={() => setProfile({ ...profile, primary_color: color })} />
+                ))}
+              </div>
+            </div>
           </div>
         </div>
+
         <div className="studio-profile-grid">
           <label>Nombre artístico<input maxLength={120} value={profile.artist_name} onChange={(event) => setProfile({ ...profile, artist_name: event.target.value })} placeholder={username ? `@${username}` : "Tu nombre artístico"} /></label>
           <label className="artist-tagline-field">Frase o especialidad<input maxLength={180} value={profile.tagline} onChange={(event) => setProfile({ ...profile, tagline: event.target.value })} placeholder="Ej. Cantautora y productora" /></label>
