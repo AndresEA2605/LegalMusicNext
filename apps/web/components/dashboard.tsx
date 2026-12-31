@@ -220,7 +220,7 @@ export function Dashboard() {
   const canManageEvents = can(currentRole, "manage_events");
   const canManageTeam = can(currentRole, "manage_team");
   const primaryAction = canEditCatalog
-    ? { href: "/contracts", label: "＋ Nuevo contrato" }
+    ? { href: "/contracts?quick=1", label: "＋ Nuevo contrato" }
     : can(currentRole, "manage_finances")
     ? { href: "/contracts", label: "Revisar cobros" }
     : canManageEvents
@@ -292,9 +292,9 @@ export function Dashboard() {
     } : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
   const onboardingSteps = [
-    { label: "1. Agrega tu primer artista o contacto", description: "Centraliza artistas, clientes, músicos y proveedores.", href: "/people", done: (counts?.people ?? 0) > 0 },
-    { label: "2. Registra una obra musical", description: "Guarda créditos, códigos ISRC/ISWC y porcentajes (100%).", href: "/works", done: (counts?.works ?? 0) > 0 },
-    { label: "3. Crea tu primer contrato", description: "Define acuerdos, fechas y cuotas automáticas.", href: "/contracts", done: (counts?.contracts ?? 0) > 0 },
+    { label: "1. Agrega tu primer artista o contacto", description: "Centraliza artistas, clientes, músicos y proveedores.", href: "/people?quick=1", done: (counts?.people ?? 0) > 0 },
+    { label: "2. Registra una obra musical", description: "Guarda créditos, códigos ISRC/ISWC y porcentajes (100%).", href: "/works?quick=1", done: (counts?.works ?? 0) > 0 },
+    { label: "3. Crea tu primer contrato", description: "Define acuerdos, fechas y cuotas automáticas.", href: "/contracts?quick=1", done: (counts?.contracts ?? 0) > 0 },
   ];
   const onboardingDone = onboardingSteps.filter((step) => step.done).length;
   const receivableLabel = !snapshot?.accountsReceivableByCurrency.length
@@ -428,19 +428,19 @@ export function Dashboard() {
         {!loading && !error && snapshot && (
           <nav className="dash-quick-pills" aria-label="Acciones rápidas">
             {canEditCatalog && (
-              <Link className="dash-quick-pill" href="/works">
+              <Link className="dash-quick-pill" href="/works?quick=1">
                 <span aria-hidden="true">♫</span>
                 <span>Nueva obra</span>
               </Link>
             )}
             {canEditCatalog && (
-              <Link className="dash-quick-pill" href="/people">
+              <Link className="dash-quick-pill" href="/people?quick=1">
                 <span aria-hidden="true">◉</span>
                 <span>Nueva persona</span>
               </Link>
             )}
             {canManageEvents && (
-              <Link className="dash-quick-pill" href="/events">
+              <Link className="dash-quick-pill" href="/events?quick=1">
                 <span aria-hidden="true">▦</span>
                 <span>Nuevo evento</span>
               </Link>
