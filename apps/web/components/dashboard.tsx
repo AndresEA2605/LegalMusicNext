@@ -482,19 +482,19 @@ export function Dashboard() {
           <nav className="dash-quick-pills" aria-label="Acciones rápidas">
             {canEditCatalog && (
               <Link className="dash-quick-pill" href="/works">
-                <span aria-hidden="true">â™«</span>
+                <span aria-hidden="true">♪</span>
                 <span>Nueva obra</span>
               </Link>
             )}
             {canEditCatalog && (
               <Link className="dash-quick-pill" href="/people">
-                <span aria-hidden="true">â—‰</span>
+                <span aria-hidden="true">◉</span>
                 <span>Nueva persona</span>
               </Link>
             )}
             {canManageEvents && (
               <Link className="dash-quick-pill" href="/events">
-                <span aria-hidden="true">â–¦</span>
+                <span aria-hidden="true">▣</span>
                 <span>Nuevo evento</span>
               </Link>
             )}
@@ -508,12 +508,12 @@ export function Dashboard() {
                   movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
                 }}
               >
-                <span aria-hidden="true">ï¼‹</span>
+                <span aria-hidden="true">+</span>
                 <span>Registrar gasto</span>
               </button>
             ) : (
               <Link className="dash-quick-pill" href="/calendar">
-                <span aria-hidden="true">â—·</span>
+                <span aria-hidden="true">▣</span>
                 <span>Calendario</span>
               </Link>
             )}
@@ -963,8 +963,7 @@ export function Dashboard() {
                       setActivityTab("payable");
                       setPayableFormOpen(true);
                     }}
-                  >
-                    ï¼‹ Registrar gasto
+                  >                    + Registrar gasto
                   </button>
                 )}
               </div>
