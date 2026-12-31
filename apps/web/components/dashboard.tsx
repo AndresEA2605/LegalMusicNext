@@ -203,6 +203,7 @@ function buildCashflowBars(snapshot: DashboardSnapshot | null): {
 export function Dashboard() {
   const { activeStudio, userId, startSpaceSetup } = useStudio();
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
+  const snapshotRef = useRef<DashboardSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -227,7 +228,7 @@ export function Dashboard() {
     ? { href: "/events", label: "Ver agenda" }
     : { href: "/contracts", label: "Ver contratos" };
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (silent = false) => {
     if (!activeStudio) {
       setSnapshot(null);
       setError(null);
@@ -235,7 +236,7 @@ export function Dashboard() {
       return;
     }
     const currentRequest = ++requestId.current;
-    setLoading(true);
+    if (!silent) setLoading((prev) => prev || !snapshotRef.current);
     setError(null);
     try {
       const { data, error: queryError } = await createClient().rpc("get_studio_dashboard", {
@@ -243,10 +244,13 @@ export function Dashboard() {
       });
       if (queryError) throw queryError;
       const result = parseDashboardSnapshot(data);
-      if (currentRequest === requestId.current) setSnapshot(result);
+      if (currentRequest === requestId.current) {
+        snapshotRef.current = result;
+        setSnapshot(result);
+      }
     } catch (loadError) {
       if (currentRequest === requestId.current) {
-        setSnapshot(null);
+        if (!snapshotRef.current) setSnapshot(null);
         setError(errorMessage(loadError, "No se pudo cargar el resumen del estudio."));
       }
     } finally {
