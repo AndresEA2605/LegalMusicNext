@@ -759,39 +759,42 @@ export function Dashboard() {
                 )}
               </Link>
 
-              <section className="dash-card dash-mini-matrix-card" aria-label="Catálogo e inventario del estudio">
+              <section className="dash-card dash-mini-matrix-card" aria-label="Próximos cobros">
                 <div className="dash-card-head">
                   <div>
-                    <h2>Catálogo y estudio</h2>
-                    <p className="dash-card-sub">Resumen rápido por módulo</p>
+                    <h2>Seguimiento de cobros</h2>
+                    <p className="dash-card-sub">Próximas cuotas para gestionar</p>
                   </div>
-                  <Link href="/profile" className="dash-card-link">Perfil ↗</Link>
+                  <Link href="/contracts" className="dash-card-link">Contratos</Link>
                 </div>
-                <div className="dash-mini-matrix">
-                  <Link href="/people" className="dash-mini-cell">
-                    <span>Artistas</span>
-                    <strong>{summaryValue(counts?.people)}</strong>
-                  </Link>
-                  <Link href="/works" className="dash-mini-cell">
-                    <span>Obras</span>
-                    <strong>{summaryValue(counts?.works)}</strong>
-                  </Link>
-                  <Link href="/contracts" className="dash-mini-cell">
-                    <span>Contratos</span>
-                    <strong>{summaryValue(counts?.contracts)}</strong>
-                  </Link>
-                  <Link href="/events" className="dash-mini-cell">
-                    <span>Eventos</span>
-                    <strong>{summaryValue(counts?.events)}</strong>
-                  </Link>
-                </div>
+                {snapshot.upcomingPayments.filter((p)=>p.status==="pending").length > 0 ? (
+                  <ul className="dash-mov-list" style={{marginTop:8}}>
+                    {snapshot.upcomingPayments.filter((p)=>p.status==="pending").slice(0,3).map((payment) => (
+                      <li key={`follow-${payment.id}`}>
+                        <Link href="/contracts" className="dash-mov-row">
+                          <span className="dash-mov-badge">·</span>
+                          <div className="dash-mov-copy">
+                            <b>{payment.title}</b>
+                            <small>{formatDate(payment.dueDate)} · {payment.concept}</small>
+                          </div>
+                          <strong style={{fontSize:12}}>{formatMoney(payment.amountMinor, payment.currency)}</strong>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="dash-triage-calm" style={{paddingTop:8}}>
+                    <b>Sin cobros pendientes</b>
+                    <span>Cuando registres cuotas, aparecerán aquí para seguimiento.</span>
+                  </div>
+                )}
                 <div className="dash-mini-foot">
                   <span>
                     {canManageTeam
                       ? <>Equipo y permisos en <Link href="/options#team">Opciones</Link></>
                       : <>Rol actual: {roleLabels[currentRole]}</>}
                   </span>
-                  <Link href="/calendar" className="dash-card-link">Calendario ↗</Link>
+                  <Link href="/calendar" className="dash-card-link">Calendario</Link>
                 </div>
               </section>
             </aside>
