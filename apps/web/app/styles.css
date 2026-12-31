@@ -8814,3 +8814,6 @@ button.dash-card-link { width: auto; color: var(--lime-soft); }
 table th, table td { padding: 14px 12px; }
 .record-detail, .work-record-detail { padding: 20px !important; }
 .modal-body, .dialog-body { padding: 20px; }
+
+.work-detail-modal .work-detail-grid { margin-top: 8px; }
+.work-detail-modal .record-actions { padding-top: 6px; border-top: 1px solid var(--line); margin-top: 18px; }

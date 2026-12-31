@@ -847,52 +847,7 @@ export function WorksWorkflow() {
               <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "▴" : "▾"}</span>
             </button>
           </div>
-          {selected?.id === work.id && <div className="record-detail work-record-detail">
-            <div className="work-detail-grid">
-              <div className="work-detail-item"><span>Artista(s)</span><b>{(workArtistNames.get(work.id) ?? []).join(", ") || "Sin artista"}</b></div>
-              <div className="work-detail-item"><span>Género / tipo</span><b>{[work.genre, work.work_type].filter(Boolean).join(" · ") || "Sin definir"}</b></div>
-              <div className="work-detail-item"><span>Fecha</span><b>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</b></div>
-              <div className="work-detail-item"><span>Idioma</span><b>{work.language || "Sin definir"}</b></div>
-              <div className="work-detail-item"><span>ISRC / ISWC</span><b>{[work.isrc ? `ISRC ${work.isrc}` : null, work.iswc ? `ISWC ${work.iswc}` : null].filter(Boolean).join(" · ") || "Sin códigos"}</b></div>
-              <div className="work-detail-item"><span>Contratos</span><b>{signedContracts.length > 0 ? signedContracts.join(", ") : "Sin contrato firmado"}</b></div>
-            </div>
-            {(() => {
-              const missingItems = [
-                !(workArtistNames.get(work.id) ?? []).length ? "artista" : null,
-                !work.isrc ? "ISRC" : null,
-                !signedContracts.length ? "contrato firmado" : null,
-                !work.audio_drive_url ? "audio" : null,
-              ].filter(Boolean);
-              return missingItems.length ? (
-                <p className="work-detail-missing"><b>Siguiente paso:</b> falta {missingItems.join(", ")}.</p>
-              ) : (
-                <p className="work-detail-ready">Lista para operación: tiene artista, ISRC, contrato y audio.</p>
-              );
-            })()}
-            {(work.alternative_title || work.description || work.notes) && <div className="work-detail-notes">
-              {work.alternative_title && <p><span>Título alternativo</span>{work.alternative_title}</p>}
-              {work.description && <p><span>Descripción</span>{work.description}</p>}
-              {work.notes && <p><span>Notas</span>{work.notes}</p>}
-            </div>}
-            <WorkAudioPanel
-              studioId={activeStudio?.id ?? ""}
-              workId={work.id}
-              canManage={canManageWorks}
-              allowDownloads={false}
-              userId={userId}
-              audioDriveUrl={work.audio_drive_url}
-              onDriveUrlChange={(audioDriveUrl) => {
-                setWorks((current) => current.map((item) => item.id === work.id ? { ...item, audio_drive_url: audioDriveUrl } : item));
-                setSelected((current) => current?.id === work.id ? { ...current, audio_drive_url: audioDriveUrl } : current);
-              }}
-            />
-            <div className="record-actions">
-              {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`}>Prelanzamiento <span aria-hidden="true">↗</span></Link>}
-              {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar</button>}
-              {canDeleteWorks && <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>}
-            </div>
-          </div>}
-        </article>
+</article>
       );
     }
 
@@ -938,52 +893,7 @@ export function WorksWorkflow() {
           onClick={() => void playWork(work)}
         >{isLoadingPlay ? "..." : isCurrentPlaying ? "||" : "▶"}</button>
         </div>
-        {selected?.id === work.id && <div className="record-detail work-record-detail">
-          <div className="work-detail-grid">
-              <div className="work-detail-item"><span>Artista(s)</span><b>{(workArtistNames.get(work.id) ?? []).join(", ") || "Sin artista"}</b></div>
-              <div className="work-detail-item"><span>Género / tipo</span><b>{[work.genre, work.work_type].filter(Boolean).join(" · ") || "Sin definir"}</b></div>
-              <div className="work-detail-item"><span>Fecha</span><b>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</b></div>
-              <div className="work-detail-item"><span>Idioma</span><b>{work.language || "Sin definir"}</b></div>
-              <div className="work-detail-item"><span>ISRC / ISWC</span><b>{[work.isrc ? `ISRC ${work.isrc}` : null, work.iswc ? `ISWC ${work.iswc}` : null].filter(Boolean).join(" · ") || "Sin códigos"}</b></div>
-              <div className="work-detail-item"><span>Contratos</span><b>{signedContracts.length > 0 ? signedContracts.join(", ") : "Sin contrato firmado"}</b></div>
-            </div>
-            {(() => {
-              const missing = [
-                !(workArtistNames.get(work.id) ?? []).length ? "artista" : null,
-                !work.isrc ? "ISRC" : null,
-                !signedContracts.length ? "contrato firmado" : null,
-                !work.audio_drive_url ? "audio" : null,
-              ].filter(Boolean);
-              return missing.length ? (
-                <p className="work-detail-missing"><b>Siguiente paso:</b> falta {missing.join(", ")}.</p>
-              ) : (
-                <p className="work-detail-ready">Lista para operación: tiene artista, ISRC, contrato y audio.</p>
-              );
-            })()}
-          {(work.alternative_title || work.description || work.notes) && <div className="work-detail-notes">
-            {work.alternative_title && <p><span>Título alternativo</span>{work.alternative_title}</p>}
-            {work.description && <p><span>Descripción</span>{work.description}</p>}
-            {work.notes && <p><span>Notas</span>{work.notes}</p>}
-          </div>}
-          <WorkAudioPanel
-            studioId={activeStudio?.id ?? ""}
-            workId={work.id}
-            canManage={canManageWorks}
-            allowDownloads={false}
-            userId={userId}
-            audioDriveUrl={work.audio_drive_url}
-            onDriveUrlChange={(audioDriveUrl) => {
-              setWorks((current) => current.map((item) => item.id === work.id ? { ...item, audio_drive_url: audioDriveUrl } : item));
-              setSelected((current) => current?.id === work.id ? { ...current, audio_drive_url: audioDriveUrl } : current);
-            }}
-          />
-          <div className="record-actions">
-            {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`}>Prelanzamiento <span aria-hidden="true">↗</span></Link>}
-            {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar</button>}
-            {canDeleteWorks && <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>}
-          </div>
-        </div>}
-      </article>
+</article>
     );
   }
 
@@ -1113,7 +1023,82 @@ export function WorksWorkflow() {
         </div>}
     </section>
 
-    <AccessibleModal
+        <AccessibleModal
+      open={Boolean(selected)}
+      onClose={() => setSelected(null)}
+      dialogClassName="workflow-editor workflow-editor-wide works-editor work-detail-modal"
+      labelledBy="work-detail-title"
+    >
+      {selected && (() => {
+        const work = selected;
+        const isSigned = signedWorkIds.has(work.id);
+        const signedContracts = contractTitlesByWork.get(work.id) ?? [];
+        const hasIsrc = Boolean(work.isrc?.trim());
+        const artists = workArtistNames.get(work.id) ?? [];
+        const missingItems = [
+          !artists.length ? "artista" : null,
+          !hasIsrc ? "ISRC" : null,
+          !signedContracts.length ? "contrato firmado" : null,
+          !work.audio_drive_url ? "audio" : null,
+        ].filter(Boolean);
+        return (
+          <>
+            <div className="editor-heading">
+              <div>
+                <p className="eyebrow">OBRA</p>
+                <h2 id="work-detail-title">{work.title}</h2>
+                <p className="subheading">{[artists.join(", ") || "Sin artista", work.genre, work.work_type].filter(Boolean).join(" · ")}</p>
+              </div>
+              <button className="close-button" type="button" aria-label="Cerrar" onClick={() => setSelected(null)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" /></svg>
+              </button>
+            </div>
+
+            <div className="work-detail-grid">
+              <div className="work-detail-item"><span>Artista(s)</span><b>{artists.join(", ") || "Sin artista"}</b></div>
+              <div className="work-detail-item"><span>Género / tipo</span><b>{[work.genre, work.work_type].filter(Boolean).join(" · ") || "Sin definir"}</b></div>
+              <div className="work-detail-item"><span>Fecha</span><b>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</b></div>
+              <div className="work-detail-item"><span>Idioma</span><b>{work.language || "Sin definir"}</b></div>
+              <div className="work-detail-item"><span>ISRC / ISWC</span><b>{[work.isrc ? `ISRC ${work.isrc}` : null, work.iswc ? `ISWC ${work.iswc}` : null].filter(Boolean).join(" · ") || "Sin códigos"}</b></div>
+              <div className="work-detail-item"><span>Contratos</span><b>{signedContracts.length > 0 ? signedContracts.join(", ") : "Sin contrato firmado"}</b></div>
+            </div>
+
+            {missingItems.length ? (
+              <p className="work-detail-missing"><b>Siguiente paso:</b> falta {missingItems.join(", ")}.</p>
+            ) : (
+              <p className="work-detail-ready">Lista para operación: tiene artista, ISRC, contrato y audio.</p>
+            )}
+
+            {(work.alternative_title || work.description || work.notes) && <div className="work-detail-notes">
+              {work.alternative_title && <p><span>Título alternativo</span>{work.alternative_title}</p>}
+              {work.description && <p><span>Descripción</span>{work.description}</p>}
+              {work.notes && <p><span>Notas</span>{work.notes}</p>}
+            </div>}
+
+            <WorkAudioPanel
+              studioId={activeStudio?.id ?? ""}
+              workId={work.id}
+              canManage={canManageWorks}
+              allowDownloads={false}
+              userId={userId}
+              audioDriveUrl={work.audio_drive_url}
+              onDriveUrlChange={(audioDriveUrl) => {
+                setWorks((current) => current.map((item) => item.id === work.id ? { ...item, audio_drive_url: audioDriveUrl } : item));
+                setSelected((current) => current?.id === work.id ? { ...current, audio_drive_url: audioDriveUrl } : current);
+              }}
+            />
+
+            <div className="record-actions" style={{marginTop:16}}>
+              {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`}>Prelanzamiento <span aria-hidden="true">↗</span></Link>}
+              {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar</button>}
+              {canDeleteWorks && <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>}
+            </div>
+          </>
+        );
+      })()}
+    </AccessibleModal>
+
+<AccessibleModal
       open={editorOpen}
       onClose={() => setEditorOpen(false)}
       closeDisabled={busy}
