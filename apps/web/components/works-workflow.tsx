@@ -152,6 +152,7 @@ export function WorksWorkflow() {
   const [signedFilter, setSignedFilter] = useState<"" | "signed" | "unsigned">("");
   const [isrcFilter, setIsrcFilter] = useState<"" | "with_isrc" | "without_isrc">("");
   const [groupBy, setGroupBy] = useState<"status" | "signed" | "isrc" | "artist" | "none">("artist");
+  const [viewMode, setViewMode] = useState<"cards" | "list">("cards");
   const [workArtistNames, setWorkArtistNames] = useState<Map<string, string[]>>(new Map());
   const [prelaunchAccessibleWorkIds, setPrelaunchAccessibleWorkIds] = useState<Set<string>>(new Set());
   const [prelaunchProgressByWork, setPrelaunchProgressByWork] = useState<Map<string, WorkPrelaunchProgress>>(new Map());
@@ -709,6 +710,89 @@ export function WorksWorkflow() {
     const hasIsrc = Boolean(work.isrc?.trim());
     const prelaunchProgress = prelaunchProgressByWork.get(work.id);
     const canSeePrelaunch = Boolean(activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id);
+    const artists = workArtistNames.get(work.id) ?? [];
+    const typeLabel = work.work_type && work.work_type.toLocaleLowerCase("es") !== "obra musical" ? work.work_type : null;
+    const subtitleParts = [work.alternative_title, work.genre, typeLabel, groupBy !== "artist" && artists.length ? artists.join(", ") : null]
+      .filter((part): part is string => Boolean(part && part.trim()));
+    const statusText = work.status === "en_proceso" ? "En proceso" : work.status === "lanzada" ? "Lanzada" : work.status === "archivada" ? "Archivada" : "Borrador";
+    const isCurrentPlaying = playback?.workId === work.id && playbackPlaying;
+    const isLoadingPlay = loadingPlayWorkId === work.id || (playbackLoading && playback?.workId === work.id);
+    const showPrelaunchBar = Boolean(canSeePrelaunch && prelaunchProgress && prelaunchProgress.has_plan && prelaunchProgress.total_tasks > 0);
+    const audioLabel = signedContracts.length > 0
+      ? signedContracts[0]
+      : work.iswc
+        ? `ISWC · ${work.iswc}`
+        : work.audio_drive_url
+          ? "Audio Drive"
+          : "Sin audio";
+
+    if (viewMode === "list") {
+      return (
+        <article className={`work-list-item ${selected?.id === work.id ? "work-card-open" : ""}`} key={work.id}>
+          <div className="work-list-row">
+            <button
+              type="button"
+              className={`work-list-play ${isCurrentPlaying ? "is-playing" : ""}`}
+              aria-label={isCurrentPlaying ? `Pausar ${work.title}` : `Reproducir ${work.title}`}
+              title={isCurrentPlaying ? "Pausar" : "Reproducir tema"}
+              disabled={isLoadingPlay}
+              onClick={() => void playWork(work)}
+            >
+              {isLoadingPlay ? "…" : isCurrentPlaying ? "Ⅱ" : "▶"}
+            </button>
+            <button
+              type="button"
+              className="work-list-trigger"
+              onClick={() => setSelected(selected?.id === work.id ? null : work)}
+              aria-expanded={selected?.id === work.id}
+            >
+              <span className="work-list-main">
+                <strong>{work.title}</strong>
+                {subtitleParts.length > 0 && <small>{subtitleParts.join(" · ")}</small>}
+              </span>
+              <span className={`status-pill status-${work.status}`}>{statusText}</span>
+              <span className="work-list-tags">
+                <span className={`work-meta-badge ${isSigned ? "is-signed" : "is-muted"}`}>
+                  {isSigned ? "✓ Firmada" : "Sin firmar"}
+                </span>
+                {hasIsrc && <span className="work-meta-badge is-has-isrc">ISRC · {work.isrc}</span>}
+              </span>
+              <span className="work-list-audio">
+                {activeStudio && <WorkPlaybackIndicator studioId={activeStudio.id} workId={work.id} audioDriveUrl={work.audio_drive_url} />}
+                <span>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</span>
+              </span>
+              <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "⌃" : "↗"}</span>
+            </button>
+          </div>
+          {selected?.id === work.id && <div className="record-detail">
+            {work.alternative_title && <p><b>Título alternativo:</b> {work.alternative_title}</p>}
+            {signedContracts.length > 0 && <p><b>Contratos firmados:</b> {signedContracts.join(" · ")}</p>}
+            {work.release_date && <p><b>Fecha:</b> {work.release_date}</p>}
+            {work.language && <p><b>Idioma:</b> {work.language}</p>}
+            {work.description && <p><b>Descripción:</b> {work.description}</p>}
+            {work.notes && <p><b>Notas:</b> {work.notes}</p>}
+            <WorkAudioPanel
+              studioId={activeStudio?.id ?? ""}
+              workId={work.id}
+              canManage={canManageWorks}
+              allowDownloads={false}
+              userId={userId}
+              audioDriveUrl={work.audio_drive_url}
+              onDriveUrlChange={(audioDriveUrl) => {
+                setWorks((current) => current.map((item) => item.id === work.id ? { ...item, audio_drive_url: audioDriveUrl } : item));
+                setSelected((current) => current?.id === work.id ? { ...current, audio_drive_url: audioDriveUrl } : current);
+              }}
+            />
+            <div className="record-actions">
+              {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`}>Modo de prelanzamiento <span aria-hidden="true">→</span></Link>}
+              {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button>}
+              {canDeleteWorks && <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>}
+            </div>
+          </div>}
+        </article>
+      );
+    }
+
     return (
       <article className={`work-card ${selected?.id === work.id ? "work-card-open" : ""}`} key={work.id}>
         <div className="work-card-top">
@@ -716,34 +800,29 @@ export function WorksWorkflow() {
           <span className="work-card-cover" aria-hidden="true"><span>♫</span><small>{work.release_date ? new Date(`${work.release_date}T00:00:00`).getFullYear() : "LM"}</small></span>
           <span className="work-card-info">
             <span className="work-card-topline">
-              <span className="work-card-type">{work.work_type || "Obra musical"}</span>
-              <span className={`status-pill status-${work.status}`}>{work.status === "en_proceso" ? "En proceso" : work.status === "lanzada" ? "Lanzada" : work.status === "archivada" ? "Archivada" : "Borrador"}</span>
+              <strong>{work.title}</strong>
+              <span className={`status-pill status-${work.status}`}>{statusText}</span>
             </span>
-            <strong>{work.title}</strong>
-            {work.alternative_title && <small className="work-card-alternative">{work.alternative_title}</small>}
-            <span className="work-card-genre">{work.genre || "Género sin definir"}</span>
+            {subtitleParts.length > 0 && <span className="work-card-subtitle">{subtitleParts.join(" · ")}</span>}
             <span className="work-card-badges">
-              <span className={`work-meta-badge ${isSigned ? "is-signed" : "is-unsigned"}`}>
+              <span className={`work-meta-badge ${isSigned ? "is-signed" : "is-muted"}`}>
                 {isSigned ? "✓ Firmada" : "Sin firmar"}
               </span>
-              <span className={`work-meta-badge ${hasIsrc ? "is-has-isrc" : "is-no-isrc"}`}>
-                {hasIsrc ? `ISRC · ${work.isrc}` : "Sin ISRC"}
-              </span>
+              {hasIsrc ? (
+                <span className="work-meta-badge is-has-isrc">{`ISRC · ${work.isrc}`}</span>
+              ) : (
+                <span className="work-meta-inline">Sin ISRC</span>
+              )}
             </span>
-            {canSeePrelaunch && prelaunchProgress && <span className="work-prelaunch-progress" role="img" title={prelaunchProgress.has_plan ? `${prelaunchProgress.completed_tasks} de ${prelaunchProgress.total_tasks} tareas completadas` : "Plan de prelanzamiento sin iniciar"} aria-label={prelaunchProgress.has_plan ? `Prelanzamiento: ${prelaunchProgress.progress_percent}% completado` : "Prelanzamiento: 0%, sin iniciar"}>
+            {showPrelaunchBar && prelaunchProgress && <span className="work-prelaunch-progress" role="img" title={`${prelaunchProgress.completed_tasks} de ${prelaunchProgress.total_tasks} tareas completadas`} aria-label={`Prelanzamiento: ${prelaunchProgress.progress_percent}% completado`}>
               <span className="work-prelaunch-progress-bar" aria-hidden="true"><i style={{ width: `${prelaunchProgress.progress_percent}%` }} /></span>
               <b>{prelaunchProgress.progress_percent}%</b>
             </span>}
             <span className="work-card-footer">
-              <span>{work.release_date ? `Fecha · ${formatDate(work.release_date, true)}` : "Sin fecha"}</span>
+              <span>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</span>
               <span className="work-card-code">
-                {signedContracts.length > 0
-                  ? signedContracts[0]
-                  : work.iswc
-                    ? `ISWC · ${work.iswc}`
-                    : work.audio_drive_url
-                      ? "Audio Drive listo"
-                      : "Sin audio Drive"}
+                {activeStudio && <WorkPlaybackIndicator studioId={activeStudio.id} workId={work.id} audioDriveUrl={work.audio_drive_url} />}
+                <span>{audioLabel}</span>
               </span>
             </span>
           </span>
@@ -751,13 +830,12 @@ export function WorksWorkflow() {
         </button>
         <button
           type="button"
-          className={`work-card-play ${playback?.workId === work.id && playbackPlaying ? "is-playing" : ""}`}
-          aria-label={playback?.workId === work.id && playbackPlaying ? `Pausar ${work.title}` : `Reproducir ${work.title}`}
-          title={playback?.workId === work.id && playbackPlaying ? "Pausar" : "Reproducir tema"}
-          disabled={loadingPlayWorkId === work.id || (playbackLoading && playback?.workId === work.id)}
+          className={`work-card-play ${isCurrentPlaying ? "is-playing" : ""}`}
+          aria-label={isCurrentPlaying ? `Pausar ${work.title}` : `Reproducir ${work.title}`}
+          title={isCurrentPlaying ? "Pausar" : "Reproducir tema"}
+          disabled={isLoadingPlay}
           onClick={() => void playWork(work)}
-        >{loadingPlayWorkId === work.id || (playbackLoading && playback?.workId === work.id) ? "…" : playback?.workId === work.id && playbackPlaying ? "Ⅱ" : "▶"}</button>
-        {activeStudio && <WorkPlaybackIndicator studioId={activeStudio.id} workId={work.id} audioDriveUrl={work.audio_drive_url} />}
+        >{isLoadingPlay ? "…" : isCurrentPlaying ? "Ⅱ" : "▶"}</button>
         </div>
         {selected?.id === work.id && <div className="record-detail">
           {work.alternative_title && <p><b>Título alternativo:</b> {work.alternative_title}</p>}
@@ -827,7 +905,11 @@ export function WorksWorkflow() {
             <option value="none">Lista continua</option>
           </select>
         </label>
-        {hasActiveFilters && <button type="button" className="works-clear-filters" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Limpiar filtros</button>}
+        {hasActiveFilters && <button type="button" className="works-clear-filters" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Limpiar</button>}
+        <div className="roster-view-toggle works-view-toggle" role="group" aria-label="Modo de visualización">
+          <button type="button" className={viewMode === "cards" ? "active" : ""} onClick={() => setViewMode("cards")} aria-pressed={viewMode === "cards"} title="Vista en tarjetas" aria-label="Vista en tarjetas">⊞</button>
+          <button type="button" className={viewMode === "list" ? "active" : ""} onClick={() => setViewMode("list")} aria-pressed={viewMode === "list"} title="Vista en lista" aria-label="Vista en lista">☰</button>
+        </div>
         <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${filteredWorks.length} ${filteredWorks.length === 1 ? "resultado" : "resultados"}`}</span>
       </div>
       {!loading && works.length > 0 && (
@@ -862,7 +944,7 @@ export function WorksWorkflow() {
                   <span className="works-group-count">{section.items.length} {section.items.length === 1 ? "obra" : "obras"}</span>
                 </header>
               )}
-              <div className="works-grid">
+              <div className={viewMode === "list" ? "works-list" : "works-grid"}>
                 {section.items.map((work) => renderWorkCard(work))}
               </div>
             </section>
