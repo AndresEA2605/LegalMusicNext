@@ -1049,26 +1049,41 @@ export function WorksWorkflow() {
                     <h3>Elige un artista</h3>
                     <p>Selecciona un artista para ver solo sus obras y evitar cargar todo de una.</p>
                   </div>
-                  <div className="works-artist-picker-grid">
-                    {workSections.map((section) => {
-                      const profile = artistProfilesByName.get(section.label.toLocaleLowerCase("es"));
-                      const color = profile?.primary_color || "#2ea190";
-                      const genre = profile?.genres?.[0] || [...new Set(section.items.map((w) => w.genre).filter((g): g is string => Boolean(g)))][0] || "";
-                      const initial = section.label.trim().charAt(0).toUpperCase() || "A";
-                      const avatarSrc = profile?.avatar_path && /^https?:\/\//.test(profile.avatar_path) ? profile.avatar_path : null;
-                      return (
-                        <button key={section.id} type="button" className="works-artist-pick" onClick={() => setOpenSectionId(section.id)} style={{ borderColor: `color-mix(in srgb, ${color} 28%, var(--line))` }}>
-                          <span className="works-artist-pick-avatar" style={{ background: `color-mix(in srgb, ${color} 18%, var(--raised))`, color, borderColor: `color-mix(in srgb, ${color} 30%, var(--line))` }}>
-                            {avatarSrc ? <img src={avatarSrc} alt="" /> : <span>{initial}</span>}
-                          </span>
-                          <span className="works-artist-pick-copy">
-                            <span className="works-artist-pick-name">{section.label}</span>
-                            <span className="works-artist-pick-genre">{genre || "Artista"}</span>
-                            <span className="works-artist-pick-count">{section.items.length} {section.items.length === 1 ? "obra" : "obras"}</span>
-                          </span>
-                        </button>
-                      );
-                    })}
+                  <div className="works-artist-alpha-groups">
+                    {(() => {
+                      const groups = new Map<string, typeof workSections>();
+                      for (const section of [...workSections].sort((a,b)=>a.label.localeCompare(b.label,'es'))) {
+                        const letter = (section.label.trim().charAt(0).toUpperCase().normalize("NFD").replace(/[^A-Z0-9]/g,"") || "#");
+                        const key = /[A-Z0-9]/.test(letter) ? letter : "#";
+                        groups.set(key, [...(groups.get(key) ?? []), section]);
+                      }
+                      return [...groups.entries()].map(([letter, sections]) => (
+                        <section key={letter} className="works-artist-alpha-group" aria-label={`Artistas ${letter}`}>
+                          <div className="works-artist-alpha-head"><span>{letter}</span><small>{sections.length}</small></div>
+                          <div className="works-artist-picker-grid">
+                            {sections.map((section) => {
+                              const profile = artistProfilesByName.get(section.label.toLocaleLowerCase("es"));
+                              const color = profile?.primary_color || "#2ea190";
+                              const genre = profile?.genres?.[0] || [...new Set(section.items.map((w) => w.genre).filter((g): g is string => Boolean(g)))][0] || "";
+                              const initial = section.label.trim().charAt(0).toUpperCase() || "A";
+                              const avatarSrc = profile?.avatar_path && /^https?:\/\//.test(profile.avatar_path) ? profile.avatar_path : null;
+                              return (
+                                <button key={section.id} type="button" className="works-artist-pick" onClick={() => setOpenSectionId(section.id)} style={{ borderColor: `color-mix(in srgb, ${color} 28%, var(--line))` }}>
+                                  <span className="works-artist-pick-avatar" style={{ background: `color-mix(in srgb, ${color} 18%, var(--raised))`, color, borderColor: `color-mix(in srgb, ${color} 30%, var(--line))` }}>
+                                    {avatarSrc ? <img src={avatarSrc} alt="" /> : <span>{initial}</span>}
+                                  </span>
+                                  <span className="works-artist-pick-copy">
+                                    <span className="works-artist-pick-name">{section.label}</span>
+                                    <span className="works-artist-pick-genre">{genre || "Artista"}</span>
+                                    <span className="works-artist-pick-count">{section.items.length} {section.items.length === 1 ? "obra" : "obras"}</span>
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      ));
+                    })()}
                   </div>
                 </div>
               )}
