@@ -912,9 +912,15 @@ export function ContractsWorkflow() {
     }
   }
 
-  async function saveManualPaymentLink(contract: Contract, payment: ContractPaymentRow) {
+  async function saveManualPaymentLink(contract: Contract, payment: ContractPaymentRow, provider?: "Mercado Pago" | "Nequi") {
+    const label = provider ?? "pago";
+    const hint = provider === "Nequi"
+      ? "Pega tu link de cobro de Nequi (o tu link de pago). El dinero llegará a tu cuenta Nequi."
+      : provider === "Mercado Pago"
+      ? "Pega tu link de cobro de Mercado Pago. Lo creas en tu app MP (Cobrar > Link de pago), sin API. El dinero llegará a tu cuenta."
+      : "Pega el link de pago para esta cuota (Mercado Pago, Nequi, Wompi, etc.). Deja vacío para quitarlo.";
     const current = payment.payment_link ?? "";
-    const next = window.prompt("Pega el link de pago para esta cuota (Mercado Pago, Wompi, Nequi, transferencia, etc.). Deja vacío para quitarlo.", current);
+    const next = window.prompt(hint, current);
     if (next === null) return;
     const link = next.trim() || null;
     setError(null);
@@ -922,7 +928,7 @@ export function ContractsWorkflow() {
     const { error: updateError } = await supabase.from("payments").update({ payment_link: link, payment_reference: link ? (payment.payment_reference ?? null) : null }).eq("id", payment.id).eq("studio_id", activeStudio?.id ?? "");
     if (updateError) { setError(errorMessage(updateError, "No se pudo guardar el link de pago.")); return; }
     setContractPayments((prev) => ({ ...prev, [contract.id]: (prev[contract.id] ?? []).map((item) => item.id === payment.id ? { ...item, payment_link: link } : item) }));
-    setNotice(link ? "Link de pago guardado." : "Link de pago eliminado.");
+    setNotice(link ? `Link de ${label} guardado.` : "Link de pago eliminado.");
   }
 
   async function generatePaymentLink(contract: Contract, payment: ContractPaymentRow) {
@@ -1137,19 +1143,20 @@ export function ContractsWorkflow() {
                         {payment.status !== "paid" && payment.status !== "cancelled" && (
                           <div className="contract-payment-actions">
                             <div className="payment-provider-row" aria-label="Opciones de cobro">
-                              <button type="button" className="payment-provider-btn payment-provider-mp" disabled={markingPaymentId === payment.id} onClick={() => void generatePaymentLink(contract, payment)} title="Generar link con Mercado Pago">
+                              <button type="button" className="payment-provider-btn payment-provider-mp" onClick={() => void saveManualPaymentLink(contract, payment, "Mercado Pago")} title="Pegar link de cobro de Mercado Pago">
                                 <span className="payment-provider-logo" aria-hidden="true">
                                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><circle cx="12" cy="12" r="10" fill="#009EE3"/><path d="M7 12.5c1.2-2.2 2.8-3.2 5-3.2s3.8 1 5 3.2c-1.2 2.2-2.8 3.2-5 3.2s-3.8-1-5-3.2Z" fill="#fff"/><circle cx="12" cy="12.5" r="1.6" fill="#009EE3"/></svg>
                                 </span>
                                 <span>Mercado Pago</span>
                               </button>
-                              <button type="button" className="payment-provider-btn payment-provider-nequi" onClick={() => void saveManualPaymentLink(contract, payment)} title="Pegar link de cobro Nequi">
+                              <button type="button" className="payment-provider-btn payment-provider-nequi" onClick={() => void saveManualPaymentLink(contract, payment, "Nequi")} title="Pegar link de cobro Nequi">
                                 <span className="payment-provider-logo" aria-hidden="true">
                                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><rect x="2" y="2" width="20" height="20" rx="6" fill="#200020"/><path d="M8 8h2.2l3.6 5.1V8H16v8h-2.2L10.2 11V16H8V8Z" fill="#E10098"/></svg>
                                 </span>
                                 <span>Nequi</span>
                               </button>
                               {payment.payment_link && <button type="button" className="secondary-button" onClick={() => { void navigator.clipboard.writeText(payment.payment_link!); setNotice("Link de pago copiado."); }}>Copiar link</button>}
+                              {payment.payment_link && <button type="button" className="text-button" onClick={() => void saveManualPaymentLink(contract, payment)}>Cambiar link</button>}
                             </div>
                             <div className="payment-provider-row">
                               <button type="button" className="secondary-button" disabled={markingPaymentId === payment.id} onClick={() => void sendPaymentReminderEmail(contract, payment)}>Enviar correo</button>
