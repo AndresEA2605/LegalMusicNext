@@ -8582,3 +8582,13 @@ th { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: u
 .dash-badge { border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 700; }
 @media (max-width: 1100px) { .dash-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .dash-kpi-strip { grid-template-columns: 1fr; } .dash-header h1 { font-size: 30px; } }
+
+/* Works detail */
+.work-detail-grid { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:12px 16px; padding:14px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); margin:10px 0 14px; }
+.work-detail-item span { display:block; font-size:11px; color:var(--muted); margin-bottom:4px; text-transform:uppercase; letter-spacing:.04em; font-weight:700; }
+.work-detail-item b { display:block; font-size:13px; color:var(--text); font-weight:600; line-height:1.4; word-break:break-word; }
+.work-detail-notes { display:grid; gap:10px; margin:0 0 14px; }
+.work-detail-notes p { margin:0; font-size:13px; color:var(--text); line-height:1.55; }
+.work-detail-notes p span { display:block; font-size:11px; color:var(--muted); margin-bottom:4px; text-transform:uppercase; letter-spacing:.04em; font-weight:700; }
+@media (max-width: 900px) { .work-detail-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 560px) { .work-detail-grid { grid-template-columns: 1fr; } }

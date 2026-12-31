@@ -798,13 +798,20 @@ export function WorksWorkflow() {
               <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "⌃" : "↗"}</span>
             </button>
           </div>
-          {selected?.id === work.id && <div className="record-detail">
-            {work.alternative_title && <p><b>Título alternativo:</b> {work.alternative_title}</p>}
-            {signedContracts.length > 0 && <p><b>Contratos firmados:</b> {signedContracts.join(" · ")}</p>}
-            {work.release_date && <p><b>Fecha:</b> {work.release_date}</p>}
-            {work.language && <p><b>Idioma:</b> {work.language}</p>}
-            {work.description && <p><b>Descripción:</b> {work.description}</p>}
-            {work.notes && <p><b>Notas:</b> {work.notes}</p>}
+          {selected?.id === work.id && <div className="record-detail work-record-detail">
+            <div className="work-detail-grid">
+              <div className="work-detail-item"><span>Artista(s)</span><b>{(workArtistNames.get(work.id) ?? []).join(", ") || "Sin artista"}</b></div>
+              <div className="work-detail-item"><span>Género / tipo</span><b>{[work.genre, work.work_type].filter(Boolean).join(" · ") || "Sin definir"}</b></div>
+              <div className="work-detail-item"><span>Fecha</span><b>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</b></div>
+              <div className="work-detail-item"><span>Idioma</span><b>{work.language || "Sin definir"}</b></div>
+              <div className="work-detail-item"><span>ISRC / ISWC</span><b>{[work.isrc ? `ISRC ${work.isrc}` : null, work.iswc ? `ISWC ${work.iswc}` : null].filter(Boolean).join(" · ") || "Sin códigos"}</b></div>
+              <div className="work-detail-item"><span>Contratos</span><b>{signedContracts.length > 0 ? signedContracts.join(", ") : "Sin contrato firmado"}</b></div>
+            </div>
+            {(work.alternative_title || work.description || work.notes) && <div className="work-detail-notes">
+              {work.alternative_title && <p><span>Título alternativo</span>{work.alternative_title}</p>}
+              {work.description && <p><span>Descripción</span>{work.description}</p>}
+              {work.notes && <p><span>Notas</span>{work.notes}</p>}
+            </div>}
             <WorkAudioPanel
               studioId={activeStudio?.id ?? ""}
               workId={work.id}
@@ -869,13 +876,20 @@ export function WorksWorkflow() {
           onClick={() => void playWork(work)}
         >{isLoadingPlay ? "…" : isCurrentPlaying ? "Ⅱ" : "▶"}</button>
         </div>
-        {selected?.id === work.id && <div className="record-detail">
-          {work.alternative_title && <p><b>Título alternativo:</b> {work.alternative_title}</p>}
-          {signedContracts.length > 0 && <p><b>Contratos firmados:</b> {signedContracts.join(" · ")}</p>}
-          {work.release_date && <p><b>Fecha:</b> {work.release_date}</p>}
-          {work.language && <p><b>Idioma:</b> {work.language}</p>}
-          {work.description && <p><b>Descripción:</b> {work.description}</p>}
-          {work.notes && <p><b>Notas:</b> {work.notes}</p>}
+        {selected?.id === work.id && <div className="record-detail work-record-detail">
+          <div className="work-detail-grid">
+            <div className="work-detail-item"><span>Artista(s)</span><b>{(workArtistNames.get(work.id) ?? []).join(", ") || "Sin artista"}</b></div>
+            <div className="work-detail-item"><span>Género / tipo</span><b>{[work.genre, work.work_type].filter(Boolean).join(" · ") || "Sin definir"}</b></div>
+            <div className="work-detail-item"><span>Fecha</span><b>{work.release_date ? formatDate(work.release_date, true) : "Sin fecha"}</b></div>
+            <div className="work-detail-item"><span>Idioma</span><b>{work.language || "Sin definir"}</b></div>
+            <div className="work-detail-item"><span>ISRC / ISWC</span><b>{[work.isrc ? `ISRC ${work.isrc}` : null, work.iswc ? `ISWC ${work.iswc}` : null].filter(Boolean).join(" · ") || "Sin códigos"}</b></div>
+            <div className="work-detail-item"><span>Contratos</span><b>{signedContracts.length > 0 ? signedContracts.join(", ") : "Sin contrato firmado"}</b></div>
+          </div>
+          {(work.alternative_title || work.description || work.notes) && <div className="work-detail-notes">
+            {work.alternative_title && <p><span>Título alternativo</span>{work.alternative_title}</p>}
+            {work.description && <p><span>Descripción</span>{work.description}</p>}
+            {work.notes && <p><span>Notas</span>{work.notes}</p>}
+          </div>}
           <WorkAudioPanel
             studioId={activeStudio?.id ?? ""}
             workId={work.id}
