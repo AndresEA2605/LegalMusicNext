@@ -8480,3 +8480,14 @@ a.dash-mov-row:hover {
   .quick-create-popover { right: auto; left: 0; min-width: min(280px, 86vw); }
   .quick-mode-banner { flex-direction: column; }
 }
+
+
+/* Payment provider actions */
+.contract-payment-actions { display: flex; flex-direction: column; gap: 8px; grid-column: 1 / -1; margin-top: 4px; }
+.payment-provider-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.payment-provider-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.payment-provider-btn:hover { filter: brightness(0.98); }
+.payment-provider-btn:disabled { opacity: .6; cursor: not-allowed; }
+.payment-provider-logo { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: 0 0 20px; }
+.payment-provider-mp { border-color: #bfe9f7; background: #f2fbff; }
+.payment-provider-nequi { border-color: #ecd0e6; background: #fff5fb; }

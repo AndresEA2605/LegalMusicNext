@@ -1112,17 +1112,28 @@ export function ContractsWorkflow() {
                         <span className={`status-pill ${pillClass}`}>{label}</span>
                         <strong className="contract-payment-amount">{formatMoney(payment.amount_minor, payment.currency, 2)}</strong>
                         {payment.status !== "paid" && payment.status !== "cancelled" && (
-                          <>
-                            {payment.payment_link
-                              ? <button type="button" className="secondary-button" onClick={() => { void navigator.clipboard.writeText(payment.payment_link!); setNotice("Link de pago copiado."); }}>Copiar link de pago</button>
-                              : <button type="button" className="secondary-button" disabled={markingPaymentId === payment.id} onClick={() => void generatePaymentLink(contract, payment)}>Generar link de pago</button>}
-                            <button type="button" className="text-button" onClick={() => void saveManualPaymentLink(contract, payment)}>{payment.payment_link ? "Cambiar link" : "Pegar link manual"}</button>
-                            <button type="button" className="secondary-button" disabled={markingPaymentId === payment.id} onClick={() => void sendPaymentReminderEmail(contract, payment)}>Enviar correo</button>
-                            <button type="button" className="secondary-button contract-whatsapp-button" onClick={() => notifyPaymentByWhatsApp(contract, payment)}>
-                              Notificar por WhatsApp
-                            </button>
-                            <button type="button" className="text-button" onClick={() => void copyPaymentReminder(contract, payment)}>Copiar recordatorio</button>
-                          </>
+                          <div className="contract-payment-actions">
+                            <div className="payment-provider-row" aria-label="Opciones de cobro">
+                              <button type="button" className="payment-provider-btn payment-provider-mp" disabled={markingPaymentId === payment.id} onClick={() => void generatePaymentLink(contract, payment)} title="Generar link con Mercado Pago">
+                                <span className="payment-provider-logo" aria-hidden="true">
+                                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><circle cx="12" cy="12" r="10" fill="#009EE3"/><path d="M7 12.5c1.2-2.2 2.8-3.2 5-3.2s3.8 1 5 3.2c-1.2 2.2-2.8 3.2-5 3.2s-3.8-1-5-3.2Z" fill="#fff"/><circle cx="12" cy="12.5" r="1.6" fill="#009EE3"/></svg>
+                                </span>
+                                <span>Mercado Pago</span>
+                              </button>
+                              <button type="button" className="payment-provider-btn payment-provider-nequi" onClick={() => void saveManualPaymentLink(contract, payment)} title="Pegar link de cobro Nequi">
+                                <span className="payment-provider-logo" aria-hidden="true">
+                                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><rect x="2" y="2" width="20" height="20" rx="6" fill="#200020"/><path d="M8 8h2.2l3.6 5.1V8H16v8h-2.2L10.2 11V16H8V8Z" fill="#E10098"/></svg>
+                                </span>
+                                <span>Nequi</span>
+                              </button>
+                              {payment.payment_link && <button type="button" className="secondary-button" onClick={() => { void navigator.clipboard.writeText(payment.payment_link!); setNotice("Link de pago copiado."); }}>Copiar link</button>}
+                            </div>
+                            <div className="payment-provider-row">
+                              <button type="button" className="secondary-button" disabled={markingPaymentId === payment.id} onClick={() => void sendPaymentReminderEmail(contract, payment)}>Enviar correo</button>
+                              <button type="button" className="secondary-button contract-whatsapp-button" onClick={() => notifyPaymentByWhatsApp(contract, payment)}>WhatsApp</button>
+                              <button type="button" className="text-button" onClick={() => void copyPaymentReminder(contract, payment)}>Copiar recordatorio</button>
+                            </div>
+                          </div>
                         )}
                         {canManagePayments && payment.status !== "paid" && payment.status !== "cancelled" && (
                           <button
