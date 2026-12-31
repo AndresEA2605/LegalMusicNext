@@ -41,6 +41,14 @@ type Work = {
 };
 
 type PersonOption = { id: string; display_name: string; roles: string[] | null };
+
+type ArtistProfileCard = {
+  person_id: string | null;
+  name: string;
+  avatar_path: string | null;
+  primary_color: string | null;
+  genres: string[];
+};
 type WorkPrelaunchProgress = {
   work_id: string;
   has_plan: boolean;
@@ -179,6 +187,7 @@ export function WorksWorkflow() {
   const [viewMode, setViewMode] = useState<"cards" | "list">("cards");
   const [openSectionId, setOpenSectionId] = useState<string>("");
   const [workArtistNames, setWorkArtistNames] = useState<Map<string, string[]>>(new Map());
+  const [artistProfilesByName, setArtistProfilesByName] = useState<Map<string, ArtistProfileCard>>(new Map());
   const [prelaunchAccessibleWorkIds, setPrelaunchAccessibleWorkIds] = useState<Set<string>>(new Set());
   const [prelaunchProgressByWork, setPrelaunchProgressByWork] = useState<Map<string, WorkPrelaunchProgress>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -257,13 +266,15 @@ export function WorksWorkflow() {
           .eq("studio_id", activeStudio.id).eq("user_id", userId).eq("status", "active").maybeSingle()
         : Promise.resolve({ data: null, error: null });
       const prelaunchProgressPromise = supabase.rpc("get_work_prelaunch_progress", { target_studio_id: activeStudio.id });
+      const artistProfilesPromise = supabase.from("artist_profiles").select("person_id, stage_name, avatar_path, primary_color, genres").eq("studio_id", activeStudio.id).limit(500);
 
-      const [{ data, error: queryError }, contractRes, { data: participantRows, error: participantsError }, ownMembership, progressResult] = await Promise.all([
+      const [{ data, error: queryError }, contractRes, { data: participantRows, error: participantsError }, ownMembership, progressResult, artistProfilesRes] = await Promise.all([
         request.order("title", { ascending: true }).limit(500),
         contractPromise,
         participantsPromise,
         ownMembershipPromise,
         prelaunchProgressPromise,
+        artistProfilesPromise,
       ]);
       if (queryError) throw queryError;
       if (participantsError) throw participantsError;
@@ -283,6 +294,23 @@ export function WorksWorkflow() {
       for (const participant of participants) {
         const artistName = participantName(participant.people);
         if (artistName) nextArtistNames.set(participant.work_id, [...(nextArtistNames.get(participant.work_id) ?? []), artistName]);
+      }
+
+      const nextArtistProfiles = new Map<string, ArtistProfileCard>();
+      if (!artistProfilesRes.error && Array.isArray(artistProfilesRes.data)) {
+        for (const row of artistProfilesRes.data as Array<Record<string, unknown>>) {
+          const name = typeof row.stage_name === "string" && row.stage_name.trim() ? row.stage_name.trim() : "";
+          const personId = typeof row.person_id === "string" ? row.person_id : null;
+          const key = name.toLocaleLowerCase("es");
+          if (!key) continue;
+          nextArtistProfiles.set(key, {
+            person_id: personId,
+            name,
+            avatar_path: typeof row.avatar_path === "string" ? row.avatar_path : null,
+            primary_color: typeof row.primary_color === "string" ? row.primary_color : null,
+            genres: Array.isArray(row.genres) ? row.genres.filter((g): g is string => typeof g === "string" && g.trim().length > 0) : [],
+          });
+        }
       }
       if (requestId === loadRequestId.current) {
         const nextSigned = new Set<string>();
@@ -332,6 +360,7 @@ export function WorksWorkflow() {
         setError(errorText(loadError));
         setWorks([]);
         setWorkArtistNames(new Map());
+        setArtistProfilesByName(new Map());
         setPrelaunchAccessibleWorkIds(new Set());
         setPrelaunchProgressByWork(new Map());
         setSignedWorkIds(new Set());
@@ -1021,12 +1050,25 @@ export function WorksWorkflow() {
                     <p>Selecciona un artista para ver solo sus obras y evitar cargar todo de una.</p>
                   </div>
                   <div className="works-artist-picker-grid">
-                    {workSections.map((section) => (
-                      <button key={section.id} type="button" className="works-artist-pick" onClick={() => setOpenSectionId(section.id)}>
-                        <span className="works-artist-pick-name">{section.label}</span>
-                        <span className="works-artist-pick-count">{section.items.length} {section.items.length === 1 ? "obra" : "obras"}</span>
-                      </button>
-                    ))}
+                    {workSections.map((section) => {
+                      const profile = artistProfilesByName.get(section.label.toLocaleLowerCase("es"));
+                      const color = profile?.primary_color || "#2ea190";
+                      const genre = profile?.genres?.[0] || [...new Set(section.items.map((w) => w.genre).filter((g): g is string => Boolean(g)))][0] || "";
+                      const initial = section.label.trim().charAt(0).toUpperCase() || "A";
+                      const avatarSrc = profile?.avatar_path && /^https?:\/\//.test(profile.avatar_path) ? profile.avatar_path : null;
+                      return (
+                        <button key={section.id} type="button" className="works-artist-pick" onClick={() => setOpenSectionId(section.id)} style={{ borderColor: `color-mix(in srgb, ${color} 28%, var(--line))` }}>
+                          <span className="works-artist-pick-avatar" style={{ background: `color-mix(in srgb, ${color} 18%, var(--raised))`, color, borderColor: `color-mix(in srgb, ${color} 30%, var(--line))` }}>
+                            {avatarSrc ? <img src={avatarSrc} alt="" /> : <span>{initial}</span>}
+                          </span>
+                          <span className="works-artist-pick-copy">
+                            <span className="works-artist-pick-name">{section.label}</span>
+                            <span className="works-artist-pick-genre">{genre || "Artista"}</span>
+                            <span className="works-artist-pick-count">{section.items.length} {section.items.length === 1 ? "obra" : "obras"}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
