@@ -759,33 +759,33 @@ export function Dashboard() {
                 )}
               </Link>
 
-              <section className="dash-card dash-mini-matrix-card" aria-label="Próximos cobros">
+              <section className="dash-card dash-mini-matrix-card" aria-label="Próximas cuentas por pagar">
                 <div className="dash-card-head">
                   <div>
-                    <h2>Seguimiento de cobros</h2>
-                    <p className="dash-card-sub">Próximas cuotas para gestionar</p>
+                    <h2>Próximas cuentas por pagar</h2>
+                    <p className="dash-card-sub">Compromisos para no atrasarte</p>
                   </div>
-                  <Link href="/contracts" className="dash-card-link">Contratos</Link>
+                  <button type="button" className="dash-card-link" style={{background:"none",border:0,cursor:"pointer"}} onClick={() => { setActivityTab("payable"); movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>Ver movimientos</button>
                 </div>
-                {snapshot.upcomingPayments.filter((p)=>p.status==="pending").length > 0 ? (
+                {snapshot.upcomingPayables.length > 0 ? (
                   <ul className="dash-mov-list" style={{marginTop:8}}>
-                    {snapshot.upcomingPayments.filter((p)=>p.status==="pending").slice(0,3).map((payment) => (
-                      <li key={`follow-${payment.id}`}>
-                        <Link href="/contracts" className="dash-mov-row">
-                          <span className="dash-mov-badge">·</span>
+                    {snapshot.upcomingPayables.slice(0,3).map((payable) => (
+                      <li key={`follow-pay-${payable.id}`}>
+                        <div className="dash-mov-row">
+                          <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "·"}</span>
                           <div className="dash-mov-copy">
-                            <b>{payment.title}</b>
-                            <small>{formatDate(payment.dueDate)} · {payment.concept}</small>
+                            <b>{payable.payee}</b>
+                            <small>{payable.status === "overdue" ? `Vencio ${formatDate(payable.dueDate)}` : `Vence ${formatDate(payable.dueDate)}`} · {payable.concept}</small>
                           </div>
-                          <strong style={{fontSize:12}}>{formatMoney(payment.amountMinor, payment.currency)}</strong>
-                        </Link>
+                          <strong style={{fontSize:12}}>{formatMoney(payable.amountMinor, payable.currency)}</strong>
+                        </div>
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <div className="dash-triage-calm" style={{paddingTop:8}}>
-                    <b>Sin cobros pendientes</b>
-                    <span>Cuando registres cuotas, aparecerán aquí para seguimiento.</span>
+                    <b>Sin cuentas por pagar pendientes</b>
+                    <span>{snapshot.accountsPayableAvailable ? "Registra un compromiso cuando tengas uno." : "El módulo de cuentas por pagar no está disponible."}</span>
                   </div>
                 )}
                 <div className="dash-mini-foot">
