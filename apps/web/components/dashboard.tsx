@@ -565,20 +565,20 @@ export function Dashboard() {
                       movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
                     }}
                   >
-                    <span>Por pagar ({snapshot.upcomingPayables.length})</span>
+                    <span>Por pagar</span>
                     <strong>{payableLabel}</strong>
-                    <small>{canManagePayables && snapshot.accountsPayableAvailable ? "Agregar o revisar" : "Compromisos registrados"}</small>
+                    <small>{snapshot.upcomingPayables.length} cuenta(s) pendiente(s)</small>
                   </button>
 
-                  <div className="dash-hero-substat" style={{cursor:"default"}}>
-                    <span>Resumen rápido</span>
-                    <strong style={{fontSize:18}}>{snapshot.activeContracts} contratos activos</strong>
-                    <small>{summaryValue(counts?.works)} obras · {summaryValue(counts?.people)} personas · {summaryValue(counts?.events)} eventos</small>
-                  </div>
+                  <Link href="/contracts" className="dash-hero-substat">
+                    <span>Contratos</span>
+                    <strong>{snapshot.activeContracts} activos</strong>
+                    <small>{counts?.contracts ?? 0} en total · {summaryValue(counts?.works)} obras</small>
+                  </Link>
                 </div>
               </div>
 
-<div className="dash-recaudo-strip">
+              <div className="dash-recaudo-strip">
                 <div className="dash-recaudo-top">
                   <span>Recaudo de contratos recientes</span>
                   <strong>{gaugeStats.percent}%</strong>
@@ -731,70 +731,80 @@ export function Dashboard() {
                 )}
               </section>
 
-              <Link href={snapshot.nextEvent ? "/events" : "/calendar"} className="dash-card dash-event-spotlight" aria-label="Próximo evento">
-                <div className="dash-card-head">
-                  <span className="eyebrow">PRÓXIMO EVENTO</span>
-                  <span className="dash-card-link">{snapshot.nextEvent ? "Gestionar ↗" : "Calendario ↗"}</span>
-                </div>
-                {snapshot.nextEvent ? (() => {
-                  const datePart = formatSpotlightDate(snapshot.nextEvent.eventDate);
-                  return (
-                    <div className="dash-spotlight-body">
-                      <div className="dash-spotlight-date" aria-hidden="true">
-                        <strong>{datePart.day}</strong>
-                        <span>{datePart.month}</span>
-                      </div>
-                      <div className="dash-spotlight-copy">
-                        <b>{snapshot.nextEvent.name}</b>
-                        <small>{formatDate(snapshot.nextEvent.eventDate, true)}{snapshot.nextEvent.showTime ? ` · ${snapshot.nextEvent.showTime.slice(0, 5)}` : ""}</small>
-                        <small className="dash-spotlight-venue">{snapshot.nextEvent.venue ?? "Lugar por confirmar"}</small>
-                      </div>
-                    </div>
-                  );
-                })() : (
-                  <div className="dash-triage-calm">
-                    <b>Sin eventos próximos</b>
-                    <span>Programa ensayos, shows o entregas en tu agenda.</span>
-                  </div>
-                )}
-              </Link>
-
-              <section className="dash-card dash-mini-matrix-card" aria-label="Próximas cuentas por pagar">
+                            <section className="dash-card" aria-label="Agenda y compromisos">
                 <div className="dash-card-head">
                   <div>
-                    <h2>Próximas cuentas por pagar</h2>
-                    <p className="dash-card-sub">Compromisos para no atrasarte</p>
+                    <h2>Agenda y compromisos</h2>
+                    <p className="dash-card-sub">Lo próximo que requiere seguimiento</p>
                   </div>
-                  <button type="button" className="dash-card-link" style={{background:"none",border:0,cursor:"pointer"}} onClick={() => { setActivityTab("payable"); movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>Ver movimientos</button>
+                  <Link href="/calendar" className="dash-card-link">Calendario</Link>
                 </div>
-                {snapshot.upcomingPayables.length > 0 ? (
-                  <ul className="dash-mov-list" style={{marginTop:8}}>
-                    {snapshot.upcomingPayables.slice(0,3).map((payable) => (
-                      <li key={`follow-pay-${payable.id}`}>
-                        <div className="dash-mov-row">
-                          <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "·"}</span>
-                          <div className="dash-mov-copy">
-                            <b>{payable.payee}</b>
-                            <small>{payable.status === "overdue" ? `Vencio ${formatDate(payable.dueDate)}` : `Vence ${formatDate(payable.dueDate)}`} · {payable.concept}</small>
+
+                <div style={{display:"grid", gap:14}}>
+                  <div style={{padding:"12px 14px", border:"1px solid var(--line)", borderRadius:12, background:"var(--raised)"}}>
+                    <div style={{display:"flex", justifyContent:"space-between", gap:12, alignItems:"center", marginBottom:8}}>
+                      <span className="eyebrow" style={{margin:0}}>PRÓXIMO EVENTO</span>
+                      <Link href={snapshot.nextEvent ? "/events" : "/calendar"} className="dash-card-link">{snapshot.nextEvent ? "Gestionar" : "Abrir"}</Link>
+                    </div>
+                    {snapshot.nextEvent ? (() => {
+                      const datePart = formatSpotlightDate(snapshot.nextEvent.eventDate);
+                      return (
+                        <div className="dash-spotlight-body">
+                          <div className="dash-spotlight-date" aria-hidden="true">
+                            <strong>{datePart.day}</strong>
+                            <span>{datePart.month}</span>
                           </div>
-                          <strong style={{fontSize:12}}>{formatMoney(payable.amountMinor, payable.currency)}</strong>
+                          <div className="dash-spotlight-copy">
+                            <b>{snapshot.nextEvent.name}</b>
+                            <small>{formatDate(snapshot.nextEvent.eventDate, true)}{snapshot.nextEvent.showTime ? ` · ${snapshot.nextEvent.showTime.slice(0, 5)}` : ""}</small>
+                            <small className="dash-spotlight-venue">{snapshot.nextEvent.venue ?? "Lugar por confirmar"}</small>
+                          </div>
                         </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="dash-triage-calm" style={{paddingTop:8}}>
-                    <b>Sin cuentas por pagar pendientes</b>
-                    <span>{snapshot.accountsPayableAvailable ? "Registra un compromiso cuando tengas uno." : "El módulo de cuentas por pagar no está disponible."}</span>
+                      );
+                    })() : (
+                      <div className="dash-triage-calm">
+                        <b>Sin eventos próximos</b>
+                        <span>Programa ensayos, shows o entregas.</span>
+                      </div>
+                    )}
                   </div>
-                )}
+
+                  <div>
+                    <div style={{display:"flex", justifyContent:"space-between", gap:12, alignItems:"center", marginBottom:8}}>
+                      <span className="eyebrow" style={{margin:0}}>POR PAGAR PRÓXIMO</span>
+                      <button type="button" className="dash-card-link" style={{background:"none",border:0,cursor:"pointer"}} onClick={() => { setActivityTab("payable"); movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>Ver movimientos</button>
+                    </div>
+                    {snapshot.upcomingPayables.length > 0 ? (
+                      <ul className="dash-mov-list">
+                        {snapshot.upcomingPayables.slice(0,2).map((payable) => (
+                          <li key={`follow-pay-${payable.id}`}>
+                            <div className="dash-mov-row">
+                              <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "·"}</span>
+                              <div className="dash-mov-copy">
+                                <b>{payable.payee}</b>
+                                <small>{payable.status === "overdue" ? `Vencio ${formatDate(payable.dueDate)}` : `Vence ${formatDate(payable.dueDate)}`} · {payable.concept}</small>
+                              </div>
+                              <strong style={{fontSize:12}}>{formatMoney(payable.amountMinor, payable.currency)}</strong>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="dash-triage-calm">
+                        <b>Sin cuentas por pagar pendientes</b>
+                        <span>{snapshot.accountsPayableAvailable ? "Registra un compromiso cuando tengas uno." : "Módulo no disponible."}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <div className="dash-mini-foot">
                   <span>
                     {canManageTeam
                       ? <>Equipo y permisos en <Link href="/options#team">Opciones</Link></>
                       : <>Rol actual: {roleLabels[currentRole]}</>}
                   </span>
-                  <Link href="/calendar" className="dash-card-link">Calendario</Link>
+                  <Link href="/profile" className="dash-card-link">Perfil</Link>
                 </div>
               </section>
             </aside>
