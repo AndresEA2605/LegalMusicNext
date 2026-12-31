@@ -40,14 +40,19 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
   // Per-studio token first (money goes to the studio's own Mercado Pago account).
   // Fallback to global env only when explicitly configured.
   let accessToken: string | null = null;
-  const { data: integration } = await supabase
-    .from("studio_integrations")
-    .select("config")
-    .eq("studio_id", payment.studio_id)
-    .eq("provider", "mercadopago")
-    .maybeSingle();
-  const cfg = (integration as { config?: Record<string, unknown> } | null)?.config;
-  const studioToken = typeof cfg?.access_token === "string" ? cfg.access_token.trim() : "";
+  let studioToken = "";
+  try {
+    const { data: integration } = await supabase
+      .from("studio_integrations")
+      .select("config")
+      .eq("studio_id", payment.studio_id)
+      .eq("provider", "mercadopago")
+      .maybeSingle();
+    const cfg = (integration as { config?: Record<string, unknown> } | null)?.config;
+    studioToken = typeof cfg?.access_token === "string" ? cfg.access_token.trim() : "";
+  } catch {
+    // table may not exist yet; fall through to manual-link message
+  }
   if (studioToken) { accessToken = studioToken; }
   // No global fallback: in multi-studio mode each studio must use its own Mercado Pago account.
 
