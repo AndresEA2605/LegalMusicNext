@@ -4637,7 +4637,7 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
 }
 .dash-stack {
   display: grid;
-  gap: 18px;
+  gap: 28px;
 }
 
 .dash-card {
@@ -4738,11 +4738,11 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
 }
 
 .dash-header-shell {
-  margin-bottom: 22px;
-  padding-bottom: 16px;
+  margin-bottom: 26px;
+  padding-bottom: 18px;
   border-bottom: 1px solid var(--line);
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 .dash-header-shell .dash-header {
   margin-bottom: 0;
@@ -4788,45 +4788,53 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
 .dash-hero-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.42fr) minmax(280px, 1fr);
-  gap: 16px;
+  gap: 22px;
   align-items: start;
 }
 .dash-hero-anchor {
   position: relative;
-  padding: 22px 24px;
-  border-color: color-mix(in srgb, var(--lime) 28%, var(--line));
+  padding: 26px 28px;
+  border-color: color-mix(in srgb, var(--lime) 36%, var(--line));
   background:
-    radial-gradient(circle at 92% 8%, color-mix(in srgb, var(--lime) 11%, transparent), transparent 46%),
-    linear-gradient(155deg, color-mix(in srgb, var(--lime) 6%, var(--surface)) 0%, var(--surface) 52%, color-mix(in srgb, var(--bg) 42%, var(--surface)) 100%);
-  box-shadow: 0 22px 46px -22px var(--shadow);
+    radial-gradient(circle at 92% 6%, color-mix(in srgb, var(--lime) 14%, transparent), transparent 50%),
+    linear-gradient(158deg, color-mix(in srgb, var(--lime) 7%, var(--surface)) 0%, var(--surface) 54%, color-mix(in srgb, var(--bg) 50%, var(--surface)) 100%);
+  box-shadow: 0 26px 56px -24px #000a, inset 0 1px 0 #ffffff0c;
   justify-content: flex-start;
-  gap: 16px;
+  gap: 20px;
 }
 .dash-hero-headline {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: 12px 18px;
-  align-items: center;
-  padding-bottom: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding-bottom: 18px;
   border-bottom: 1px solid var(--line);
 }
 .dash-hero-primary-stat {
   min-width: 0;
   display: grid;
-  gap: 5px;
+  gap: 8px;
   text-decoration: none;
   color: var(--text);
   align-content: start;
 }
+.dash-hero-primary-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 .dash-hero-label {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 .dash-hero-amount {
-  font-size: clamp(26px, 2.8vw, 36px);
-  line-height: 1.06;
-  letter-spacing: -.04em;
+  font-size: clamp(32px, 3.4vw, 42px);
+  line-height: 1.04;
+  letter-spacing: -.045em;
   color: var(--lime-soft);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -4834,17 +4842,18 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
 .dash-hero-secondary-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding-left: 16px;
-  border-left: 1px solid var(--line);
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
 .dash-hero-substat {
   min-width: 0;
   padding: 6px 8px;
+  margin: -6px -8px;
   border: 0;
   border-radius: 10px;
   display: grid;
-  gap: 2px;
+  gap: 4px;
   align-content: start;
   background: transparent;
   color: var(--text);
@@ -4854,15 +4863,22 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
   cursor: pointer;
   transition: background-color .15s ease;
 }
+.dash-hero-substat + .dash-hero-substat {
+  padding-left: 16px;
+  border-left: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  border-radius: 0 10px 10px 0;
+}
 .dash-hero-substat:hover {
   background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 .dash-hero-substat > span {
   font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
   color: var(--muted);
 }
 .dash-hero-substat > strong {
-  font-size: 19px;
+  font-size: 21px;
   line-height: 1.15;
   letter-spacing: -.03em;
   font-variant-numeric: tabular-nums;
@@ -4874,18 +4890,19 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
   color: var(--muted);
 }
 .dash-hero-substat > small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--faint);
 }
 .dash-hero-anchor .dash-recaudo-strip {
-  padding: 0 0 14px;
+  padding: 2px 0 18px;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
+  gap: 10px;
 }
 .dash-hero-anchor .bento-bar-detail {
-  padding: 10px 0 0;
+  padding: 14px 0 0;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
@@ -4893,7 +4910,7 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
 }
 .dash-hero-chart-block {
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 
 /* Columna derecha compacta (abrazada al contenido, sin espacios vacíos) */
@@ -4901,13 +4918,13 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 .dash-triage-card {
-  padding: 18px 18px;
-  gap: 12px;
+  padding: 20px 22px;
+  gap: 14px;
   justify-content: flex-start;
-  background: color-mix(in srgb, var(--surface) 90%, var(--bg));
+  background: color-mix(in srgb, var(--surface) 82%, var(--bg));
   box-shadow: none;
 }
 .dash-triage-card.has-alerts {
@@ -4997,12 +5014,12 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
 
 /* Spotlight del próximo evento */
 .dash-event-spotlight {
-  padding: 16px 18px;
-  gap: 11px;
+  padding: 20px 22px;
+  gap: 14px;
   text-decoration: none;
   color: inherit;
   border-color: color-mix(in srgb, var(--lime) 24%, var(--line));
-  background: linear-gradient(145deg, color-mix(in srgb, var(--lime) 5%, var(--surface)), var(--surface) 70%);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--lime) 5%, var(--surface)), color-mix(in srgb, var(--bg) 35%, var(--surface)) 75%);
   box-shadow: none;
   transition: border-color .16s ease, transform .16s ease;
 }
@@ -5066,22 +5083,22 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
 
 /* Matriz compacta de inventario en columna derecha */
 .dash-mini-matrix-card {
-  padding: 16px 18px;
-  gap: 12px;
-  background: color-mix(in srgb, var(--bg) 38%, var(--surface));
+  padding: 20px 22px;
+  gap: 14px;
+  background: color-mix(in srgb, var(--bg) 52%, var(--surface));
   box-shadow: none;
 }
 .dash-mini-matrix {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: 14px;
   overflow: hidden;
   background: color-mix(in srgb, var(--bg) 52%, transparent);
 }
 .dash-mini-cell {
   min-width: 0;
-  padding: 11px 13px;
+  padding: 13px 15px;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -5123,16 +5140,19 @@ a.bento-activity-item:hover { background: var(--accent-surface); }
 }
 .dash-mini-foot a:hover { text-decoration: underline; }
 
-/* TIER 2: Operación diaria lado a lado */
+/* TIER 2: Operación diaria lado a lado (nivel secundario más calmo) */
 .dash-ops-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 20px;
   align-items: stretch;
 }
 .dash-ops-grid > .dash-card {
+  padding: 22px 24px;
+  gap: 16px;
   box-shadow: none;
-  background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+  border-color: color-mix(in srgb, var(--line) 85%, transparent);
+  background: color-mix(in srgb, var(--bg) 44%, var(--surface));
 }
 .dash-ops-grid > .dash-mov-card {
   grid-column: auto !important;
@@ -5566,15 +5586,16 @@ a.dash-mov-row:hover {
 }
 
 @media (max-width: 680px) {
-  .dash-hero-headline {
+  .dash-hero-secondary-stats {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
-  .dash-hero-secondary-stats {
-    padding-left: 0;
+  .dash-hero-substat + .dash-hero-substat {
+    padding-left: 8px;
     padding-top: 12px;
     border-left: 0;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+    border-radius: 10px;
   }
 }
 

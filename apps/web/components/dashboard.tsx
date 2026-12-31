@@ -486,13 +486,15 @@ export function Dashboard() {
             <article className="dash-card dash-hero-anchor" aria-label="Salud financiera y flujo de caja">
               <div className="dash-hero-headline">
                 <Link href="/contracts" className="dash-hero-primary-stat">
-                  <span className="dash-hero-label">
-                    Por cobrar · {snapshot.upcomingPayments.length === 1 ? "1 cuota" : `${snapshot.upcomingPayments.length} cuotas`}
-                  </span>
+                  <div className="dash-hero-primary-meta">
+                    <span className="dash-hero-label">
+                      Por cobrar · {snapshot.upcomingPayments.length === 1 ? "1 cuota" : `${snapshot.upcomingPayments.length} cuotas`}
+                    </span>
+                    <span className={`dash-kpi-pill ${alerts.overduePayments > 0 ? "warn" : "good"}`}>
+                      {alerts.overduePayments > 0 ? `${alerts.overduePayments} vencidas` : "Ingresos al día"}
+                    </span>
+                  </div>
                   <strong className="dash-hero-amount">{receivableLabel}</strong>
-                  <span className={`dash-kpi-pill ${alerts.overduePayments > 0 ? "warn" : "good"}`}>
-                    {alerts.overduePayments > 0 ? `${alerts.overduePayments} vencidas` : "Ingresos al día"}
-                  </span>
                 </Link>
 
                 <div className="dash-hero-secondary-stats">
@@ -535,7 +537,7 @@ export function Dashboard() {
                 <div className="dash-card-head">
                   <div>
                     <h2>Flujo de caja ({cashflow.currency})</h2>
-                    <p className="dash-card-sub">Vencimientos mensuales por cobrar y por pagar</p>
+                    <p className="dash-card-sub">Vencimientos mensuales</p>
                   </div>
                   <div className="bento-chart-legend" aria-label="Leyenda del gráfico">
                     <span><i className="legend-receivable" aria-hidden="true" />Por cobrar</span>

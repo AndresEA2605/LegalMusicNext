@@ -1875,17 +1875,19 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
           <article className="dash-card dash-hero-anchor" aria-label="Pagos por atender y resumen">
             <div className="dash-hero-headline">
               <Link href="/my-payments" className="dash-hero-primary-stat">
-                <span className="dash-hero-label">
-                  Pagos por atender · {snapshot.payments.length === 1 ? "1 cuota" : `${snapshot.payments.length} cuotas`}
-                </span>
+                <div className="dash-hero-primary-meta">
+                  <span className="dash-hero-label">
+                    Pagos por atender · {snapshot.payments.length === 1 ? "1 cuota" : `${snapshot.payments.length} cuotas`}
+                  </span>
+                  <span className={`dash-kpi-pill ${overviewStats.overdueCount > 0 ? "warn" : "good"}`}>
+                    {overviewStats.overdueCount > 0
+                      ? `${overviewStats.overdueCount} vencidas`
+                      : snapshot.payments.length > 0
+                        ? `${snapshot.payments.length} pendientes${overviewStats.extraCurrenciesCount > 0 ? ` (+${overviewStats.extraCurrenciesCount} monedas)` : ""}`
+                        : "Pagos al día"}
+                  </span>
+                </div>
                 <strong className="dash-hero-amount">{overviewStats.pendingAmountLabel}</strong>
-                <span className={`dash-kpi-pill ${overviewStats.overdueCount > 0 ? "warn" : "good"}`}>
-                  {overviewStats.overdueCount > 0
-                    ? `${overviewStats.overdueCount} vencidas`
-                    : snapshot.payments.length > 0
-                      ? `${snapshot.payments.length} pendientes${overviewStats.extraCurrenciesCount > 0 ? ` (+${overviewStats.extraCurrenciesCount} monedas)` : ""}`
-                      : "Pagos al día"}
-                </span>
               </Link>
 
               <div className="dash-hero-secondary-stats">
