@@ -835,23 +835,28 @@ export function ContractsWorkflow() {
   function notifyPaymentByWhatsApp(contract: Contract, payment: ContractPaymentRow) {
     const phone = contract.person_whatsapp?.trim()
       || (contract.person_whatsapp_same_as_phone ? contract.person_phone?.trim() : "")
+      || contract.person_phone?.trim()
       || "";
     if (!contract.person_id || !phone) {
       setError(contract.person_id
-        ? `«${contract.person_name ?? "La persona vinculada"}» no tiene un WhatsApp registrado. Actualiza sus datos en Personas.`
+        ? `"${contract.person_name ?? "La persona vinculada"}" no tiene un WhatsApp/teléfono registrado. Actualiza sus datos en Personas.`
         : "Vincula una persona al contrato para enviarle el recordatorio de cuota.");
       return;
     }
     try {
+      setError(null);
       const url = whatsappProvider.createMessageUrl(
         { phone, displayName: contract.person_name ?? "" },
-        `Hola${contract.person_name ? ` ${contract.person_name}` : ""}, te recordamos la cuota «${payment.concept}» del contrato «${contract.title}». Valor: ${formatMoney(payment.amount_minor, payment.currency, 2)}. Fecha de vencimiento: ${formatDate(payment.due_date)}.`,
+        `Hola${contract.person_name ? ` ${contract.person_name}` : ""}, te recordamos la cuota "${payment.concept}" del contrato "${contract.title}". Valor: ${formatMoney(payment.amount_minor, payment.currency, 2)}. Fecha de vencimiento: ${formatDate(payment.due_date)}.`,
       );
-      window.open(url, "_blank", "noopener,noreferrer");
+      const opened = window.open(url, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        window.location.assign(url);
+        return;
+      }
       setNotice(`Recordatorio preparado para ${contract.person_name ?? "la persona vinculada"} en WhatsApp.`);
-      setError(null);
     } catch (whatsappError) {
-      setError(errorMessage(whatsappError, "El WhatsApp registrado no es válido. Corrige el número con indicativo internacional en Personas."));
+      setError(errorMessage(whatsappError, "El WhatsApp/teléfono registrado no es válido. Corrige el número con indicativo internacional en Personas."));
     }
   }
 
