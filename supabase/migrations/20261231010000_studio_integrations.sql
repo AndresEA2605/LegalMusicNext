@@ -41,4 +41,4 @@ create policy "studio_integrations_write_own" on public.studio_integrations
 
 drop trigger if exists trg_studio_integrations_updated_at on public.studio_integrations;
 create trigger trg_studio_integrations_updated_at before update on public.studio_integrations
-for each row execute function public.set_updated_at();
+for each row execute function private.set_updated_at();
