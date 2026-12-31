@@ -5555,7 +5555,7 @@ a.dash-mov-row:hover {
 .dash-contract-title small { font-size: 12px; color: var(--muted); }
 .dash-contract-progress {
   display: grid;
-  grid-template-columns: minmax(120px, 220px) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   font-size: 12px;
@@ -8736,7 +8736,7 @@ button.dash-card-link { width: auto; color: var(--lime-soft); }
 .dash-ops-pane-contracts .dash-contract-title { flex: 1 1 220px; min-width: 0; }
 .dash-ops-pane-contracts .dash-contract-title b { font-size: 14px; line-height: 1.4; display:block; }
 .dash-ops-pane-contracts .dash-contract-title small { margin-top: 4px; display:block; line-height: 1.55; color: var(--muted); }
-.dash-ops-pane-contracts .dash-contract-progress { grid-template-columns: minmax(120px, 220px) auto; gap: 10px; margin-top: 0; justify-content: start; }
-.dash-ops-pane-contracts .dash-contract-foot { display:grid; gap: 4px; align-items:flex-start; }
+.dash-ops-pane-contracts .dash-contract-progress { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-top: 0; }
+.dash-ops-pane-contracts .dash-contract-foot { display:flex; flex-wrap:wrap; gap: 4px 14px; align-items:flex-start; justify-content:flex-start; }
 .dash-ops-pane-contracts .dash-contract-foot small { line-height: 1.6; display:block; }
 .dash-ops-pane-contracts .dash-contract-due { text-align: left; }
