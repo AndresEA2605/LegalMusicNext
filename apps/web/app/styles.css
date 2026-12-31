@@ -8733,15 +8733,11 @@ button.dash-card-link { width: auto; color: var(--lime-soft); }
 
 /* Contracts pane spacing */
 .dash-ops-pane-contracts .dash-contract-list { display:grid; gap: 0; }
-.dash-ops-pane-contracts .dash-contract-row { display:grid; gap: 10px; padding: 16px 0; }
-.dash-ops-pane-contracts .dash-contract-main { align-items:flex-start; gap: 12px; }
-.dash-ops-pane-contracts .dash-contract-title b { font-size: 14px; line-height: 1.35; }
-.dash-ops-pane-contracts .dash-contract-title small { margin-top: 4px; display:block; line-height: 1.5; }
-.dash-ops-pane-contracts .dash-contract-progress { gap: 10px; }
-.dash-ops-pane-contracts .dash-contract-foot { gap: 10px 16px; align-items:flex-start; }
-.dash-ops-pane-contracts .dash-contract-foot small { line-height: 1.5; }
-.dash-ops-pane-contracts .dash-contract-due { text-align: right; }
-@media (max-width: 700px) {
-  .dash-ops-pane-contracts .dash-contract-foot { flex-direction: column; align-items:flex-start; }
-  .dash-ops-pane-contracts .dash-contract-due { text-align:left; }
-}
+.dash-ops-pane-contracts .dash-contract-row { display:grid; gap: 12px; padding: 18px 0; }
+.dash-ops-pane-contracts .dash-contract-main { align-items:flex-start; gap: 14px; }
+.dash-ops-pane-contracts .dash-contract-title b { font-size: 14px; line-height: 1.4; display:block; }
+.dash-ops-pane-contracts .dash-contract-title small { margin-top: 6px; display:block; line-height: 1.6; }
+.dash-ops-pane-contracts .dash-contract-progress { gap: 12px; margin-top: 2px; }
+.dash-ops-pane-contracts .dash-contract-foot { display:grid; gap: 6px; align-items:flex-start; }
+.dash-ops-pane-contracts .dash-contract-foot small { line-height: 1.7; display:block; }
+.dash-ops-pane-contracts .dash-contract-due { text-align: left; color: var(--muted); }
