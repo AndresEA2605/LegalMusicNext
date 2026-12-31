@@ -8740,3 +8740,25 @@ button.dash-card-link { width: auto; color: var(--lime-soft); }
 .dash-ops-pane-contracts .dash-contract-foot { display:flex; flex-wrap:wrap; gap: 4px 14px; align-items:flex-start; justify-content:flex-start; }
 .dash-ops-pane-contracts .dash-contract-foot small { line-height: 1.6; display:block; }
 .dash-ops-pane-contracts .dash-contract-due { text-align: left; }
+
+/* Box content safe padding */
+.dash-card,
+.workflow-panel,
+.dash-ops-pane,
+.dash-banner,
+.onboarding-card,
+.modal-card,
+.dialog-card {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.dash-card > *,
+.workflow-panel > *,
+.dash-ops-pane > * {
+  min-width: 0;
+}
+.dash-card { padding: 20px; }
+.dash-ops-unified { padding: 22px; }
+.dash-ops-pane { padding: 18px; background: color-mix(in srgb, var(--raised) 35%, transparent); border: 1px solid var(--line); border-radius: 14px; }
+.dash-ops-pane + .dash-ops-pane { border-left: 1px solid var(--line); margin-left: 0; padding-left: 18px; }
+.dash-ops-unified-grid { gap: 16px; }
