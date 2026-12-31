@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -25,17 +25,17 @@ function statusLabel(status: string) {
 function categoryLabel(category: string) {
   const key = category.trim().toLowerCase();
   return ({
-    production: "Producción",
-    produccion: "Producción",
-    distribution: "Distribución",
-    distribucion: "Distribución",
+    production: "ProducciÃ³n",
+    produccion: "ProducciÃ³n",
+    distribution: "DistribuciÃ³n",
+    distribucion: "DistribuciÃ³n",
     publishing: "Publishing",
     management: "Management",
     booking: "Booking",
     licensing: "Licencia",
     licencia: "Licencia",
-    sync: "Sincronización",
-    recording: "Grabación",
+    sync: "SincronizaciÃ³n",
+    recording: "GrabaciÃ³n",
     "360": "360",
   } as Record<string, string>)[key] ?? (category ? category.charAt(0).toUpperCase() + category.slice(1) : "Contrato");
 }
@@ -51,7 +51,7 @@ function formatSpotlightDate(dateValue: string): { day: string; month: string } 
       month: (monthNames[monthIndex] ?? "MES").toUpperCase(),
     };
   }
-  return { day: "—", month: "FECHA" };
+  return { day: "â€”", month: "FECHA" };
 }
 
 type CashflowBucket = {
@@ -215,7 +215,7 @@ export function Dashboard() {
   const [activityTab, setActivityTab] = useState<"receivable" | "payable">("receivable");
   const [selectedBarKey, setSelectedBarKey] = useState<string | null>(null);
   const requestId = useRef(0);
-  const movementsRef = useRef<HTMLElement | null>(null);
+  const movementsRef = useRef<HTMLDivElement | null>(null);
   const canManagePayables = Boolean(activeStudio && ["owner", "admin", "finance"].includes(activeStudio.role));
   const roleKey = activeStudio?.role ?? "viewer";
   const currentRole: StudioRole = roleKey in roleLabels ? (roleKey as StudioRole) : "viewer";
@@ -223,7 +223,7 @@ export function Dashboard() {
   const canManageEvents = can(currentRole, "manage_events");
   const canManageTeam = can(currentRole, "manage_team");
   const primaryAction = canEditCatalog
-    ? { href: "/contracts", label: "＋ Nuevo contrato" }
+    ? { href: "/contracts", label: "ï¼‹ Nuevo contrato" }
     : can(currentRole, "manage_finances")
     ? { href: "/contracts", label: "Revisar cobros" }
     : canManageEvents
@@ -321,26 +321,26 @@ export function Dashboard() {
     alerts.incompleteSplits > 0 ? {
       key: "splits",
       count: alerts.incompleteSplits,
-      label: alerts.incompleteSplits === 1 ? "obra con splits ≠ 100%" : "obras con splits ≠ 100%",
+      label: alerts.incompleteSplits === 1 ? "obra con splits â‰  100%" : "obras con splits â‰  100%",
       href: "/works",
       severity: "warning" as const,
     } : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
   const onboardingSteps = [
-    { label: "1. Agrega tu primer artista o contacto", description: "Centraliza artistas, clientes, músicos y proveedores.", href: "/people", done: (counts?.people ?? 0) > 0 },
-    { label: "2. Registra una obra musical", description: "Guarda créditos, códigos ISRC/ISWC y porcentajes (100%).", href: "/works", done: (counts?.works ?? 0) > 0 },
-    { label: "3. Crea tu primer contrato", description: "Define acuerdos, fechas y cuotas automáticas.", href: "/contracts", done: (counts?.contracts ?? 0) > 0 },
+    { label: "1. Agrega tu primer artista o contacto", description: "Centraliza artistas, clientes, mÃºsicos y proveedores.", href: "/people", done: (counts?.people ?? 0) > 0 },
+    { label: "2. Registra una obra musical", description: "Guarda crÃ©ditos, cÃ³digos ISRC/ISWC y porcentajes (100%).", href: "/works", done: (counts?.works ?? 0) > 0 },
+    { label: "3. Crea tu primer contrato", description: "Define acuerdos, fechas y cuotas automÃ¡ticas.", href: "/contracts", done: (counts?.contracts ?? 0) > 0 },
   ];
   const onboardingDone = onboardingSteps.filter((step) => step.done).length;
   const receivableLabel = !snapshot?.accountsReceivableByCurrency.length
     ? formatMoney(0, "COP")
-    : snapshot.accountsReceivableByCurrency.map((entry) => formatMoney(entry.amountMinor, entry.currency)).join(" · ");
+    : snapshot.accountsReceivableByCurrency.map((entry) => formatMoney(entry.amountMinor, entry.currency)).join(" Â· ");
   const payableLabel = !snapshot?.accountsPayableAvailable
     ? "Pendiente"
     : !snapshot.accountsPayableByCurrency.length
     ? formatMoney(0, "COP")
-    : snapshot.accountsPayableByCurrency.map((entry) => formatMoney(entry.amountMinor, entry.currency)).join(" · ");
-  const summaryValue = (value: number | undefined) => loading ? "…" : error || value === undefined ? "—" : String(value);
+    : snapshot.accountsPayableByCurrency.map((entry) => formatMoney(entry.amountMinor, entry.currency)).join(" Â· ");
+  const summaryValue = (value: number | undefined) => loading ? "â€¦" : error || value === undefined ? "â€”" : String(value);
 
   const cashflow = useMemo(() => buildCashflowBars(snapshot), [snapshot]);
   const activeBucket = cashflow.buckets.find((item) => item.key === selectedBarKey)
@@ -369,7 +369,7 @@ export function Dashboard() {
     const parsedAmount = Number(payableDraft.amount.replace(",", "."));
     const amountMinor = Math.round(parsedAmount * 100);
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
-      setError("Indica un valor válido mayor que cero para la cuenta por pagar.");
+      setError("Indica un valor vÃ¡lido mayor que cero para la cuenta por pagar.");
       return;
     }
     setPayableSaving(true);
@@ -440,15 +440,15 @@ export function Dashboard() {
     return (
       <div className="content dash-board">
         <section className="studio-empty-dashboard" aria-labelledby="studio-empty-title">
-          <p className="eyebrow">TU ESPACIO · DASHBOARD</p>
-          <div className="studio-empty-icon" aria-hidden="true">♫</div>
-          <h1 id="studio-empty-title">Tu estudio aún no está creado<span className="period">.</span></h1>
+          <p className="eyebrow">TU ESPACIO Â· DASHBOARD</p>
+          <div className="studio-empty-icon" aria-hidden="true">â™«</div>
+          <h1 id="studio-empty-title">Tu estudio aÃºn no estÃ¡ creado<span className="period">.</span></h1>
           <p className="subheading">
-            Ya tienes sesión iniciada. Acomoda tu espacio en tres pasos para empezar a registrar obras,
+            Ya tienes sesiÃ³n iniciada. Acomoda tu espacio en tres pasos para empezar a registrar obras,
             contratos, pagos y eventos.
           </p>
           <button className="primary-button" type="button" onClick={startSpaceSetup}>
-            Acomodar mi espacio <span aria-hidden="true">→</span>
+            Acomodar mi espacio <span aria-hidden="true">â†’</span>
           </button>
         </section>
       </div>
@@ -472,29 +472,29 @@ export function Dashboard() {
               disabled={loading}
               aria-label={loading ? "Actualizando dashboard" : "Actualizar dashboard"}
             >
-              <span aria-hidden="true">↻</span>{loading ? "Actualizando…" : "Actualizar"}
+              <span aria-hidden="true">â†»</span>{loading ? "Actualizandoâ€¦" : "Actualizar"}
             </button>
             <Link className="primary-button bento-cta-link" href={primaryAction.href}>{primaryAction.label}</Link>
           </div>
         </div>
 
         {!loading && !error && snapshot && (
-          <nav className="dash-quick-pills" aria-label="Acciones rápidas">
+          <nav className="dash-quick-pills" aria-label="Acciones rÃ¡pidas">
             {canEditCatalog && (
               <Link className="dash-quick-pill" href="/works">
-                <span aria-hidden="true">♫</span>
+                <span aria-hidden="true">â™«</span>
                 <span>Nueva obra</span>
               </Link>
             )}
             {canEditCatalog && (
               <Link className="dash-quick-pill" href="/people">
-                <span aria-hidden="true">◉</span>
+                <span aria-hidden="true">â—‰</span>
                 <span>Nueva persona</span>
               </Link>
             )}
             {canManageEvents && (
               <Link className="dash-quick-pill" href="/events">
-                <span aria-hidden="true">▦</span>
+                <span aria-hidden="true">â–¦</span>
                 <span>Nuevo evento</span>
               </Link>
             )}
@@ -508,12 +508,12 @@ export function Dashboard() {
                   movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
                 }}
               >
-                <span aria-hidden="true">＋</span>
+                <span aria-hidden="true">ï¼‹</span>
                 <span>Registrar gasto</span>
               </button>
             ) : (
               <Link className="dash-quick-pill" href="/calendar">
-                <span aria-hidden="true">◷</span>
+                <span aria-hidden="true">â—·</span>
                 <span>Calendario</span>
               </Link>
             )}
@@ -528,7 +528,7 @@ export function Dashboard() {
         </section>
       )}
       {notice && <p className="form-success" role="status">{notice}</p>}
-      {loading && <LoadingState label="Cargando el resumen del estudio…" rows={4} />}
+      {loading && <LoadingState label="Cargando el resumen del estudioâ€¦" rows={4} />}
 
       {!loading && !error && snapshot && (
         <div className="dash-stack">
@@ -536,7 +536,7 @@ export function Dashboard() {
             <section className="onboarding-card" aria-labelledby="onboarding-title">
               <div className="onboarding-heading">
                 <div>
-                  <p className="eyebrow">PUESTA EN MARCHA · PASO {onboardingDone + 1} DE {onboardingSteps.length}</p>
+                  <p className="eyebrow">PUESTA EN MARCHA Â· PASO {onboardingDone + 1} DE {onboardingSteps.length}</p>
                   <h2 id="onboarding-title">Avanza con tu estudio</h2>
                   <p>Completa estos pasos iniciales para tener tu estudio listo para operar.</p>
                 </div>
@@ -548,13 +548,13 @@ export function Dashboard() {
               <ol className="onboarding-steps">
                 {onboardingSteps.map((step, index) => (
                   <li className={step.done ? "onboarding-step-done" : index === onboardingDone ? "onboarding-step-current" : ""} key={step.label}>
-                    <span className="onboarding-step-indicator" aria-hidden="true">{step.done ? "✓" : index + 1}</span>
+                    <span className="onboarding-step-indicator" aria-hidden="true">{step.done ? "âœ“" : index + 1}</span>
                     <span className="onboarding-step-copy"><b>{step.label}</b><small>{step.description}</small></span>
-                    {!step.done && <Link className="text-link" href={step.href}>{index === onboardingDone ? "Empezar" : "Ir"} <span aria-hidden="true">↗</span></Link>}
+                    {!step.done && <Link className="text-link" href={step.href}>{index === onboardingDone ? "Empezar" : "Ir"} <span aria-hidden="true">â†—</span></Link>}
                   </li>
                 ))}
               </ol>
-              <Link className="onboarding-invite" href="/options">Después puedes invitar colaboradores desde Opciones <span aria-hidden="true">↗</span></Link>
+              <Link className="onboarding-invite" href="/options">DespuÃ©s puedes invitar colaboradores desde Opciones <span aria-hidden="true">â†—</span></Link>
             </section>
           )}
 
@@ -566,10 +566,10 @@ export function Dashboard() {
                 <Link href="/contracts" className="dash-hero-primary-stat">
                   <div className="dash-hero-primary-meta">
                     <span className="dash-hero-label">
-                      Por cobrar · {snapshot.upcomingPayments.length === 1 ? "1 cuota pendiente" : `${snapshot.upcomingPayments.length} cuotas pendientes`}
+                      Por cobrar Â· {snapshot.upcomingPayments.length === 1 ? "1 cuota pendiente" : `${snapshot.upcomingPayments.length} cuotas pendientes`}
                     </span>
                     <span className={`dash-kpi-pill ${alerts.overduePayments > 0 ? "warn" : "good"}`}>
-                      {alerts.overduePayments > 0 ? `${alerts.overduePayments} vencida(s)` : "Al día"}
+                      {alerts.overduePayments > 0 ? `${alerts.overduePayments} vencida(s)` : "Al dÃ­a"}
                     </span>
                   </div>
                   <strong className="dash-hero-amount">{receivableLabel}</strong>
@@ -594,7 +594,7 @@ export function Dashboard() {
                   <Link href="/contracts" className="dash-hero-substat">
                     <span>Contratos</span>
                     <strong>{snapshot.activeContracts} activos</strong>
-                    <small>{counts?.contracts ?? 0} en total · {summaryValue(counts?.works)} obras</small>
+                    <small>{counts?.contracts ?? 0} en total Â· {summaryValue(counts?.works)} obras</small>
                   </Link>
                 </div>
               </div>
@@ -618,7 +618,7 @@ export function Dashboard() {
                     <h2>Flujo de caja ({cashflow.currency})</h2>
                     <p className="dash-card-sub">Vencimientos mensuales</p>
                   </div>
-                  <div className="bento-chart-legend" aria-label="Leyenda del gráfico">
+                  <div className="bento-chart-legend" aria-label="Leyenda del grÃ¡fico">
                     <span><i className="legend-receivable" aria-hidden="true" />Por cobrar</span>
                     <span><i className="legend-payable" aria-hidden="true" />Por pagar</span>
                   </div>
@@ -626,7 +626,7 @@ export function Dashboard() {
 
                 {cashflow.hasData ? (
                   <div className="bento-bars-wrap">
-                    <div className="bento-bars-grid" role="group" aria-label="Comparación mensual por cobrar y por pagar">
+                    <div className="bento-bars-grid" role="group" aria-label="ComparaciÃ³n mensual por cobrar y por pagar">
                       {cashflow.buckets.map((bucket) => {
                         const isSelected = activeBucket?.key === bucket.key;
                         const recHeight = bucket.receivableMinor > 0
@@ -637,7 +637,7 @@ export function Dashboard() {
                           : 0;
                         const totalLabel = bucket.receivableMinor > 0 || bucket.payableMinor > 0
                           ? formatCompactMoney(bucket.receivableMinor + bucket.payableMinor, cashflow.currency)
-                          : "—";
+                          : "â€”";
                         return (
                           <button
                             key={bucket.key}
@@ -673,19 +673,19 @@ export function Dashboard() {
                 ) : (
                   <div className="bento-chart-empty">
                     <b>Sin vencimientos programados</b>
-                    <span>Cuando registres cuotas o cuentas por pagar con fecha, verás el flujo mensual aquí.</span>
+                    <span>Cuando registres cuotas o cuentas por pagar con fecha, verÃ¡s el flujo mensual aquÃ­.</span>
                   </div>
                 )}
               </div>
             </article>
 
-            <aside className="dash-triage-rail" aria-label="Prioridades, próximo evento y resumen">
-                            <section className={`dash-card dash-triage-card ${alertItems.length > 0 ? "has-alerts" : "is-calm"}`} aria-label="Atención requerida">
+            <aside className="dash-triage-rail" aria-label="Prioridades, prÃ³ximo evento y resumen">
+                            <section className={`dash-card dash-triage-card ${alertItems.length > 0 ? "has-alerts" : "is-calm"}`} aria-label="AtenciÃ³n requerida">
                 <div className="dash-card-head">
                   <div className="dash-triage-title">
                     <span className={`dash-alerts-dot ${alertItems.length === 0 ? "calm" : ""}`} aria-hidden="true" />
                     <div>
-                      <h2>{alertItems.length > 0 ? "Qué atender ahora" : (snapshot.upcomingPayments.some((p) => p.status === "pending") ? "Próximos cobros" : "Estado del estudio")}</h2>
+                      <h2>{alertItems.length > 0 ? "QuÃ© atender ahora" : (snapshot.upcomingPayments.some((p) => p.status === "pending") ? "PrÃ³ximos cobros" : "Estado del estudio")}</h2>
                       <p className="dash-card-sub">
                         {alertItems.length > 0
                           ? "Acciones concretas para evitar retrasos"
@@ -704,7 +704,7 @@ export function Dashboard() {
                           <span className="dash-triage-count">!</span>
                           <span className="dash-triage-label">
                             <span className="dash-triage-name">{payment.title}</span>
-                            <span className="dash-triage-meta">{payment.concept} · Venció {formatDate(payment.dueDate)} · {formatMoney(payment.amountMinor, payment.currency)}</span>
+                            <span className="dash-triage-meta">{payment.concept} Â· VenciÃ³ {formatDate(payment.dueDate)} Â· {formatMoney(payment.amountMinor, payment.currency)}</span>
                           </span>
                           <span className="dash-triage-arrow" aria-hidden="true">Cobrar</span>
                         </Link>
@@ -716,7 +716,7 @@ export function Dashboard() {
                           <span className="dash-triage-count">!</span>
                           <span className="dash-triage-label">
                             <span className="dash-triage-name">Pagar: {payable.payee}</span>
-                            <span className="dash-triage-meta">{payable.concept} · Venció {formatDate(payable.dueDate)} · {formatMoney(payable.amountMinor, payable.currency)}</span>
+                            <span className="dash-triage-meta">{payable.concept} Â· VenciÃ³ {formatDate(payable.dueDate)} Â· {formatMoney(payable.amountMinor, payable.currency)}</span>
                           </span>
                           <span className="dash-triage-arrow" aria-hidden="true">Ver</span>
                         </button>
@@ -725,10 +725,10 @@ export function Dashboard() {
                     {snapshot.upcomingPayments.filter((p) => p.status === "overdue").length === 0 && snapshot.upcomingPayables.filter((p) => p.status === "overdue").length === 0 && snapshot.upcomingPayments.filter((p) => p.status === "pending").slice(0, 3).map((payment) => (
                       <li key={`next-${payment.id}`}>
                         <Link href="/contracts" className="dash-triage-row">
-                          <span className="dash-triage-count">·</span>
+                          <span className="dash-triage-count">Â·</span>
                           <span className="dash-triage-label">
                             <span className="dash-triage-name">{payment.title}</span>
-                            <span className="dash-triage-meta">{payment.concept} · Vence {formatDate(payment.dueDate)} · {formatMoney(payment.amountMinor, payment.currency)}</span>
+                            <span className="dash-triage-meta">{payment.concept} Â· Vence {formatDate(payment.dueDate)} Â· {formatMoney(payment.amountMinor, payment.currency)}</span>
                           </span>
                           <span className="dash-triage-arrow" aria-hidden="true">Gestionar</span>
                         </Link>
@@ -756,7 +756,7 @@ export function Dashboard() {
                 <div className="dash-card-head">
                   <div>
                     <h2>Agenda y compromisos</h2>
-                    <p className="dash-card-sub">Lo próximo que requiere seguimiento</p>
+                    <p className="dash-card-sub">Lo prÃ³ximo que requiere seguimiento</p>
                   </div>
                   <Link href="/calendar" className="dash-card-link">Calendario</Link>
                 </div>
@@ -764,7 +764,7 @@ export function Dashboard() {
                 <div className="dash-follow-stack">
                   <div className="dash-follow-card">
                     <div className="dash-follow-head">
-                      <span className="eyebrow">Próximo evento</span>
+                      <span className="eyebrow">PrÃ³ximo evento</span>
                       <Link href={snapshot.nextEvent ? "/events" : "/calendar"} className="dash-card-link">{snapshot.nextEvent ? "Gestionar" : "Abrir"}</Link>
                     </div>
                     {snapshot.nextEvent ? (() => {
@@ -777,14 +777,14 @@ export function Dashboard() {
                           </div>
                           <div className="dash-spotlight-copy">
                             <b>{snapshot.nextEvent.name}</b>
-                            <small>{formatDate(snapshot.nextEvent.eventDate, true)}{snapshot.nextEvent.showTime ? ` · ${snapshot.nextEvent.showTime.slice(0, 5)}` : ""}</small>
+                            <small>{formatDate(snapshot.nextEvent.eventDate, true)}{snapshot.nextEvent.showTime ? ` Â· ${snapshot.nextEvent.showTime.slice(0, 5)}` : ""}</small>
                             <small className="dash-spotlight-venue">{snapshot.nextEvent.venue ?? "Lugar por confirmar"}</small>
                           </div>
                         </div>
                       );
                     })() : (
                       <div className="dash-triage-calm">
-                        <b>Sin eventos próximos</b>
+                        <b>Sin eventos prÃ³ximos</b>
                         <span>Programa ensayos, shows o entregas.</span>
                       </div>
                     )}
@@ -800,10 +800,10 @@ export function Dashboard() {
                         {snapshot.upcomingPayables.slice(0,2).map((payable) => (
                           <li key={`follow-pay-${payable.id}`}>
                             <div className="dash-mov-row">
-                              <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "·"}</span>
+                              <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "Â·"}</span>
                               <div className="dash-mov-copy">
                                 <b>{payable.payee}</b>
-                                <small>{payable.status === "overdue" ? `Vencio ${formatDate(payable.dueDate)}` : `Vence ${formatDate(payable.dueDate)}`} · {payable.concept}</small>
+                                <small>{payable.status === "overdue" ? `Vencio ${formatDate(payable.dueDate)}` : `Vence ${formatDate(payable.dueDate)}`} Â· {payable.concept}</small>
                               </div>
                               <strong className="dash-mov-amount">{formatMoney(payable.amountMinor, payable.currency)}</strong>
                             </div>
@@ -813,7 +813,7 @@ export function Dashboard() {
                     ) : (
                       <div className="dash-triage-calm">
                         <b>Sin cuentas por pagar pendientes</b>
-                        <span>{snapshot.accountsPayableAvailable ? "Registra un compromiso cuando tengas uno." : "Módulo no disponible."}</span>
+                        <span>{snapshot.accountsPayableAvailable ? "Registra un compromiso cuando tengas uno." : "MÃ³dulo no disponible."}</span>
                       </div>
                     )}
                   </div>
@@ -831,31 +831,32 @@ export function Dashboard() {
             </aside>
           </section>
 
-          {/* TIER 2: Operación diaria (Movimientos | Contratos recientes) */}
-          <section className="dash-ops-grid" aria-label="Operación diaria y contratos">
-            <article className="dash-card dash-mov-card" ref={movementsRef}>
-              <div className="dash-card-head">
-                <div>
-                  <h2>Movimientos</h2>
-                  <p className="dash-card-sub">Próximos vencimientos</p>
-                </div>
-                <div className="dash-mov-actions">
-                  {activityTab === "payable" && canManagePayables && snapshot.accountsPayableAvailable ? (
-                    <button
-                      type="button"
-                      className="dash-mini-btn"
-                      onClick={() => setPayableFormOpen((open) => !open)}
-                      title="Registrar cuenta por pagar"
-                    >
-                      {payableFormOpen ? "Cancelar" : "＋ Nueva cuenta"}
-                    </button>
-                  ) : (
-                    <Link href="/contracts" className="dash-card-link">Ver cuotas ↗</Link>
-                  )}
-                </div>
+                    <section className="dash-card dash-ops-unified" aria-label="OperaciÃ³n diaria">
+            <div className="dash-card-head">
+              <div>
+                <h2>OperaciÃ³n</h2>
+                <p className="dash-card-sub">Movimientos y contratos recientes en un solo bloque</p>
               </div>
+            </div>
+            <div className="dash-ops-unified-grid">
+            <div className="dash-ops-pane dash-ops-pane-mov" ref={movementsRef}>
+                              <div className="dash-pane-head">
+                  <div>
+                    <h3>Movimientos</h3>
+                    <p>Próximos vencimientos</p>
+                  </div>
+                  <div className="dash-mov-actions">
+                    {activityTab === "payable" && canManagePayables && snapshot.accountsPayableAvailable ? (
+                      <button type="button" className="dash-mini-btn" onClick={() => setPayableFormOpen((open) => !open)} title="Registrar cuenta por pagar">
+                        {payableFormOpen ? "Cancelar" : "+ Nueva cuenta"}
+                      </button>
+                    ) : (
+                      <Link href="/contracts" className="dash-card-link">Ver cuotas</Link>
+                    )}
+                  </div>
+                </div>
 
-              <div className="bento-segmented" role="tablist" aria-label="Filtrar movimientos">
+                <div className="bento-segmented" role="tablist" aria-label="Filtrar movimientos">
                 <button
                   type="button"
                   role="tab"
@@ -888,7 +889,7 @@ export function Dashboard() {
                     <label>Moneda<select value={payableDraft.currency} onChange={(event) => setPayableDraft((current) => ({ ...current, currency: event.target.value }))}><option value="COP">COP</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="MXN">MXN</option></select></label>
                   </div>
                   <label>Vencimiento<input required type="date" value={payableDraft.dueDate} onChange={(event) => setPayableDraft((current) => ({ ...current, dueDate: event.target.value }))} /></label>
-                  <button className="primary-button" type="submit" disabled={payableSaving}>{payableSaving ? "Guardando…" : "Agregar cuenta"}</button>
+                  <button className="primary-button" type="submit" disabled={payableSaving}>{payableSaving ? "Guardandoâ€¦" : "Agregar cuenta"}</button>
                 </form>
               )}
 
@@ -900,10 +901,10 @@ export function Dashboard() {
                     {snapshot.upcomingPayments.slice(0, 5).map((payment) => (
                       <li key={payment.id}>
                         <Link href="/contracts" className="dash-mov-row">
-                          <span className={`dash-mov-badge ${payment.status === "overdue" ? "overdue" : ""}`}>{payment.status === "overdue" ? "!" : "·"}</span>
+                          <span className={`dash-mov-badge ${payment.status === "overdue" ? "overdue" : ""}`}>{payment.status === "overdue" ? "!" : "Â·"}</span>
                           <div className="dash-mov-copy">
                             <b>{payment.title}</b>
-                            <small>{payment.concept} · {payment.status === "overdue" ? `Vencio ${formatDate(payment.dueDate)}` : `Vence ${formatDate(payment.dueDate, true)}`}</small>
+                            <small>{payment.concept} Â· {payment.status === "overdue" ? `Vencio ${formatDate(payment.dueDate)}` : `Vence ${formatDate(payment.dueDate, true)}`}</small>
                           </div>
                           <div style={{display:"flex", alignItems:"center", gap:10, marginLeft:"auto"}}>
                             <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
@@ -917,7 +918,7 @@ export function Dashboard() {
                 ) : (
                   <div className="bento-rail-empty">
                     <b>Sin cuotas por cobrar</b>
-                    <span>Las cuotas pendientes de contratos aparecerán aquí.</span>
+                    <span>Las cuotas pendientes de contratos aparecerÃ¡n aquÃ­.</span>
                   </div>
                 )
               ) : (
@@ -928,16 +929,16 @@ export function Dashboard() {
                     {snapshot.upcomingPayables.slice(0, 5).map((payable) => (
                       <li key={payable.id} className="dash-payable-item">
                         <div className="dash-mov-row">
-                          <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "▤"}</span>
+                          <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "â–¤"}</span>
                           <div className="dash-mov-copy">
                             <b>{payable.payee}</b>
-                            <small>{payable.concept} · {payable.status === "overdue" ? "Vencida" : formatDate(payable.dueDate, true)}</small>
+                            <small>{payable.concept} Â· {payable.status === "overdue" ? "Vencida" : formatDate(payable.dueDate, true)}</small>
                           </div>
                           <strong>{formatMoney(payable.amountMinor, payable.currency)}</strong>
                         </div>
                         {canManagePayables && (
                           <button type="button" className="text-button dash-paid-link" onClick={() => void markPayablePaid(payable)}>
-                            ✓ Marcar pagada
+                            âœ“ Marcar pagada
                           </button>
                         )}
                       </li>
@@ -947,13 +948,13 @@ export function Dashboard() {
                 ) : (
                   <div className="bento-rail-empty">
                     <b>Sin cuentas por pagar</b>
-                    <span>Registra compromisos usando «＋ Nueva cuenta».</span>
+                    <span>Registra compromisos usando Â«ï¼‹ Nueva cuentaÂ».</span>
                   </div>
                 )
               )}
 
               <div className="dash-mov-foot">
-                <Link href="/calendar" className="dash-card-link">Ver calendario completo ↗</Link>
+                <Link href="/calendar" className="dash-card-link">Ver calendario completo â†—</Link>
                 {canManagePayables && snapshot.accountsPayableAvailable && activityTab === "receivable" && (
                   <button
                     type="button"
@@ -963,25 +964,25 @@ export function Dashboard() {
                       setPayableFormOpen(true);
                     }}
                   >
-                    ＋ Registrar gasto
+                    ï¼‹ Registrar gasto
                   </button>
                 )}
               </div>
-            </article>
+            </div>
 
-            <article className="dash-card dash-contracts-card" aria-label="Contratos recientes">
-              <div className="dash-card-head">
-                <div>
-                  <h2>Contratos recientes</h2>
-                  <p className="dash-card-sub">Cobro y próximo vencimiento</p>
+            <div className="dash-ops-pane dash-ops-pane-contracts" aria-label="Contratos recientes">
+                              <div className="dash-pane-head">
+                  <div>
+                    <h3>Contratos recientes</h3>
+                    <p>Cobro y próximo vencimiento</p>
+                  </div>
+                  <Link href="/contracts" className="dash-card-link">Ver todos</Link>
                 </div>
-                <Link href="/contracts" className="dash-card-link">Ver todos</Link>
-              </div>
 
-              {snapshot.contracts.length === 0 ? (
+                {snapshot.contracts.length === 0 ? (
                 <div className="bento-chart-empty">
-                  <b>Aún no hay contratos</b>
-                  <span>Crea tu primer contrato para seguir cobros aquí.</span>
+                  <b>AÃºn no hay contratos</b>
+                  <span>Crea tu primer contrato para seguir cobros aquÃ­.</span>
                 </div>
               ) : (
                 <div className="dash-contract-list">
@@ -995,7 +996,7 @@ export function Dashboard() {
                         <div className="dash-contract-main">
                           <div className="dash-contract-title">
                             <b>{contract.title}</b>
-                            <small>{categoryLabel(contract.category)} · {formatMoney(contract.amountMinor, contract.currency)}</small>
+                            <small>{categoryLabel(contract.category)} Â· {formatMoney(contract.amountMinor, contract.currency)}</small>
                           </div>
                           <span className={`status-pill status-${contract.status}`}>{statusLabel(contract.status)}</span>
                         </div>
@@ -1004,9 +1005,9 @@ export function Dashboard() {
                           <span>{progress}%</span>
                         </div>
                         <div className="dash-contract-foot">
-                          <small><strong style={{color:"var(--text)"}}>Saldo {formatMoney(due, contract.currency)}</strong> · Cobrado {formatMoney(contract.collectedMinor, contract.currency)}</small>
+                          <small><strong style={{color:"var(--text)"}}>Saldo {formatMoney(due, contract.currency)}</strong> Â· Cobrado {formatMoney(contract.collectedMinor, contract.currency)}</small>
                           <small className="dash-contract-due">
-                            {contract.nextPaymentDate ? `Próx. cuota ${formatDate(contract.nextPaymentDate, true)}` : due === 0 ? "Al día" : "Sin fecha"}
+                            {contract.nextPaymentDate ? `PrÃ³x. cuota ${formatDate(contract.nextPaymentDate, true)}` : due === 0 ? "Al dÃ­a" : "Sin fecha"}
                           </small>
                         </div>
                       </Link>
@@ -1014,7 +1015,8 @@ export function Dashboard() {
                   })}
                 </div>
               )}
-            </article>
+            </div>
+                      </div>
           </section>
         </div>
       )}

@@ -8716,3 +8716,17 @@ button.dash-card-link { width: auto; color: var(--lime-soft); }
   .search-box { width: 100%; }
   .dash-hero-amount { font-size: 34px; }
 }
+
+/* Unified operations block */
+.dash-ops-unified { padding: 20px; }
+.dash-ops-unified-grid { display:grid; grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr); gap: 0; margin-top: 4px; }
+.dash-ops-pane { min-width:0; padding-top: 16px; }
+.dash-ops-pane + .dash-ops-pane { border-left: 1px solid var(--line); padding-left: 20px; margin-left: 20px; }
+.dash-pane-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom: 14px; }
+.dash-pane-head h3 { margin:0; font-size:16px; font-weight:700; letter-spacing:-0.01em; color:var(--text); }
+.dash-pane-head p { margin:4px 0 0; font-size:12px; color:var(--muted); }
+.dash-ops-pane-contracts .dash-contract-list { display:grid; gap:0; }
+@media (max-width: 1100px) {
+  .dash-ops-unified-grid { grid-template-columns: 1fr; }
+  .dash-ops-pane + .dash-ops-pane { border-left:0; padding-left:0; margin-left:0; border-top:1px solid var(--line); margin-top:18px; padding-top:18px; }
+}
