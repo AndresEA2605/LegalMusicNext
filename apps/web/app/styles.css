@@ -224,7 +224,7 @@ a { color: inherit; }
 .user-avatar { font-size: 11px; }
 .settings-shortcut { display: grid; place-items: center; color: var(--muted); text-decoration: none; }
 .mobile-menu-toggle, .mobile-menu-layer { display: none; }
-.content { max-width: 1160px; margin: 0 auto; padding: 48px clamp(24px, 5vw, 72px) 40px; }
+.content { max-width: var(--lm-content-max); margin: 0 auto; padding: 36px var(--lm-page-gutter) 48px; }
 .welcome-row { margin-bottom: 26px; display: flex; align-items: flex-end; justify-content: space-between; }
 .eyebrow { margin: 0 0 10px; font-size: 9px; }
 .welcome-row h1 { margin: 0; font-size: clamp(30px, 3vw, 37px); line-height: 1.1; letter-spacing: -.06em; }
@@ -8533,3 +8533,14 @@ th { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: u
 @media (prefers-reduced-motion: reduce) {
   .primary-button:hover:not(:disabled), .dash-kpi:hover { transform: none; }
 }
+
+.topbar-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.topbar-title .breadcrumbs-prefix { font-size: 11px; color: var(--muted); font-weight: 500; }
+.topbar-page-title { font-size: 16px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; line-height: 1.2; }
+@media (max-width: 900px) { .topbar-title { display: none; } }
+
+.dash-banner { padding: 24px; background: linear-gradient(135deg, color-mix(in srgb, var(--lime) 10%, var(--surface)) 0%, var(--surface) 60%); }
+.dash-banner-title { letter-spacing: -0.03em; }
+.dash-section-head h2 { letter-spacing: -0.02em; font-weight: 700; }
+.page-empty, .empty-state { border-radius: 14px; }
+.mobile-menu-panel { border-radius: 16px; box-shadow: var(--shadow-md); }

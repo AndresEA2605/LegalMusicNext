@@ -281,7 +281,10 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
       <section className="main-area">
         <header className="topbar">
           <Link className="mobile-brand" href="/" aria-label="LegalMusic, inicio"><LegalMusicMark /></Link>
-          <div className="breadcrumbs"><span className="breadcrumbs-prefix">{isCollaborator ? "Portal personal" : (activeStudio?.name ?? "Mi estudio")} <span>/</span> </span>{activeLabel}</div>
+          <div className="topbar-title">
+            <span className="breadcrumbs-prefix">{isCollaborator ? "Portal personal" : (activeStudio?.name ?? "Mi estudio")}</span>
+            <strong className="topbar-page-title">{activeLabel}</strong>
+          </div>
           <div className="top-actions">
             <button className="icon-button mobile-menu-toggle" type="button" aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-panel" onClick={() => { setSearchOpen(false); setQuickNavigationOpen(false); setMobileMenuOpen((open) => !open); }}><span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span><small>Menú</small></button>
             <div className={`search-wrap ${searchOpen ? "search-is-open" : ""}`}>
