@@ -392,11 +392,13 @@ export function WorksWorkflow() {
       return;
     }
     setError(null);
+    stepChangedAt.current = Date.now();
     setStep((current) => current + 1);
   }
 
   async function saveWork(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (step === workSteps.length - 1 && Date.now() - stepChangedAt.current < 700) return;
     if (loadingParticipants || busy) return;
     if (step < workSteps.length - 1) {
       advanceStep();
@@ -404,6 +406,7 @@ export function WorksWorkflow() {
     }
     const invalidStep = [0, 1, 2].find((index) => validateStep(index) !== null);
     if (invalidStep !== undefined) {
+      stepChangedAt.current = Date.now();
       setStep(invalidStep);
       setError(validateStep(invalidStep));
       return;
@@ -580,6 +583,7 @@ export function WorksWorkflow() {
 
   function editSection(index: number) {
     setError(null);
+    stepChangedAt.current = Date.now();
     setStep(index);
   }
 

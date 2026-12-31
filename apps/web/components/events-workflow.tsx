@@ -234,6 +234,7 @@ export function EventsWorkflow() {
 
   function editSection(index: number) {
     setError(null);
+    stepChangedAt.current = Date.now();
     setStep(index);
   }
 
@@ -263,28 +264,24 @@ export function EventsWorkflow() {
 
   async function saveEvent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (false && !editing) {
-      const stepError = validateStep(0);
-      if (stepError) {
-        setError(stepError);
-        return;
-      }
-    } else if (step < eventSteps.length - 1) {
+    if (step === eventSteps.length - 1 && Date.now() - stepChangedAt.current < 700) return;
+    if (step < eventSteps.length - 1) {
       const stepError = validateStep(step);
       if (stepError) {
         setError(stepError);
         return;
       }
       setError(null);
+      stepChangedAt.current = Date.now();
       setStep((current) => current + 1);
       return;
-    } else {
-      const invalidStep = [0, 1].find((index) => validateStep(index) !== null);
-      if (invalidStep !== undefined) {
-        setStep(invalidStep);
-        setError(validateStep(invalidStep));
-        return;
-      }
+    }
+    const invalidStep = [0, 1].find((index) => validateStep(index) !== null);
+    if (invalidStep !== undefined) {
+      stepChangedAt.current = Date.now();
+      setStep(invalidStep);
+      setError(validateStep(invalidStep));
+      return;
     }
     if (!activeStudio || !userId) {
       setError("No hay una sesión o estudio activo para guardar el evento.");

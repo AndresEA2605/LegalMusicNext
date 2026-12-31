@@ -507,11 +507,13 @@ export function ContractsWorkflow() {
       return;
     }
     setError(null);
+    stepChangedAt.current = Date.now();
     setStep((current) => Math.min(stepTitles.length - 1, current + 1));
   }
 
   async function saveContract(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (step === stepTitles.length - 1 && Date.now() - stepChangedAt.current < 700) return;
     if (step < stepTitles.length - 1) {
       nextStep();
       return;
@@ -519,6 +521,7 @@ export function ContractsWorkflow() {
     const earlierStepError = [0, 1, 2].map(validateStep).find(Boolean);
     if (earlierStepError) {
       setError(earlierStepError);
+      stepChangedAt.current = Date.now();
       setStep([0, 1, 2].find((index) => validateStep(index) !== null) ?? 0);
       return;
     }
@@ -744,6 +747,7 @@ export function ContractsWorkflow() {
   function editSection(index: number) {
     setError(null);
     setQuickStart(null);
+    stepChangedAt.current = Date.now();
     setStep(index);
   }
 
