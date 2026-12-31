@@ -538,30 +538,7 @@ export function Dashboard() {
           )}
 
           
-          {/* KPIs ejecutivos */}
-          <section className="dash-kpi-strip dash-kpi-strip-pro" aria-label="Indicadores clave">
-            <article className="dash-kpi-tile">
-              <div className="dash-kpi-top"><b>Por cobrar</b><small>{snapshot.upcomingPayments.length} cuotas</small></div>
-              <strong>{receivableLabel}</strong>
-              <small>{alerts.overduePayments > 0 ? `${alerts.overduePayments} vencida(s)` : "Al día"}</small>
-            </article>
-            <article className="dash-kpi-tile">
-              <div className="dash-kpi-top"><b>Por pagar</b><small>{snapshot.upcomingPayables.length} cuentas</small></div>
-              <strong>{payableLabel}</strong>
-              <small>{snapshot.accountsPayableAvailable ? "Cuentas registradas" : "Sin módulo de cuentas"}</small>
-            </article>
-            <article className="dash-kpi-tile">
-              <div className="dash-kpi-top"><b>Contratos activos</b><small>{counts?.contracts ?? 0} total</small></div>
-              <strong>{snapshot.activeContracts}</strong>
-              <small>En ejecución o firmados</small>
-            </article>
-            <article className="dash-kpi-tile">
-              <div className="dash-kpi-top"><b>Próximo evento</b><small>{snapshot.nextEvent ? formatDate(snapshot.nextEvent.eventDate) : "Agenda"}</small></div>
-              <strong style={{fontSize: snapshot.nextEvent ? 20 : undefined}}>{snapshot.nextEvent ? snapshot.nextEvent.name : "Sin eventos"}</strong>
-              <small>{snapshot.nextEvent ? (snapshot.nextEvent.venue ?? "Sin venue") : "Crea un evento para ver agenda"}</small>
-            </article>
-          </section>
-{/* TIER 1: Foco financiero unificado (Hero) + Columna de prioridad y agenda */}
+          {/* TIER 1: Foco financiero unificado (Hero) + Columna de prioridad y agenda */}
           <section className="dash-hero-grid" aria-label="Resumen ejecutivo y prioridades">
             <article className="dash-card dash-hero-anchor" aria-label="Salud financiera y flujo de caja">
               <div className="dash-hero-headline">
@@ -681,29 +658,54 @@ export function Dashboard() {
             </article>
 
             <aside className="dash-triage-rail" aria-label="Prioridades, próximo evento y resumen">
-              <section className={`dash-card dash-triage-card ${alertItems.length > 0 ? "has-alerts" : "is-calm"}`} aria-label="Atención requerida">
+                            <section className={`dash-card dash-triage-card ${alertItems.length > 0 ? "has-alerts" : "is-calm"}`} aria-label="Atencion requerida">
                 <div className="dash-card-head">
                   <div className="dash-triage-title">
                     <span className={`dash-alerts-dot ${alertItems.length === 0 ? "calm" : ""}`} aria-hidden="true" />
                     <div>
-                      <h2>{alertItems.length > 0 ? "Atención requerida" : "Estado del estudio"}</h2>
+                      <h2>{alertItems.length > 0 ? "Que atender ahora" : "Estado del estudio"}</h2>
                       <p className="dash-card-sub">
                         {alertItems.length > 0
-                          ? "Pendientes prioritarios por resolver"
+                          ? "Acciones concretas para evitar retrasos"
                           : "Sin vencimientos ni bloqueos activos"}
                       </p>
                     </div>
                   </div>
+                  {alertItems.length > 0 && <Link href="/contracts" className="dash-card-link">Ir a contratos</Link>}
                 </div>
 
                 {alertItems.length > 0 ? (
                   <ul className="dash-triage-list">
-                    {alertItems.map((item) => (
+                    {snapshot.upcomingPayments.filter((p) => p.status === "overdue").slice(0, 3).map((payment) => (
+                      <li key={`overdue-${payment.id}`}>
+                        <Link href="/contracts" className="dash-triage-row danger">
+                          <span className="dash-triage-count">!</span>
+                          <span className="dash-triage-label">
+                            <span style={{display:"block", fontWeight:600}}>{payment.title}</span>
+                            <span style={{display:"block", fontSize:11, color:"var(--muted)", marginTop:2}}>{payment.concept} · Vencio {formatDate(payment.dueDate)} · {formatMoney(payment.amountMinor, payment.currency)}</span>
+                          </span>
+                          <span className="dash-triage-arrow" aria-hidden="true">Cobrar</span>
+                        </Link>
+                      </li>
+                    ))}
+                    {snapshot.upcomingPayables.filter((p) => p.status === "overdue").slice(0, 2).map((payable) => (
+                      <li key={`payable-overdue-${payable.id}`}>
+                        <button type="button" className="dash-triage-row warn" style={{width:"100%", textAlign:"left", background:"none", border:"none", cursor:"pointer"}} onClick={() => { setActivityTab("payable"); movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>
+                          <span className="dash-triage-count">!</span>
+                          <span className="dash-triage-label">
+                            <span style={{display:"block", fontWeight:600}}>Pagar: {payable.payee}</span>
+                            <span style={{display:"block", fontSize:11, color:"var(--muted)", marginTop:2}}>{payable.concept} · Vencio {formatDate(payable.dueDate)} · {formatMoney(payable.amountMinor, payable.currency)}</span>
+                          </span>
+                          <span className="dash-triage-arrow" aria-hidden="true">Ver</span>
+                        </button>
+                      </li>
+                    ))}
+                    {snapshot.upcomingPayments.filter((p) => p.status === "overdue").length === 0 && snapshot.upcomingPayables.filter((p) => p.status === "overdue").length === 0 && alertItems.map((item) => (
                       <li key={item.key}>
                         <Link href={item.href} className={`dash-triage-row ${item.severity}`}>
                           <span className="dash-triage-count">{item.count}</span>
                           <span className="dash-triage-label">{item.label}</span>
-                          <span className="dash-triage-arrow" aria-hidden="true">↗</span>
+                          <span className="dash-triage-arrow" aria-hidden="true">Revisar</span>
                         </Link>
                       </li>
                     ))}
@@ -711,7 +713,7 @@ export function Dashboard() {
                 ) : (
                   <div className="dash-triage-calm">
                     <b>Todo en orden por ahora</b>
-                    <span>Revisa el calendario o las métricas del catálogo cuando lo necesites.</span>
+                    <span>No hay cuotas vencidas ni pendientes urgentes. Revisa el calendario o registra el siguiente movimiento.</span>
                   </div>
                 )}
               </section>
@@ -851,12 +853,15 @@ export function Dashboard() {
                     {snapshot.upcomingPayments.slice(0, 5).map((payment) => (
                       <li key={payment.id}>
                         <Link href="/contracts" className="dash-mov-row">
-                          <span className={`dash-mov-badge ${payment.status === "overdue" ? "overdue" : ""}`}>{payment.status === "overdue" ? "!" : "◷"}</span>
+                          <span className={`dash-mov-badge ${payment.status === "overdue" ? "overdue" : ""}`}>{payment.status === "overdue" ? "!" : "·"}</span>
                           <div className="dash-mov-copy">
                             <b>{payment.title}</b>
-                            <small>{payment.concept} · {payment.status === "overdue" ? "Vencido" : formatDate(payment.dueDate, true)}</small>
+                            <small>{payment.concept} · {payment.status === "overdue" ? `Vencio ${formatDate(payment.dueDate)}` : `Vence ${formatDate(payment.dueDate, true)}`}</small>
                           </div>
-                          <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
+                          <div style={{display:"flex", alignItems:"center", gap:10, marginLeft:"auto"}}>
+                            <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
+                            <span className="dash-card-link" style={{fontSize:12, whiteSpace:"nowrap"}}>Gestionar</span>
+                          </div>
                         </Link>
                       </li>
                     ))}
