@@ -176,6 +176,8 @@ type PendingConfirm = ConfirmDialogOptions & {
 export function useConfirmDialog() {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
   const pendingRef = useRef<PendingConfirm | null>(null);
+  const openedAtRef = useRef(0);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
 
@@ -187,7 +189,17 @@ export function useConfirmDialog() {
     pendingRef.current?.resolve(false);
   }, []);
 
+  useEffect(() => {
+    if (!pending) return;
+    openedAtRef.current = Date.now();
+    const frame = window.requestAnimationFrame(() => {
+      cancelRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [pending]);
+
   const settle = useCallback((confirmed: boolean) => {
+    if (confirmed && Date.now() - openedAtRef.current < 350) return;
     setPending((current) => {
       if (current) current.resolve(confirmed);
       return null;
@@ -195,6 +207,7 @@ export function useConfirmDialog() {
   }, []);
 
   const requestConfirm = useCallback((options: ConfirmDialogOptions) => new Promise<boolean>((resolve) => {
+    openedAtRef.current = Date.now();
     setPending((previous) => {
       if (previous) previous.resolve(false);
       return { ...options, resolve };
@@ -217,7 +230,7 @@ export function useConfirmDialog() {
         <p id={descriptionId}>{pending.description}</p>
       </div>
       <div className="confirm-dialog-actions">
-        <button type="button" className="secondary-button" onClick={() => settle(false)}>
+        <button ref={cancelRef} type="button" className="secondary-button" onClick={() => settle(false)}>
           {pending.cancelLabel ?? "Cancelar"}
         </button>
         <button
