@@ -8,10 +8,15 @@ import { formatDate, formatMoney } from "../lib/formatting";
 import { buildPaymentSchedule, type PaymentFrequency, type PaymentSchedule } from "../lib/contract-schedule";
 import { createContractPdf } from "../lib/contract-pdf";
 import { whatsappProvider } from "../lib/integrations/messaging";
+import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
+import { useDebouncedValue } from "../lib/use-debounced-value";
+import { useQuickCreateRequest } from "../lib/quick-create";
 import { GuidedProgress } from "./guided-progress";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 import { AccessibleModal, useConfirmDialog } from "./accessible-modal";
+import { ChoiceCards, InlineNotice, WorkflowToolbar, WizardFooter, type ChoiceOption } from "./workflow-controls";
+import { contractStatusLabel, EmptyState, StatusPill } from "./status-pill";
 
 type Contract = {
   id: string;
@@ -54,7 +59,7 @@ type ContractPaymentRow = {
   paid_at: string | null;
 };
 type ContractStructure = Pick<ContractDraft, "contract_type" | "currency" | "payment_frequency" | "installment" | "first_installment" | "custom_days_input">;
-type SavedContractDraft = { draft: ContractDraft; step: number };
+type ContractWorkflowDraft = { draft: ContractDraft; step: number };
 const pageSize = 20;
 const stepTitles = [
   "Acuerdo",
@@ -86,6 +91,12 @@ const frequencies = [
   ["semestral", "Semestral (cada 6 meses)"],
   ["anual", "Anual (cada 12 meses)"],
   ["personalizado", "Personalizado"],
+];
+const quickPaymentPlans: ChoiceOption<string>[] = [
+  { value: "unico", label: "Pago único", icon: "◉", hint: "Una sola cuota" },
+  { value: "mensual", label: "Mensual", icon: "◷", hint: "Cuotas cada mes" },
+  { value: "trimestral", label: "Trimestral", icon: "◷", hint: "Cada 3 meses" },
+  { value: "semestral", label: "Semestral", icon: "◷", hint: "Cada 6 meses" },
 ];
 const contractTypes: readonly [string, string, string][] = [
   ["artist", "Artista", "Acuerdo artístico, management o 360°"],
@@ -157,30 +168,24 @@ function toMinorUnits(value: string) {
   return Number.isSafeInteger(minorUnits) ? minorUnits : null;
 }
 
-function statusLabel(status: string) {
-  return statuses.find(([value]) => value === status)?.[1] ?? status;
-}
-
 function isPaymentFrequency(value: string): value is PaymentFrequency {
   return frequencies.some(([candidate]) => candidate === value);
 }
 
-function isSavedDraft(value: unknown): value is SavedContractDraft {
-  if (typeof value !== "object" || value === null || !("draft" in value) || !("step" in value)) return false;
-  const saved = value as { draft: unknown; step: unknown };
-  if (typeof saved.step !== "number" || !Number.isInteger(saved.step) || saved.step < 0 || saved.step > 8) return false;
-  if (typeof saved.draft !== "object" || saved.draft === null) return false;
-  const draft = saved.draft as Record<string, unknown>;
-  return typeof draft.title === "string"
-    && typeof draft.contract_type === "string"
-    && typeof draft.currency === "string"
-    && typeof draft.amount === "string"
-    && typeof draft.first_payment_date === "string";
+function isContractWorkflowDraft(value: unknown): value is ContractWorkflowDraft {
+  if (!isRecord(value) || !isRecord(value.draft)) return false;
+  if (typeof value.step !== "number" || !Number.isInteger(value.step) || value.step < 0 || value.step >= stepTitles.length) return false;
+  const draft = value.draft;
+  return isString(draft.title)
+    && isString(draft.contract_type)
+    && isString(draft.currency)
+    && isString(draft.amount)
+    && isString(draft.first_payment_date);
 }
 
-function normalizeSavedStep(savedStep: number): number {
-  if (savedStep < stepTitles.length) return savedStep;
-  return [0, 0, 0, 1, 1, 1, 2, 2, 3][savedStep] ?? 0;
+function isEmptyContractDraft({ draft, step }: ContractWorkflowDraft): boolean {
+  return step === 0 && !draft.title.trim() && !draft.contract_type && !draft.person_id
+    && !draft.amount && !draft.start_date && !draft.end_date && !draft.description?.trim() && !draft.payment_frequency;
 }
 
 function structureFromDraft(draft: ContractDraft): ContractStructure {
@@ -226,7 +231,7 @@ export function ContractsWorkflow() {
   const loadRequestId = useRef(0);
   const loadAbort = useRef<AbortController | null>(null);
   const [search, setSearch] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -236,17 +241,32 @@ export function ContractsWorkflow() {
   const [editing, setEditing] = useState<Contract | null>(null);
   const [draft, setDraft] = useState<ContractDraft>(emptyDraft);
   const [step, setStep] = useState(0);
-  const [hasSavedDraft, setHasSavedDraft] = useState(false);
   const [quickStart, setQuickStart] = useState<"template" | "repeat" | null>(null);
+  const [quickMode, setQuickMode] = useState(false);
   const [repeatAfterSave, setRepeatAfterSave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [statusDraft, setStatusDraft] = useState<{ contractId: string; status: string } | null>(null);
   const [statusSavingId, setStatusSavingId] = useState<string | null>(null);
   const [sharingContractId, setSharingContractId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Contract | null>(null);
-  const draftStorageKey = userId && activeStudio
-    ? `legalmusic-contract-draft-v1:${userId}:${activeStudio.id}`
+  const draftKey = userId && activeStudio && editorOpen && !editing
+    ? `legalmusic-wizard-v1:contracts:${userId}:${activeStudio.id}`
     : null;
+  const { warning: draftWarning, clear: clearDraft } = useWorkflowDraft<ContractWorkflowDraft>({
+    key: draftKey,
+    value: { draft, step },
+    restore: (saved) => {
+      setDraft(saved.draft);
+      setStep(saved.step);
+    },
+    reset: () => {
+      setDraft(emptyDraft);
+      setStep(0);
+    },
+    isValid: isContractWorkflowDraft,
+    isEmpty: isEmptyContractDraft,
+  });
+  const quickRequested = useQuickCreateRequest(canUpdateContracts);
   const structureStorageKey = userId && activeStudio
     ? `legalmusic-contract-structure-v1:${userId}:${activeStudio.id}`
     : null;
@@ -281,31 +301,8 @@ export function ContractsWorkflow() {
   }, [draft.amount, draft.currency, draft.custom_days_input, draft.end_date, draft.first_installment, draft.first_payment_date, draft.installment, draft.payment_frequency]);
 
   useEffect(() => {
-    if (!editorOpen || editing || !draftStorageKey) return;
-    try {
-      const hasDraftContent = Boolean(
-        draft.title.trim() || draft.contract_type || draft.person_id || draft.amount
-        || draft.start_date || draft.end_date || draft.description?.trim() || draft.payment_frequency,
-      );
-      if (!hasDraftContent) {
-        window.localStorage.removeItem(draftStorageKey);
-        setHasSavedDraft(false);
-        return;
-      }
-      window.localStorage.setItem(draftStorageKey, JSON.stringify({ draft, step } satisfies SavedContractDraft));
-      setHasSavedDraft(true);
-    } catch {
-      setError("No se pudo guardar el borrador en este dispositivo. Mantén esta ventana abierta para no perderlo.");
-    }
-  }, [draft, draftStorageKey, editing, editorOpen, step]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setPage(0);
-      setSearchQuery(search.trim());
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [search]);
+    setPage(0);
+  }, [debouncedSearch, statusFilter]);
 
   const loadContracts = useCallback(async () => {
     if (!activeStudio) return;
@@ -319,7 +316,7 @@ export function ContractsWorkflow() {
       let request = createClient().from("contracts")
         .select("id, title, contract_type, person_id, people(display_name, phone, whatsapp, whatsapp_same_as_phone), amount_minor, currency, start_date, end_date, status, description, payment_frequency, installment_minor, first_installment_minor, payment_day, custom_days")
         .eq("studio_id", activeStudio.id);
-      if (searchQuery) request = request.ilike("title", `%${searchQuery}%`);
+      if (debouncedSearch) request = request.ilike("title", `%${debouncedSearch}%`);
       if (statusFilter) request = request.eq("status", statusFilter);
       const { data, error: queryError } = await request
         .order("updated_at", { ascending: false })
@@ -347,7 +344,7 @@ export function ContractsWorkflow() {
     } finally {
       if (requestId === loadRequestId.current) setLoading(false);
     }
-  }, [activeStudio, page, searchQuery, statusFilter]);
+  }, [activeStudio, page, debouncedSearch, statusFilter]);
 
   useEffect(() => {
     void loadContracts();
@@ -380,34 +377,40 @@ export function ContractsWorkflow() {
 
   function startCreate() {
     setEditing(null);
-    setHasSavedDraft(false);
+    setQuickMode(false);
     setQuickStart(null);
     setRepeatAfterSave(false);
     setError(null);
     setNotice(null);
-    let restored = false;
-    if (draftStorageKey) {
-      try {
-        const saved = window.localStorage.getItem(draftStorageKey);
-        if (saved) {
-          const parsed: unknown = JSON.parse(saved);
-          if (!isSavedDraft(parsed)) throw new Error("El borrador guardado tiene un formato inválido.");
-          setDraft(parsed.draft);
-          setStep(normalizeSavedStep(parsed.step));
-          setHasSavedDraft(true);
-          restored = true;
-          setNotice("Se recuperó el borrador que dejaste pendiente.");
-        }
-      } catch (restoreError) {
-        setError(`No se pudo recuperar el borrador: ${errorMessage(restoreError, "error desconocido")}`);
-      }
-    }
-    if (!restored) {
-      setDraft(emptyDraft);
-      setStep(0);
-    }
     setEditorOpen(true);
   }
+
+  function startQuickCreate() {
+    const today = new Date().toISOString().slice(0, 10);
+    const nextYear = new Date();
+    nextYear.setFullYear(nextYear.getFullYear() + 1);
+    setEditing(null);
+    setQuickMode(true);
+    setQuickStart(null);
+    setRepeatAfterSave(false);
+    setError(null);
+    setNotice(null);
+    setDraft({
+      ...emptyDraft,
+      contract_type: "production",
+      currency: "COP",
+      start_date: today,
+      end_date: nextYear.toISOString().slice(0, 10),
+      payment_frequency: "mensual",
+      first_payment_date: today,
+    });
+    setStep(stepTitles.length - 1);
+    setEditorOpen(true);
+  }
+
+  useEffect(() => {
+    if (quickRequested) startQuickCreate();
+  }, [quickRequested]);
 
   function closeEditor() {
     setEditorOpen(false);
@@ -416,7 +419,7 @@ export function ContractsWorkflow() {
 
   function startEdit(contract: Contract) {
     setEditing(contract);
-    setHasSavedDraft(false);
+    setQuickMode(false);
     setQuickStart(null);
     setRepeatAfterSave(false);
     setDraft({
@@ -493,18 +496,9 @@ export function ContractsWorkflow() {
   }
 
   function discardDraft() {
-    if (draftStorageKey) {
-      try {
-        window.localStorage.removeItem(draftStorageKey);
-        setHasSavedDraft(false);
-      } catch (discardError) {
-        setError(`No se pudo eliminar el borrador local: ${errorMessage(discardError, "error desconocido")}`);
-        return;
-      }
-    }
+    clearDraft();
     setDraft(emptyDraft);
     setStep(0);
-    setHasSavedDraft(false);
     setQuickStart(null);
     setError(null);
     setNotice("Borrador eliminado.");
@@ -609,14 +603,7 @@ export function ContractsWorkflow() {
         });
         if (createError) throw createError;
       }
-      if (draftStorageKey && !editing) {
-        try {
-          window.localStorage.removeItem(draftStorageKey);
-          setHasSavedDraft(false);
-        } catch (storageError) {
-          setNotice(`Contrato guardado, pero no se pudo eliminar el borrador local: ${errorMessage(storageError, "error desconocido")}`);
-        }
-      }
+      if (!editing) clearDraft();
       if (structureStorageKey && !editing) {
         try {
           window.localStorage.setItem(structureStorageKey, JSON.stringify(structureFromDraft(draft)));
@@ -697,7 +684,7 @@ export function ContractsWorkflow() {
           currency: contract.currency,
           startDate: contract.start_date,
           endDate: contract.end_date,
-          status: statusLabel(contract.status),
+          status: contractStatusLabel(contract.status),
           description: contract.description,
           paymentFrequency: frequency,
           payments: (paymentRows ?? []).map((payment) => ({
@@ -872,7 +859,7 @@ export function ContractsWorkflow() {
   return <div className="contracts-workflow">
     <div className="welcome-row">
       <div><p className="eyebrow">ACUERDOS DEL ESTUDIO</p><h1>Contratos<span className="period">.</span></h1><p className="subheading">Acuerdos, vigencias, cuotas y documentos en un solo lugar.</p></div>
-      {canUpdateContracts && <button className="primary-button" type="button" onClick={startCreate}>Nuevo contrato <span aria-hidden="true">＋</span></button>}
+      {canUpdateContracts && <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate} title="Crear contrato en un paso">✦ Rápido</button><button className="primary-button" type="button" onClick={startCreate}>Nuevo contrato <span aria-hidden="true">＋</span></button></div>}
     </div>
 
     <section className="workflow-panel contracts-panel" aria-label="Portafolio de contratos">
@@ -880,20 +867,33 @@ export function ContractsWorkflow() {
         <div><p className="eyebrow">PORTAFOLIO</p><h2>Tus acuerdos</h2><p>Consulta el valor, la contraparte y el estado de cada contrato.</p></div>
         <span className="contracts-total"><b>{contracts.length}{hasMore ? "+" : ""}</b><span>en esta p&aacute;gina</span></span>
       </div>
-      <div className="workflow-toolbar contracts-toolbar">
-        <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar contratos" placeholder="Buscar por nombre…" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
-        <label className="filter-label"><span>Estado</span>
-          <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
-            <option value="">Todos</option>{statuses.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-          </select>
-        </label>
-        {(search || statusFilter) && <button className="contracts-clear" type="button" onClick={() => { setSearch(""); setSearchQuery(""); setStatusFilter(""); setPage(0); }}>Limpiar filtros</button>}
-        <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${contracts.length}${hasMore ? "+" : ""} resultados cargados`}</span>
-      </div>
-      {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
-      {notice && <p className="form-success" role="status">{notice}</p>}
+      <WorkflowToolbar
+        className="contracts-toolbar"
+        search={search}
+        onSearchChange={setSearch}
+        searchLabel="Buscar contratos"
+        searchPlaceholder="Buscar por nombre…"
+        filters={[{
+          label: "Estado",
+          value: statusFilter,
+          onChange: setStatusFilter,
+          options: [{ value: "", label: "Todos" }, ...statuses.map(([value, label]) => ({ value, label }))],
+        }]}
+        clearFilters={search || statusFilter ? () => { setSearch(""); setStatusFilter(""); setPage(0); } : undefined}
+        count={loading ? "Actualizando…" : `${contracts.length}${hasMore ? "+" : ""} resultados cargados`}
+      />
+      {!editorOpen && <InlineNotice>{error}</InlineNotice>}
+      <InlineNotice tone="success">{notice}</InlineNotice>
       {loading ? <LoadingState label="Cargando contratos…" rows={4} />
-        : contracts.length === 0 ? <div className="contracts-empty"><span className="contracts-empty-mark" aria-hidden="true">◇</span><p className="eyebrow">{searchQuery || statusFilter ? "SIN RESULTADOS" : "PORTAFOLIO VACÍO"}</p><h2>{searchQuery || statusFilter ? "No encontramos ese contrato" : "Empieza con tu primer acuerdo"}</h2><p>{searchQuery || statusFilter ? "Prueba otro nombre o limpia los filtros para volver a ver todos tus contratos." : "Registra la contraparte, el alcance y las condiciones de pago. Podrás revisar las cuotas desde cada contrato."}</p>{searchQuery || statusFilter ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setSearchQuery(""); setStatusFilter(""); }}>Ver todos los contratos</button> : canUpdateContracts ? <button className="primary-button" type="button" onClick={startCreate}>Crear primer contrato <span aria-hidden="true">＋</span></button> : null}</div>
+        : contracts.length === 0 ? <EmptyState
+          className="contracts-empty"
+          iconClassName="contracts-empty-mark"
+          icon="◇"
+          eyebrow={debouncedSearch || statusFilter ? "SIN RESULTADOS" : "PORTAFOLIO VACÍO"}
+          title={debouncedSearch || statusFilter ? "No encontramos ese contrato" : "Empieza con tu primer acuerdo"}
+          description={debouncedSearch || statusFilter ? "Prueba otro nombre o limpia los filtros para volver a ver todos tus contratos." : "Registra la contraparte, el alcance y las condiciones de pago. Podrás revisar las cuotas desde cada contrato."}
+          action={debouncedSearch || statusFilter ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); }}>Ver todos los contratos</button> : canUpdateContracts ? <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate}>✦ Contrato rápido</button><button className="primary-button" type="button" onClick={startCreate}>Crear primer contrato <span aria-hidden="true">＋</span></button></div> : null}
+        />
         : <div className="contracts-grid" aria-live="polite">{contracts.map((contract) => {
           const payments = contractPayments[contract.id];
           const isLoadingPayments = paymentsLoadingId === contract.id;
@@ -903,7 +903,7 @@ export function ContractsWorkflow() {
             <button type="button" className="contract-card-trigger" onClick={() => toggleContract(contract)} aria-expanded={selected?.id === contract.id}>
               <span className="contract-card-symbol" aria-hidden="true">◇</span>
               <span className="contract-card-copy">
-                <span className="contract-card-topline"><span className="contract-type-tag">{contractTypeLabel}</span><span className={`status-pill status-${contract.status}`}>{statusLabel(contract.status)}</span></span>
+                <span className="contract-card-topline"><span className="contract-type-tag">{contractTypeLabel}</span><StatusPill status={contract.status} /></span>
                 <strong title={contract.title}>{contract.title}</strong>
                 <span className="contract-card-counterparty"><span aria-hidden="true">◉</span>{contract.person_name ?? "Sin persona vinculada"}</span>
                 <span className="contract-card-meta"><span>{contract.start_date ? `Desde ${formatDate(contract.start_date, true)}` : "Inicio sin definir"}</span><span>{paymentFrequencyLabel}</span></span>
@@ -999,14 +999,14 @@ export function ContractsWorkflow() {
       dialogClassName="workflow-editor workflow-editor-wide"
       labelledBy="contract-editor-title"
     >
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR CONTRATO" : "NUEVO CONTRATO"}</p><h2 id="contract-editor-title">{editing ? `Editar: ${stepTitles[step]}` : stepTitles[step]}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={closeEditor}>×</button></div>
-        <GuidedProgress
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR CONTRATO" : quickMode ? "CONTRATO RÁPIDO" : "NUEVO CONTRATO"}</p><h2 id="contract-editor-title">{editing ? `Editar: ${stepTitles[step]}` : quickMode ? "Crea tu contrato en un paso" : stepTitles[step]}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={closeEditor}>×</button></div>
+        {!quickMode && <GuidedProgress
           steps={stepTitles}
           currentStep={step}
           onSelectStep={editSection}
           allowFutureSteps={Boolean(editing)}
           descriptions={stepDescriptions}
-        />
+        />}
         <form className="editor-form" onSubmit={(event) => void saveContract(event)}>
           {step === 0 && <div key={step} className="wizard-content">
             <h3>¿Qué acuerdo vas a registrar?</h3>
@@ -1032,13 +1032,16 @@ export function ContractsWorkflow() {
             </div>
             {!peopleLoaded && <p className="inline-hint">Cargando contactos…</p>}
             {peopleLoaded && people.length === 0 && <p className="inline-hint">Aún no hay contactos en tu estudio. Puedes continuar ahora o <Link href="/people">agregar uno en Artistas ↗</Link></p>}
-            <div className="contract-type-field">
-              <span className="role-choice-label">Tipo de contrato *</span>
-              <div className="contract-type-options">
-                {contractTypes.map(([value, label, hint]) => <button key={value} type="button" className={draft.contract_type === value ? "contract-type-selected" : ""} aria-pressed={draft.contract_type === value} onClick={() => updateDraft("contract_type", value)}><b>{label}</b><small>{hint}</small></button>)}
-              </div>
-            </div>
-            {hasSavedDraft && <button className="text-button wizard-discard" type="button" onClick={discardDraft}>Descartar borrador guardado</button>}
+            <ChoiceCards
+              label="Tipo de contrato *"
+              className="contract-type-field"
+              groupClassName="contract-type-options"
+              selectedClassName="contract-type-selected"
+              value={draft.contract_type || null}
+              onChange={(value) => updateDraft("contract_type", value)}
+              options={contractTypes.map(([value, label, hint]) => ({ value, label, hint }))}
+            />
+            {draftKey && <button className="text-button wizard-discard" type="button" onClick={discardDraft}>Descartar borrador guardado</button>}
           </div>}
 
           {step === 1 && <div key={step} className="wizard-content">
@@ -1064,10 +1067,14 @@ export function ContractsWorkflow() {
               <div className="wizard-schedule-fields">
                 <label className="wizard-single-field">Plan de cobro<select value={draft.payment_frequency ?? ""} onChange={(event) => {
                   const frequency = event.target.value || null;
-                  updateDraft("payment_frequency", frequency);
+                  setDraft((current) => ({
+                    ...current,
+                    payment_frequency: frequency,
+                    first_payment_date: frequency && !current.first_payment_date && current.start_date ? current.start_date : current.first_payment_date,
+                  }));
                 }}><option value="">Definir cuotas después</option>{frequencies.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
                 {draft.payment_frequency && <>
-                  <label className="wizard-single-field">¿Cuándo vence la primera cuota? *<input type="date" required value={draft.first_payment_date} onChange={(event) => updateDraft("first_payment_date", event.target.value)} /><small>Las siguientes fechas se calculan automáticamente hasta la fecha final del contrato.</small></label>
+                  <label className="wizard-single-field">¿Cuándo vence la primera cuota? *<input type="date" required value={draft.first_payment_date} onChange={(event) => updateDraft("first_payment_date", event.target.value)} /><small>Las siguientes fechas se calculan automáticamente hasta la fecha final del contrato.</small>{draft.start_date && draft.first_payment_date !== draft.start_date && <button className="text-button" type="button" onClick={() => updateDraft("first_payment_date", draft.start_date ?? "")}>Usar fecha de inicio ({formatDate(draft.start_date)})</button>}</label>
                   {draft.payment_frequency === "personalizado" && <label className="wizard-single-field">¿Cada cuántos días? *<input required type="number" min="1" max="3650" value={draft.custom_days_input} onChange={(event) => updateDraft("custom_days_input", event.target.value)} /></label>}
                   {draft.payment_frequency !== "unico" && <details className="schedule-customize"><summary>Personalizar valores de las cuotas (opcional)</summary>
                     <div className="editor-grid">
@@ -1089,6 +1096,24 @@ export function ContractsWorkflow() {
           </div>}
 
           {step === 3 && <div key={step} className="wizard-content">
+            {!editing && quickMode ? <>
+              <div className="quick-mode-banner"><span>✦ <b>Creación rápida:</b> las fechas y cuotas ya están calculadas. Completa nombre, valor y plan, y confirma.</span><button className="text-button" type="button" onClick={() => { setQuickMode(false); setStep(0); }}>Usar asistente completo</button></div>
+              <div className="editor-grid">
+                <label className="field-wide">Nombre del proyecto *<input required maxLength={240} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} placeholder="Ej. Producción EP Noche" /></label>
+                <label>Contraparte<select value={draft.person_id ?? ""} onChange={(event) => updateDraft("person_id", event.target.value || null)}><option value="">Sin contraparte</option>{people.map((person) => <option value={person.id} key={person.id}>{person.display_name}</option>)}</select></label>
+                <label>Valor total *<input required type="number" min="0" step="0.01" value={draft.amount} onChange={(event) => updateDraft("amount", event.target.value)} placeholder="0" /></label>
+                <label>Moneda<select value={draft.currency} onChange={(event) => updateDraft("currency", event.target.value)}><option value="COP">COP</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="MXN">MXN</option><option value="ARS">ARS</option><option value="CLP">CLP</option><option value="PEN">PEN</option></select></label>
+                <label>Inicio<input type="date" value={draft.start_date ?? ""} onChange={(event) => updateDraft("start_date", event.target.value)} /></label>
+                <label>Vigencia hasta<input type="date" min={draft.start_date || undefined} value={draft.end_date ?? ""} onChange={(event) => updateDraft("end_date", event.target.value)} /></label>
+              </div>
+              <ChoiceCards label="Plan de cobro" options={quickPaymentPlans} value={draft.payment_frequency} onChange={(value) => updateDraft("payment_frequency", value as PaymentFrequency)} />
+              {paymentPreview.error && <InlineNotice>{paymentPreview.error}</InlineNotice>}
+              {paymentPreview.schedule && <div className="schedule-preview"><div className="schedule-preview-heading"><b>{paymentPreview.schedule.payments.length} {paymentPreview.schedule.payments.length === 1 ? "cuota" : "cuotas"} generadas</b><span>Total {formatOptionalMoney(draft.amount)}</span></div>
+                {paymentPreview.schedule.payments.slice(0, 4).map((payment) => <div className="schedule-preview-row" key={`${payment.due_date}-${payment.concept}`}><span>{payment.concept} · {payment.due_date}</span><b>{formatMoney(payment.amount_minor, draft.currency, 2)}</b></div>)}
+                {paymentPreview.schedule.payments.length > 4 && <small>y {paymentPreview.schedule.payments.length - 4} cuotas más</small>}
+              </div>}
+              <p className="inline-hint">Tipo: {contractTypes.find(([value]) => value === draft.contract_type)?.[1] ?? draft.contract_type}. El alcance y los vencimientos se pueden ajustar después de guardar.</p>
+            </> : <>
             <h3>Revisa y confirma el contrato</h3><p>Verifica cada sección antes de guardar. Haz clic en Editar para volver directo a ese paso.</p>
             <div className="wizard-review">
               <section>
@@ -1112,17 +1137,21 @@ export function ContractsWorkflow() {
               </section>
             </div>
             {!editing && <label className="repeat-option"><input type="checkbox" checked={repeatAfterSave} onChange={(event) => setRepeatAfterSave(event.target.checked)} /><span>Al terminar, crear otro parecido<br /><small>Se conserva la estructura; revisarás los datos del nuevo proyecto.</small></span></label>}
+            </>}
           </div>}
 
-          {notice && editorOpen && <p className="form-success" role="status">{notice}</p>}
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="editor-footer wizard-footer">
-            {step > 0 && <button className="secondary-button" type="button" disabled={busy} onClick={() => { setError(null); setStep((current) => current - 1); }}>Atrás</button>}
-            <button className="secondary-button" type="button" disabled={busy} onClick={closeEditor}>Guardar borrador y salir</button>
-            {step < stepTitles.length - 1
-              ? <button className="primary-button" type="button" disabled={busy} onClick={nextStep}>Continuar <span aria-hidden="true">›</span></button>
-              : <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : editing ? "Sí, guardar cambios" : "Sí, crear contrato"} <span aria-hidden="true">›</span></button>}
-          </div>
+          {editorOpen && <InlineNotice tone="success">{notice}</InlineNotice>}
+          <InlineNotice>{error}</InlineNotice>
+          <InlineNotice tone="hint">{draftWarning}</InlineNotice>
+          <WizardFooter
+            step={step}
+            totalSteps={stepTitles.length}
+            busy={busy}
+            onBack={() => { setError(null); setStep((current) => current - 1); }}
+            onSaveDraft={closeEditor}
+            onNext={nextStep}
+            submitLabel={editing ? "Sí, guardar cambios" : "Sí, crear contrato"}
+          />
         </form>
     </AccessibleModal>
     {confirmDialog}

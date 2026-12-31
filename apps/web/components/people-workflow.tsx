@@ -4,12 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
+import { useDebouncedValue } from "../lib/use-debounced-value";
+import { useQuickCreateRequest } from "../lib/quick-create";
 import { GuidedProgress } from "./guided-progress";
 import { RoleChoices, SelectOrCustom } from "./form-choice-fields";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 import { WorksExcelImport } from "./works-excel-import";
 import { AccessibleModal, useConfirmDialog } from "./accessible-modal";
+import { InlineNotice, WorkflowToolbar, WizardFooter } from "./workflow-controls";
+import { EmptyState } from "./status-pill";
 
 type Person = {
   id: string;
@@ -222,7 +226,7 @@ export function PeopleWorkflow() {
   const loadRequestId = useRef(0);
   const loadAbort = useRef<AbortController | null>(null);
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const [typeFilter, setTypeFilter] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [sort, setSort] = useState<PeopleSort>("name");
@@ -238,9 +242,11 @@ export function PeopleWorkflow() {
   const [phoneCallingCode, setPhoneCallingCode] = useState("+57");
   const [whatsappCallingCode, setWhatsappCallingCode] = useState("+57");
   const [step, setStep] = useState(0);
+  const [quickMode, setQuickMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Person | null>(null);
   const workflowDraft = { draft, step };
+  const quickRequested = useQuickCreateRequest(canManagePeople);
   const { warning: draftWarning, clear: clearDraft } = useWorkflowDraft({
     key: activeStudio && userId && !editing ? `legalmusic-wizard-v1:people:${userId}:${activeStudio.id}` : null,
     value: workflowDraft,
@@ -265,11 +271,8 @@ export function PeopleWorkflow() {
   });
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      setDebouncedSearch(search.trim());
-    }, 250);
-    return () => window.clearTimeout(timeout);
-  }, [search]);
+    setPage(0);
+  }, [debouncedSearch, typeFilter, roleFilter, sort]);
 
   useEffect(() => {
     setSelected(null);
@@ -321,6 +324,7 @@ export function PeopleWorkflow() {
 
   function startCreate() {
     setEditing(null);
+    setQuickMode(false);
     setPhoneCallingCode("+57");
     setWhatsappCallingCode("+57");
     setDraft(emptyDraft);
@@ -330,8 +334,25 @@ export function PeopleWorkflow() {
     setEditorOpen(true);
   }
 
+  function startQuickCreate() {
+    setEditing(null);
+    setQuickMode(true);
+    setPhoneCallingCode("+57");
+    setWhatsappCallingCode("+57");
+    setDraft({ ...emptyDraft, person_type: "artista", roles: ["interprete"] });
+    setStep(0);
+    setError(null);
+    setNotice(null);
+    setEditorOpen(true);
+  }
+
+  useEffect(() => {
+    if (quickRequested) startQuickCreate();
+  }, [quickRequested]);
+
   function startEdit(person: Person) {
     setEditing(person);
+    setQuickMode(false);
     setStep(0);
     setDraft({
       display_name: person.display_name,
@@ -368,7 +389,13 @@ export function PeopleWorkflow() {
 
   async function savePerson(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (step < personSteps.length - 1) {
+    if (quickMode && !editing) {
+      const stepError = validateStep(0);
+      if (stepError) {
+        setError(stepError);
+        return;
+      }
+    } else if (step < personSteps.length - 1) {
       const stepError = validateStep(step);
       if (stepError) {
         setError(stepError);
@@ -377,12 +404,13 @@ export function PeopleWorkflow() {
       setError(null);
       setStep((current) => current + 1);
       return;
-    }
-    const invalidStep = [0, 1].find((index) => validateStep(index) !== null);
-    if (invalidStep !== undefined) {
-      setStep(invalidStep);
-      setError(validateStep(invalidStep));
-      return;
+    } else {
+      const invalidStep = [0, 1].find((index) => validateStep(index) !== null);
+      if (invalidStep !== undefined) {
+        setStep(invalidStep);
+        setError(validateStep(invalidStep));
+        return;
+      }
     }
     if (!activeStudio || !userId) return;
     setBusy(true);
@@ -642,7 +670,7 @@ export function PeopleWorkflow() {
             <span aria-hidden="true">⇧</span> Extraer desde Excel
           </button>
         )}
-        {canManagePeople && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>}
+        {canManagePeople && <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate} title="Crear persona en un paso">✦ Rápida</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button></div>}
       </div>
     </div>
     {!loading && !error && (
@@ -666,37 +694,30 @@ export function PeopleWorkflow() {
       </section>
     )}
     <section className="workflow-panel people-directory-panel" aria-label="Directorio de personas">
-      <div className="workflow-toolbar roster-toolbar">
-        <label className="workflow-search"><span aria-hidden="true">⌕</span><input aria-label="Buscar personas" placeholder="Nombre, empresa o correo" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
-        <label className="filter-label">Tipo
-          <select value={typeFilter} onChange={(event) => { setTypeFilter(event.target.value); setPage(0); }}>
-            <option value="">Todos</option><option value="individual">Persona</option><option value="company">Empresa</option><option value="band">Banda</option><option value="other">Otro</option>
-          </select>
-        </label>
-        <label className="filter-label">Rol
-          <select value={roleFilter} onChange={(event) => { setRoleFilter(event.target.value); setPage(0); }}>
-            <option value="">Todos</option>
-            {personRoles.map((role) => <option value={role} key={role}>{role}</option>)}
-          </select>
-        </label>
-        <label className="filter-label">Orden
-          <select value={sort} onChange={(event) => { setSort(event.target.value as PeopleSort); setPage(0); }}>
-            <option value="name">Nombre (A–Z)</option>
-            <option value="recent">Más recientes</option>
-            <option value="works">Más obras</option>
-          </select>
-        </label>
-        <div className="roster-view-toggle" role="group" aria-label="Vista del directorio">
-          <button type="button" className={view === "grid" ? "active" : ""} aria-pressed={view === "grid"} title="Vista de tarjetas" onClick={() => setView("grid")}>▦</button>
-          <button type="button" className={view === "list" ? "active" : ""} aria-pressed={view === "list"} title="Vista de lista" onClick={() => setView("list")}>☰</button>
-        </div>
-        {hasFilters && <button className="text-button roster-clear" type="button" onClick={() => { setSearch(""); setTypeFilter(""); setRoleFilter(""); setPage(0); }}>Limpiar filtros</button>}
-        <span className="result-count">{loading ? "Cargando…" : `${total} ${total === 1 ? "resultado" : "resultados"}`}</span>
-      </div>
-      {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
-      {notice && <p className="form-success" role="status">{notice}</p>}
+      <WorkflowToolbar
+        className="roster-toolbar"
+        search={search}
+        onSearchChange={setSearch}
+        searchLabel="Buscar personas"
+        searchPlaceholder="Nombre, empresa o correo"
+        filters={[
+          { label: "Tipo", value: typeFilter, onChange: setTypeFilter, options: [{ value: "", label: "Todos" }, { value: "individual", label: "Persona" }, { value: "company", label: "Empresa" }, { value: "band", label: "Banda" }, { value: "other", label: "Otro" }] },
+          { label: "Rol", value: roleFilter, onChange: setRoleFilter, options: [{ value: "", label: "Todos" }, ...personRoles.map((role) => ({ value: role, label: role }))] },
+          { label: "Orden", value: sort, onChange: (value) => setSort(value as PeopleSort), options: [{ value: "name", label: "Nombre (A–Z)" }, { value: "recent", label: "Más recientes" }, { value: "works", label: "Más obras" }] },
+        ]}
+        view={{ value: view, onChange: (value) => setView(value as PeopleView), ariaLabel: "Vista del directorio", options: [{ value: "grid", icon: "▦", label: "Vista de tarjetas" }, { value: "list", icon: "☰", label: "Vista de lista" }] }}
+        clearFilters={hasFilters ? () => { setSearch(""); setTypeFilter(""); setRoleFilter(""); setPage(0); } : undefined}
+        count={loading ? "Cargando…" : `${total} ${total === 1 ? "resultado" : "resultados"}`}
+      />
+      {!editorOpen && <InlineNotice>{error}</InlineNotice>}
+      <InlineNotice tone="success">{notice}</InlineNotice>
       {loading ? <LoadingState label="Cargando personas…" rows={4} />
-        : people.length === 0 ? <div className="workflow-state"><span className="module-icon" aria-hidden="true">◉</span><h2>{hasFilters ? "No hay coincidencias" : "Tu directorio empieza aquí"}</h2><p>{hasFilters ? "Prueba con otro nombre, rol o tipo de contacto." : "Agrega contactos para vincularlos con obras y contratos."}</p>{!hasFilters && canManagePeople && <button className="secondary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar la primera persona" : "Continuar borrador"}</button>}</div>
+        : people.length === 0 ? <EmptyState
+          icon="◉"
+          title={hasFilters ? "No hay coincidencias" : "Tu directorio empieza aquí"}
+          description={hasFilters ? "Prueba con otro nombre, rol o tipo de contacto." : "Agrega contactos para vincularlos con obras y contratos."}
+          action={!hasFilters && canManagePeople ? <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate}>✦ Persona rápida</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar la primera persona" : "Continuar borrador"}</button></div> : undefined}
+        />
         : view === "list" ? <div className="record-list people-roster-list" aria-live="polite">{people.map(renderPersonRow)}</div>
         : groupedByName ? <div className="roster-groups" aria-live="polite">{groups.map(([letter, group]) => <section className="roster-group" key={letter} aria-label={`Contactos con ${letter}`}>
           <div className="roster-group-heading"><span aria-hidden="true">{letter}</span><small>{group.length}</small></div>
@@ -713,16 +734,26 @@ export function PeopleWorkflow() {
       dialogClassName="workflow-editor people-editor"
       labelledBy="person-editor-title"
     >
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : "NUEVA PERSONA"}</p><h2 id="person-editor-title">{editing ? "Editar persona" : "Agregar persona"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
-        <GuidedProgress steps={personSteps} currentStep={step} onSelectStep={editSection} descriptions={personStepDescriptions} allowFutureSteps />
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : quickMode ? "PERSONA RÁPIDA" : "NUEVA PERSONA"}</p><h2 id="person-editor-title">{editing ? "Editar persona" : quickMode ? "Agregar persona en un paso" : "Agregar persona"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
+        {!quickMode && <GuidedProgress steps={personSteps} currentStep={step} onSelectStep={editSection} descriptions={personStepDescriptions} allowFutureSteps />}
         <form className="editor-form" onSubmit={(event) => void savePerson(event)}>
           {step === 0 && <div className="wizard-content">
-            {!editing && <><h3>¿A quién vas a agregar?</h3><p>Solo el nombre es obligatorio; el resto te ayuda a clasificarlo en contratos y obras.</p></>}
+            {!editing && quickMode ? <div className="quick-mode-banner"><span>✦ <b>Creación rápida:</b> nombre y rol son suficientes. Podrás completar contacto y datos legales después.</span><button className="text-button" type="button" onClick={() => setQuickMode(false)}>Usar asistente completo</button></div> : !editing && <><h3>¿A quién vas a agregar?</h3><p>Solo el nombre es obligatorio; el resto te ayuda a clasificarlo en contratos y obras.</p></>}
             <div className="editor-grid">
               <label className="field-wide">Nombre o razón social *<input required maxLength={180} value={draft.display_name} onChange={(event) => updateDraft("display_name", event.target.value)} placeholder="Ej. María Gómez o Sello Norte SAS" /></label>
               <PersonTypeChoices value={draft.person_type} onChange={(value) => updateDraft("person_type", value)} />
               <RoleChoices label="Roles" options={personRoles} value={draft.roles} onChange={(roles) => updateDraft("roles", roles)} />
-              <label className="field-wide">Empresa o banda<input maxLength={180} value={draft.company_name ?? ""} onChange={(event) => updateDraft("company_name", event.target.value)} /></label>
+              {quickMode && !editing ? <>
+                <label>Correo electrónico<input type="email" maxLength={320} autoComplete="email" value={draft.email ?? ""} onChange={(event) => updateDraft("email", event.target.value)} placeholder="opcional" /></label>
+                <label>Teléfono
+                  <span className="phone-input-row">
+                    <select aria-label="Indicativo telefónico" value={phoneCallingCode} onChange={(event) => { const local = nationalNumber(draft.phone, phoneCallingCode); setPhoneCallingCode(event.target.value); updateDraft("phone", internationalNumber(event.target.value, local)); }}>
+                      {callingCodeOptions.map((code) => <option value={code} key={code}>{callingCodeLabel(code)}</option>)}
+                    </select>
+                    <input type="tel" inputMode="tel" autoComplete="tel-national" maxLength={24} placeholder="300 123 4567" value={nationalNumber(draft.phone, phoneCallingCode)} onChange={(event) => updateDraft("phone", internationalNumber(phoneCallingCode, event.target.value))} />
+                  </span>
+                </label>
+              </> : <label className="field-wide">Empresa o banda<input maxLength={180} value={draft.company_name ?? ""} onChange={(event) => updateDraft("company_name", event.target.value)} /></label>}
             </div>
           </div>}
           {step === 1 && <div className="wizard-content">
@@ -813,15 +844,25 @@ export function PeopleWorkflow() {
               </section>
             </div>
           </div>}
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="editor-footer wizard-footer">
-            {step > 0 && <button className="secondary-button" type="button" disabled={busy} onClick={() => { setError(null); setStep((current) => current - 1); }}>Atrás</button>}
-            <button className="secondary-button" type="button" disabled={busy} onClick={() => setEditorOpen(false)}>{editing ? "Cerrar" : "Guardar borrador y salir"}</button>
-            {editing || step === personSteps.length - 1
-              ? <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : editing ? "Guardar cambios" : "Sí, agregar persona"} <span aria-hidden="true">›</span></button>
-              : <button className="primary-button" type="submit" disabled={busy}>Continuar <span aria-hidden="true">›</span></button>}
-          </div>
-          {draftWarning && !editing && <p className="access-message" role="status">{draftWarning}</p>}
+          <InlineNotice>{error}</InlineNotice>
+          {quickMode && !editing ? (
+            <div className="editor-footer wizard-footer">
+              <button className="secondary-button" type="button" disabled={busy} onClick={() => setEditorOpen(false)}>Cancelar</button>
+              <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar persona"} <span aria-hidden="true">›</span></button>
+            </div>
+          ) : (
+            <WizardFooter
+              step={step}
+              totalSteps={personSteps.length}
+              busy={busy}
+              onBack={() => { setError(null); setStep((current) => current - 1); }}
+              onSaveDraft={() => setEditorOpen(false)}
+              nextIsSubmit
+              submitLabel={editing ? "Guardar cambios" : "Sí, agregar persona"}
+              saveDraftLabel={editing ? "Cerrar" : "Guardar borrador y salir"}
+            />
+          )}
+          <InlineNotice tone="hint">{draftWarning && !editing ? draftWarning : null}</InlineNotice>
         </form>
     </AccessibleModal>
     {confirmDialog}

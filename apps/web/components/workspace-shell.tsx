@@ -13,6 +13,7 @@ import { useTheme } from "./theme-provider";
 import { createClient } from "../lib/supabase/client";
 import { CollaboratorInvitationList } from "./collaborator-invitations";
 import { CollaboratorContactButton } from "./collaborator-contact-button";
+import { QuickCreateMenu } from "./workflow-controls";
 
 const navigation = [
   { href: "/", icon: "⌂", label: "Inicio", hint: "Resumen del estudio", keywords: "panel dashboard resumen" },
@@ -289,6 +290,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
               <div className={`search-box ${searchOpen ? "search-box-mobile-open" : ""}`} role="search"><SearchIcon /><input ref={searchInputRef} aria-label="Buscar secciones" placeholder="Buscar sección…" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") { setSearchOpen(false); setSearch(""); } }} /></div>
               {searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>{String.fromCharCode(8599)}</small></Link>) : <p>No se encontraron secciones.</p>}</div>}
             </div>
+            {!isCollaborator && <QuickCreateMenu />}
             {isCollaborator
               ? <>
                 <CollaboratorContactButton />

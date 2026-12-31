@@ -6,6 +6,8 @@ import { createClient } from "../lib/supabase/client";
 import { formatDate } from "../lib/formatting";
 import { parseDriveAudioLink } from "../lib/drive-audio";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
+import { useDebouncedValue } from "../lib/use-debounced-value";
+import { useQuickCreateRequest } from "../lib/quick-create";
 import { workErrorText } from "../lib/work-error";
 import { distributeShares, fillMissingShares, shareFields, shareTotals, updateShare, validateShares, type ShareField } from "../lib/work-participant-shares";
 import { GuidedProgress } from "./guided-progress";
@@ -17,6 +19,8 @@ import { WorksExcelImport } from "./works-excel-import";
 import { useCatalogAudioPlayer } from "./catalog-audio-player";
 import { AccessibleModal, useConfirmDialog } from "./accessible-modal";
 import { WorkPlaybackIndicator } from "./work-playback-indicator";
+import { FilterPills, InlineNotice, WorkflowToolbar, WizardFooter } from "./workflow-controls";
+import { EmptyState, workStatusLabel } from "./status-pill";
 
 type Work = {
   id: string;
@@ -35,7 +39,7 @@ type Work = {
   notes: string | null;
 };
 
-type PersonOption = { id: string; display_name: string };
+type PersonOption = { id: string; display_name: string; roles: string[] | null };
 type WorkPrelaunchProgress = {
   work_id: string;
   has_plan: boolean;
@@ -146,7 +150,7 @@ export function WorksWorkflow() {
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [peopleLoaded, setPeopleLoaded] = useState(false);
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 250);
   const [statusFilter, setStatusFilter] = useState("");
   const [artistFilter, setArtistFilter] = useState("");
   const [signedFilter, setSignedFilter] = useState<"" | "signed" | "unsigned">("");
@@ -191,13 +195,6 @@ export function WorksWorkflow() {
     isValid: isWorkWorkflowDraft,
     isEmpty: isEmptyWorkDraft,
   });
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      setDebouncedSearch(search.trim());
-    }, 250);
-    return () => window.clearTimeout(timeout);
-  }, [search]);
 
   const loadWorks = useCallback(async () => {
     if (!activeStudio) return;
@@ -330,7 +327,7 @@ export function WorksWorkflow() {
     if (!activeStudio || peopleLoaded) return;
     try {
       const { data, error: peopleError } = await createClient().from("people")
-        .select("id, display_name").eq("studio_id", activeStudio.id).order("display_name").limit(500);
+        .select("id, display_name, roles").eq("studio_id", activeStudio.id).order("display_name").limit(500);
       if (peopleError) throw peopleError;
       setPeople((data ?? []) as PersonOption[]);
       setPeopleLoaded(true);
@@ -343,8 +340,38 @@ export function WorksWorkflow() {
     if (editorOpen) void loadPeople();
   }, [editorOpen, loadPeople]);
 
+  const quickRequested = useQuickCreateRequest(canManageWorks);
+  const [quickMode, setQuickMode] = useState(false);
+
+  function startQuickCreate() {
+    setQuickMode(true);
+    setEditing(null);
+    setLoadingParticipants(false);
+    setError(null);
+    setNotice(null);
+    setDraft(emptyWork);
+    setStep(workSteps.length - 1);
+    setEditorOpen(true);
+  }
+
+  useEffect(() => {
+    if (quickRequested) startQuickCreate();
+  }, [quickRequested]);
+
+  useEffect(() => {
+    if (!quickMode || !peopleLoaded || participants.length > 0 || people.length === 0) return;
+    const first = people[0];
+    setParticipants(distributeShares([{
+      person_id: first.id,
+      roles: suggestedRoles(first.id),
+      composition_percentage: "", lyrics_percentage: "",
+      publishing_percentage: "", master_percentage: "",
+    }]));
+  }, [quickMode, peopleLoaded, people, participants.length]);
+
   function startCreate() {
     setEditing(null);
+    setQuickMode(false);
     setLoadingParticipants(false);
     setError(null);
     setNotice(null);
@@ -354,6 +381,7 @@ export function WorksWorkflow() {
   async function startEdit(work: Work) {
     if (!activeStudio) return;
     setEditing(work);
+    setQuickMode(false);
     setStep(0);
     setDraft({
       title: work.title, alternative_title: work.alternative_title ?? "",
@@ -387,17 +415,21 @@ export function WorksWorkflow() {
     }
   }
 
+  function advanceStep() {
+    const stepError = validateStep(step);
+    if (stepError) {
+      setError(stepError);
+      return;
+    }
+    setError(null);
+    setStep((current) => current + 1);
+  }
+
   async function saveWork(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loadingParticipants || busy) return;
     if (step < workSteps.length - 1) {
-      const stepError = validateStep(step);
-      if (stepError) {
-        setError(stepError);
-        return;
-      }
-      setError(null);
-      setStep((current) => current + 1);
+      advanceStep();
       return;
     }
     const invalidStep = [0, 1, 2].find((index) => validateStep(index) !== null);
@@ -538,12 +570,19 @@ export function WorksWorkflow() {
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
+  function suggestedRoles(personId: string): string {
+    const roles = people.find((person) => person.id === personId)?.roles;
+    if (!roles) return "";
+    const known = new Set(participantRoles.map((role) => role.toLocaleLowerCase("es")));
+    return roles.filter((role) => known.has(role.toLocaleLowerCase("es"))).join(", ");
+  }
+
   function addParticipant() {
     const available = people.find((person) => !participants.some((participant) => participant.person_id === person.id));
     if (!available) return;
     setError(null);
     setParticipants((current) => distributeShares([...current, {
-      person_id: available.id, roles: "",
+      person_id: available.id, roles: suggestedRoles(available.id),
       composition_percentage: "", lyrics_percentage: "",
       publishing_percentage: "", master_percentage: "",
     }]));
@@ -714,7 +753,7 @@ export function WorksWorkflow() {
     const typeLabel = work.work_type && work.work_type.toLocaleLowerCase("es") !== "obra musical" ? work.work_type : null;
     const subtitleParts = [work.alternative_title, work.genre, typeLabel, groupBy !== "artist" && artists.length ? artists.join(", ") : null]
       .filter((part): part is string => Boolean(part && part.trim()));
-    const statusText = work.status === "en_proceso" ? "En proceso" : work.status === "lanzada" ? "Lanzada" : work.status === "archivada" ? "Archivada" : "Borrador";
+    const statusText = workStatusLabel(work.status);
     const isCurrentPlaying = playback?.workId === work.id && playbackPlaying;
     const isLoadingPlay = loadingPlayWorkId === work.id || (playbackLoading && playback?.workId === work.id);
     const showPrelaunchBar = Boolean(canSeePrelaunch && prelaunchProgress && prelaunchProgress.has_plan && prelaunchProgress.total_tasks > 0);
@@ -871,7 +910,7 @@ export function WorksWorkflow() {
       <div><p className="eyebrow">CATÁLOGO MUSICAL</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Tu repertorio separado por firma, código ISRC y etapa de proceso.</p></div>
       <div className="works-heading-actions">
         {canManageWorks && <button className="secondary-button" type="button" onClick={() => { setError(null); setNotice(null); setExcelOpen(true); }}>⇧ Importar Excel</button>}
-        {canManageWorks && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button>}
+        {canManageWorks && <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate} title="Crear obra en un paso">✦ Rápida</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button></div>}
       </div>
     </div>
     <section className="workflow-panel works-panel" aria-label="Catálogo de obras">
@@ -879,59 +918,96 @@ export function WorksWorkflow() {
         <div><p className="eyebrow">BIBLIOTECA</p><h2>Tu catálogo</h2><p>Encuentra y organiza lanzamientos por contrato firmado, ISRC y proceso.</p></div>
         <span className="works-total"><b>{filteredWorks.length}</b><span>{filteredWorks.length === 1 ? "obra" : "obras"}</span></span>
       </div>
-      <div className="workflow-toolbar works-toolbar">
-        <label className="workflow-search"><span aria-hidden="true">{"\u2315"}</span><input aria-label="Buscar obras por titulo o artista" placeholder="Buscar por titulo o artista..." value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        <label className="filter-label"><span>Proceso</span>
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-            <option value="">Todos ({catalogStats.total})</option>
-            <option value="lanzada">Lanzada ({catalogStats.byStatus.lanzada ?? 0})</option>
-            <option value="en_proceso">En proceso ({catalogStats.byStatus.en_proceso ?? 0})</option>
-            <option value="borrador">Borrador ({catalogStats.byStatus.borrador ?? 0})</option>
-            <option value="archivada">Archivada ({catalogStats.byStatus.archivada ?? 0})</option>
-          </select>
-        </label>
-        <label className="filter-label"><span>Artista</span>
-          <select aria-label="Filtrar obras por artista" value={artistFilter} onChange={(event) => setArtistFilter(event.target.value)}>
-            <option value="">Todos</option>
-            {artistOptions.map((artist) => <option key={artist} value={artist}>{artist}</option>)}
-          </select>
-        </label>
-        <label className="filter-label"><span>Separar por</span>
-          <select value={groupBy} onChange={(event) => setGroupBy(event.target.value as "status" | "signed" | "isrc" | "artist" | "none")}>
-            <option value="status">Etapa de proceso</option>
-            <option value="artist">Artista</option>
-            <option value="signed">Firmadas vs. Sin firmar</option>
-            <option value="isrc">Con ISRC vs. Sin ISRC</option>
-            <option value="none">Lista continua</option>
-          </select>
-        </label>
-        {hasActiveFilters && <button type="button" className="works-clear-filters" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Limpiar</button>}
-        <div className="roster-view-toggle works-view-toggle" role="group" aria-label="Modo de visualización">
-          <button type="button" className={viewMode === "cards" ? "active" : ""} onClick={() => setViewMode("cards")} aria-pressed={viewMode === "cards"} title="Vista en tarjetas" aria-label="Vista en tarjetas">⊞</button>
-          <button type="button" className={viewMode === "list" ? "active" : ""} onClick={() => setViewMode("list")} aria-pressed={viewMode === "list"} title="Vista en lista" aria-label="Vista en lista">☰</button>
-        </div>
-        <span className="result-count" aria-live="polite">{loading ? "Actualizando…" : `${filteredWorks.length} ${filteredWorks.length === 1 ? "resultado" : "resultados"}`}</span>
-      </div>
+      <WorkflowToolbar
+        className="works-toolbar"
+        search={search}
+        onSearchChange={setSearch}
+        searchLabel="Buscar obras por titulo o artista"
+        searchPlaceholder="Buscar por titulo o artista..."
+        filters={[
+          {
+            label: "Proceso",
+            value: statusFilter,
+            onChange: setStatusFilter,
+            options: [
+              { value: "", label: `Todos (${catalogStats.total})` },
+              { value: "lanzada", label: `Lanzada (${catalogStats.byStatus.lanzada ?? 0})` },
+              { value: "en_proceso", label: `En proceso (${catalogStats.byStatus.en_proceso ?? 0})` },
+              { value: "borrador", label: `Borrador (${catalogStats.byStatus.borrador ?? 0})` },
+              { value: "archivada", label: `Archivada (${catalogStats.byStatus.archivada ?? 0})` },
+            ],
+          },
+          {
+            label: "Artista",
+            value: artistFilter,
+            onChange: setArtistFilter,
+            ariaLabel: "Filtrar obras por artista",
+            options: [{ value: "", label: "Todos" }, ...artistOptions.map((artist) => ({ value: artist, label: artist }))],
+          },
+          {
+            label: "Separar por",
+            value: groupBy,
+            onChange: (value) => setGroupBy(value as "status" | "signed" | "isrc" | "artist" | "none"),
+            options: [
+              { value: "status", label: "Etapa de proceso" },
+              { value: "artist", label: "Artista" },
+              { value: "signed", label: "Firmadas vs. Sin firmar" },
+              { value: "isrc", label: "Con ISRC vs. Sin ISRC" },
+              { value: "none", label: "Lista continua" },
+            ],
+          },
+        ]}
+        clearFilters={hasActiveFilters ? () => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); } : undefined}
+        clearLabel="Limpiar"
+        view={{
+          value: viewMode,
+          onChange: (value) => setViewMode(value as "cards" | "list"),
+          ariaLabel: "Modo de visualización",
+          options: [
+            { value: "cards", icon: "⊞", label: "Vista en tarjetas" },
+            { value: "list", icon: "☰", label: "Vista en lista" },
+          ],
+        }}
+        count={loading ? "Actualizando…" : `${filteredWorks.length} ${filteredWorks.length === 1 ? "resultado" : "resultados"}`}
+      />
       {!loading && works.length > 0 && (
         <div className="works-quick-summary" aria-label="Filtros por firma e ISRC">
-          <div className="works-segment-group" role="group" aria-label="Estado de firma">
-            <span className="works-filter-caption">Firma:</span>
-            <button type="button" className={`works-filter-pill ${signedFilter === "" ? "is-active" : ""}`} onClick={() => setSignedFilter("")}>Todas</button>
-            <button type="button" className={`works-filter-pill ${signedFilter === "signed" ? "is-active" : ""}`} onClick={() => setSignedFilter((current) => current === "signed" ? "" : "signed")}>✓ Firmadas ({catalogStats.signed})</button>
-            <button type="button" className={`works-filter-pill ${signedFilter === "unsigned" ? "is-active" : ""}`} onClick={() => setSignedFilter((current) => current === "unsigned" ? "" : "unsigned")}>Sin firmar ({catalogStats.unsigned})</button>
-          </div>
-          <div className="works-segment-group" role="group" aria-label="Código ISRC">
-            <span className="works-filter-caption">ISRC:</span>
-            <button type="button" className={`works-filter-pill ${isrcFilter === "" ? "is-active" : ""}`} onClick={() => setIsrcFilter("")}>Todos</button>
-            <button type="button" className={`works-filter-pill ${isrcFilter === "with_isrc" ? "is-active" : ""}`} onClick={() => setIsrcFilter((current) => current === "with_isrc" ? "" : "with_isrc")}>Con ISRC ({catalogStats.withIsrc})</button>
-            <button type="button" className={`works-filter-pill ${isrcFilter === "without_isrc" ? "is-active" : ""}`} onClick={() => setIsrcFilter((current) => current === "without_isrc" ? "" : "without_isrc")}>Sin ISRC ({catalogStats.withoutIsrc})</button>
-          </div>
+          <FilterPills
+            caption="Firma:"
+            ariaLabel="Estado de firma"
+            value={signedFilter}
+            onChange={(value) => setSignedFilter((current) => current === value ? "" : value)}
+            options={[
+              { value: "", label: "Todas" },
+              { value: "signed", label: `✓ Firmadas (${catalogStats.signed})` },
+              { value: "unsigned", label: `Sin firmar (${catalogStats.unsigned})` },
+            ]}
+          />
+          <FilterPills
+            caption="ISRC:"
+            ariaLabel="Código ISRC"
+            value={isrcFilter}
+            onChange={(value) => setIsrcFilter((current) => current === value ? "" : value)}
+            options={[
+              { value: "", label: "Todos" },
+              { value: "with_isrc", label: `Con ISRC (${catalogStats.withIsrc})` },
+              { value: "without_isrc", label: `Sin ISRC (${catalogStats.withoutIsrc})` },
+            ]}
+          />
         </div>
       )}
-      {error && !editorOpen && <p className="form-error" role="alert">{error}</p>}
-      {notice && <p className="form-success" role="status">{notice}</p>}
+      {!editorOpen && <InlineNotice>{error}</InlineNotice>}
+      <InlineNotice tone="success">{notice}</InlineNotice>
       {loading ? <LoadingState label="Cargando tu catálogo…" rows={4} />
-        : filteredWorks.length === 0 ? <div className="works-empty-state"><span className="works-empty-art" aria-hidden="true">♫</span><p className="eyebrow">{hasActiveFilters ? "SIN RESULTADOS" : "EMPIEZA TU CATÁLOGO"}</p><h2>{hasActiveFilters ? "No encontramos obras con esos filtros" : "Tu música merece un buen catálogo"}</h2><p>{hasActiveFilters ? "Prueba otro nombre o limpia alguno de los filtros." : "Registra canciones, créditos y porcentajes, o sube un Excel con tu catálogo."}</p>{hasActiveFilters ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Ver todas las obras</button> : canManageWorks ? <div className="works-empty-actions"><button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>⇧ Importar Excel</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button></div> : null}</div>
+        : filteredWorks.length === 0 ? <EmptyState
+          className="works-empty-state"
+          iconClassName="works-empty-art"
+          icon="♫"
+          eyebrow={hasActiveFilters ? "SIN RESULTADOS" : "EMPIEZA TU CATÁLOGO"}
+          title={hasActiveFilters ? "No encontramos obras con esos filtros" : "Tu música merece un buen catálogo"}
+          description={hasActiveFilters ? "Prueba otro nombre o limpia alguno de los filtros." : "Registra canciones, créditos y porcentajes, o sube un Excel con tu catálogo."}
+          action={hasActiveFilters ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Ver todas las obras</button> : canManageWorks ? <div className="works-empty-actions"><button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>⇧ Importar Excel</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button></div> : null}
+        />
         : <div className="works-sections-stack" aria-live="polite">
           {workSections.map((section) => (
             <section className="works-group-section" key={section.id} aria-label={section.label}>
@@ -1002,7 +1078,7 @@ export function WorksWorkflow() {
               : people.length === 0 ? <p className="inline-hint">Primero agrega personas al directorio. <Link href="/people">Ir a Artistas ↗</Link></p>
               : participants.length === 0 ? <p className="inline-hint">Todavía no hay participantes vinculados. Puedes continuar sin participantes o agregar uno ahora.</p>
               : <div className="participant-list">{participants.map((participant, index) => <div className="participant-card" key={`${participant.person_id}-${index}`}>
-                <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => removeParticipant(index)}>×</button></div>
+                <div className="participant-top"><label>Persona<select required value={participant.person_id} onChange={(event) => updateParticipant(index, { person_id: event.target.value, roles: suggestedRoles(event.target.value) || participant.roles })}>{people.filter((person) => person.id === participant.person_id || !participants.some((other, otherIndex) => otherIndex !== index && other.person_id === person.id)).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select></label><button type="button" className="remove-participant" aria-label="Quitar participante" onClick={() => removeParticipant(index)}>×</button></div>
                 <RoleChoices label="Roles en esta obra" options={participantRoles} value={participant.roles.split(",").map((role) => role.trim()).filter(Boolean)} onChange={(roles) => updateParticipant(index, { roles: roles.join(", ") })} />
                 <div className="share-grid">{([
                   ["composition_percentage", "Composición"], ["lyrics_percentage", "Letra"],
@@ -1021,21 +1097,25 @@ export function WorksWorkflow() {
           </section>}
           {step === 3 && <div className="wizard-content">
             <h3>{editing ? "Revisa los cambios" : "Revisa antes de guardar"}</h3><p>{editing ? "Confirma para actualizar la obra." : "La obra no se creará hasta que confirmes."}</p>
+            {quickMode && <div className="quick-mode-banner"><span>✦ <b>Creación rápida:</b> ya prellenamos el reparto al 100 %. Escribe el título, ajusta lo que quieras y confirma.</span><button className="text-button" type="button" onClick={() => setStep(0)}>Completar todos los detalles</button></div>}
             <div className="wizard-review">
               <section><div><h4>Identidad</h4><button type="button" className="text-button" onClick={() => editSection(0)}>Editar</button></div><p><b>{draft.title}</b>{draft.alternative_title ? ` · ${draft.alternative_title}` : ""}</p><p>{draft.work_type || "Tipo sin definir"} · {draft.genre || "Género sin definir"} · {draft.status}</p></section>
               <section><div><h4>Detalles</h4><button type="button" className="text-button" onClick={() => editSection(1)}>Editar</button></div><p>{draft.isrc ? `ISRC ${draft.isrc}` : "Sin ISRC"} · {draft.iswc ? `ISWC ${draft.iswc}` : "Sin ISWC"}</p><p>{draft.release_date || "Sin fecha de lanzamiento"} · {draft.language || "Idioma sin definir"}</p>{draft.description && <p>{draft.description}</p>}{draft.notes && <p>{draft.notes}</p>}</section>
               <section><div><h4>Participantes y reparto</h4><button type="button" className="text-button" onClick={() => editSection(2)}>Editar</button></div>{participants.length ? <>{participants.map((participant) => <p key={participant.person_id}><b>{people.find((person) => person.id === participant.person_id)?.display_name ?? "Persona"}</b> · {participant.roles || "Sin roles definidos"}<br />Composición {participant.composition_percentage}% · Letra {participant.lyrics_percentage}% · Publishing {participant.publishing_percentage}% · Máster {participant.master_percentage}%</p>)}<p><b>Totales:</b> {shareFields.map(([field, label]) => `${label} ${participantShareTotals[field].toFixed(2)}%`).join(" · ")}</p></> : <p>Sin participantes vinculados</p>}</section>
             </div>
           </div>}
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="editor-footer wizard-footer">
-            {step > 0 && <button className="secondary-button" type="button" disabled={busy} onClick={() => { setError(null); setStep((current) => current - 1); }}>Atrás</button>}
-            <button className="secondary-button" type="button" disabled={busy} onClick={() => setEditorOpen(false)}>{editing ? "Cancelar" : "Guardar borrador y salir"}</button>
-            {step === workSteps.length - 1
-              ? <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : editing ? "Guardar cambios" : "Sí, agregar obra"} <span aria-hidden="true">›</span></button>
-              : <button className="primary-button" type="submit" disabled={busy}>Continuar <span aria-hidden="true">›</span></button>}
-          </div>
-          {draftWarning && !editing && <p className="access-message" role="status">{draftWarning}</p>}
+          <InlineNotice>{error}</InlineNotice>
+          <WizardFooter
+            step={step}
+            totalSteps={workSteps.length}
+            busy={busy}
+            onBack={() => { setError(null); setStep((current) => current - 1); }}
+            onSaveDraft={() => setEditorOpen(false)}
+            saveDraftLabel={editing ? "Cancelar" : "Guardar borrador y salir"}
+            onNext={advanceStep}
+            submitLabel={editing ? "Guardar cambios" : "Sí, agregar obra"}
+          />
+          {!editing && <InlineNotice tone="hint">{draftWarning}</InlineNotice>}
         </form>
     </AccessibleModal>
 
