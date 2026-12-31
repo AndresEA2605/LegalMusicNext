@@ -223,7 +223,7 @@ export function Dashboard() {
   const canManageEvents = can(currentRole, "manage_events");
   const canManageTeam = can(currentRole, "manage_team");
   const primaryAction = canEditCatalog
-    ? { href: "/contracts", label: "ï¼‹ Nuevo contrato" }
+    ? { href: "/contracts", label: "+ Nuevo contrato" }
     : can(currentRole, "manage_finances")
     ? { href: "/contracts", label: "Revisar cobros" }
     : canManageEvents
