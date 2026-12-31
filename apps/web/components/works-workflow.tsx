@@ -788,9 +788,7 @@ export function WorksWorkflow() {
               </span>
               <span className={`status-pill status-${work.status}`}>{statusText}</span>
               <span className="work-list-tags">
-                <span className={`work-meta-badge ${isSigned ? "is-signed" : "is-muted"}`}>
-                  {isSigned ? "✓ Firmada" : "Sin firmar"}
-                </span>
+                {isSigned && <span className="work-meta-badge is-signed">Firmada</span>}
                 {hasIsrc && <span className="work-meta-badge is-has-isrc">ISRC · {work.isrc}</span>}
               </span>
               <span className="work-list-audio">
@@ -820,8 +818,8 @@ export function WorksWorkflow() {
               }}
             />
             <div className="record-actions">
-              {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`}>Modo de prelanzamiento <span aria-hidden="true">→</span></Link>}
-              {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button>}
+              {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`}>Prelanzamiento <span aria-hidden="true">↗</span></Link>}
+              {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar</button>}
               {canDeleteWorks && <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>}
             </div>
           </div>}
@@ -841,9 +839,7 @@ export function WorksWorkflow() {
             </span>
             {subtitleParts.length > 0 && <span className="work-card-subtitle">{subtitleParts.join(" · ")}</span>}
             <span className="work-card-badges">
-              <span className={`work-meta-badge ${isSigned ? "is-signed" : "is-muted"}`}>
-                {isSigned ? "✓ Firmada" : "Sin firmar"}
-              </span>
+              {isSigned && <span className="work-meta-badge is-signed">Firmada</span>}
               {hasIsrc ? (
                 <span className="work-meta-badge is-has-isrc">{`ISRC · ${work.isrc}`}</span>
               ) : (
@@ -893,8 +889,8 @@ export function WorksWorkflow() {
             }}
           />
           <div className="record-actions">
-            {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`}>Modo de prelanzamiento <span aria-hidden="true">→</span></Link>}
-            {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar obra y participantes</button>}
+            {((activeStudio && activeStudio.role !== "collaborator") || prelaunchAccessibleWorkIds.has(work.id)) && <Link className="primary-button prelaunch-open-button" href={`/prelaunch/${work.id}`}>Prelanzamiento <span aria-hidden="true">↗</span></Link>}
+            {canManageWorks && <button type="button" className="secondary-button" onClick={() => void startEdit(work)}>Editar</button>}
             {canDeleteWorks && <button type="button" className="danger-button" onClick={() => void deleteWork(work)}>Eliminar</button>}
           </div>
         </div>}
@@ -904,7 +900,7 @@ export function WorksWorkflow() {
 
   return <div className="content module-content works-page">
     <div className="welcome-row">
-      <div><p className="eyebrow">CATÁLOGO MUSICAL</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Tu repertorio separado por firma, código ISRC y etapa de proceso.</p></div>
+      <div><p className="eyebrow">CATÁLOGO MUSICAL</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Repertorio, splits y estado de lanzamiento en un solo lugar.</p></div>
       <div className="works-heading-actions">
         {canManageWorks && <button className="secondary-button" type="button" onClick={() => { setError(null); setNotice(null); setExcelOpen(true); }}>⇧ Importar Excel</button>}
         <div className="quick-action-group">
@@ -915,7 +911,7 @@ export function WorksWorkflow() {
     </div>
     <section className="workflow-panel works-panel" aria-label="Catálogo de obras">
       <div className="works-panel-heading">
-        <div><p className="eyebrow">BIBLIOTECA</p><h2>Tu catálogo</h2><p>Encuentra y organiza lanzamientos por contrato firmado, ISRC y proceso.</p></div>
+        <div><p className="eyebrow">BIBLIOTECA</p><h2>Catálogo</h2><p>Filtra por artista, proceso o firma.</p></div>
         <span className="works-total"><b>{filteredWorks.length}</b><span>{filteredWorks.length === 1 ? "obra" : "obras"}</span></span>
       </div>
       <WorkflowToolbar
