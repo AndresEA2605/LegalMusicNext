@@ -323,7 +323,7 @@ export function StudioBrandProfile() {
             </div>
             <div className="studio-brand-heading">
               <p className="eyebrow">VISTA PREVIA</p>
-              <h2>{form.name || "Nombre del estudio"}</h2>
+              <h2 style={{ color: form.accentColor }}>{form.name || "Nombre del estudio"}</h2>
               {form.tagline && <p className="studio-brand-tagline">{form.tagline}</p>}
             </div>
             <div className="studio-brand-colors" aria-label="Colores de marca"><i style={{ backgroundColor: form.primaryColor }} /><i style={{ backgroundColor: form.accentColor }} /></div>
@@ -374,11 +374,11 @@ export function StudioBrandProfile() {
           </section>
 
           <section className="settings-section studio-profile-section" id="profile-colors" aria-labelledby="studio-colors-title">
-            <div className="settings-title"><span className="settings-icon" aria-hidden="true">●</span><div><h2 id="studio-colors-title">Colores de marca</h2><p className="subheading" style={{margin:0}}>Se usan como acento y como fondo cuando no hay foto/logo.</p></div></div>
+            <div className="settings-title"><span className="settings-icon" aria-hidden="true">●</span><div><h2 id="studio-colors-title">Colores de marca</h2><p className="subheading" style={{margin:0}}>Personaliza el acento y el color del nombre de tu estudio.</p></div></div>
             <fieldset disabled={!canEdit || saving} className="studio-profile-fields">
               <div className="studio-profile-colors">
                 <label className="studio-profile-field">Color de marca<span className="studio-color-picker"><input aria-label="Selector de color principal" type="color" value={form.primaryColor} onChange={(event) => updateField("primaryColor", event.target.value)} /><input aria-label="Código hexadecimal del color principal" pattern="^#[0-9a-fA-F]{6}$" value={form.primaryColor} onChange={(event) => updateField("primaryColor", event.target.value)} /></span><small>Botones, acentos y detalles.</small></label>
-                <label className="studio-profile-field">Color de fondo<span className="studio-color-picker"><input aria-label="Selector de color secundario" type="color" value={form.accentColor} onChange={(event) => updateField("accentColor", event.target.value)} /><input aria-label="Código hexadecimal del color secundario" pattern="^#[0-9a-fA-F]{6}$" value={form.accentColor} onChange={(event) => updateField("accentColor", event.target.value)} /></span><small>Fondo de portada/avatar cuando no hay imagen.</small></label>
+                <label className="studio-profile-field">Color del nombre<span className="studio-color-picker"><input aria-label="Selector de color del nombre" type="color" value={form.accentColor} onChange={(event) => updateField("accentColor", event.target.value)} /><input aria-label="Código hexadecimal del color del nombre" pattern="^#[0-9a-fA-F]{6}$" value={form.accentColor} onChange={(event) => updateField("accentColor", event.target.value)} /></span><small>Color del nombre del estudio en el perfil.</small></label>
               </div>
             </fieldset>
           </section>
