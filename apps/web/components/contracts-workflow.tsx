@@ -928,19 +928,42 @@ export function ContractsWorkflow() {
   async function generatePaymentLink(contract: Contract, payment: ContractPaymentRow) {
     setMarkingPaymentId(payment.id);
     setError(null);
+    setNotice(null);
     try {
       const res = await fetch(`/api/payments/${payment.id}/mercadopago-link`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data as any).error || "No se pudo generar el link de pago.");
+      if (!res.ok) {
+        const msg = (data as any).error || "No se pudo generar el link de pago.";
+        // If studio has no MP token configured, fall back to manual link entry.
+        if (res.status === 400 && String(msg).toLowerCase().includes("access token")) {
+          setNotice("Este estudio no tiene Mercado Pago configurado. Pega el link manual o configura el token en Perfil del estudio > Integraciones de cobro.");
+          const manual = window.prompt("Pega el link de cobro de Mercado Pago/Nequi para esta cuota:", payment.payment_link ?? "");
+          if (manual && manual.trim()) {
+            const link = manual.trim();
+            const supabase = createClient();
+            const { error: updateError } = await supabase.from("payments").update({ payment_link: link }).eq("id", payment.id).eq("studio_id", activeStudio?.id ?? "");
+            if (updateError) throw updateError;
+            setContractPayments((current) => ({
+              ...current,
+              [contract.id]: (current[contract.id] ?? []).map((item) => item.id === payment.id ? { ...item, payment_link: link } : item),
+            }));
+            setNotice("Link de pago guardado.");
+          }
+          return;
+        }
+        throw new Error(msg);
+      }
       const link = (data as any).link as string;
       setContractPayments((current) => ({
         ...current,
         [contract.id]: (current[contract.id] ?? []).map((item) => item.id === payment.id ? { ...item, payment_link: link, payment_reference: (data as any).reference ?? item.payment_reference ?? null } : item),
       }));
       try { await navigator.clipboard.writeText(link); setNotice("Link de pago generado y copiado."); }
-      catch { setNotice("Link de pago generado."); }
+      catch { setNotice("Link de pago generado."); window.prompt("Copia el link de pago:", link); }
     } catch (cause) {
-      setError(errorMessage(cause, "No se pudo generar el link de pago."));
+      const msg = errorMessage(cause, "No se pudo generar el link de pago.");
+      setError(msg);
+      window.alert(msg);
     } finally {
       setMarkingPaymentId(null);
     }
