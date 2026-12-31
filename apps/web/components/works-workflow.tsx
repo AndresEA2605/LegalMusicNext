@@ -177,6 +177,7 @@ export function WorksWorkflow() {
   const [isrcFilter, setIsrcFilter] = useState<"" | "with_isrc" | "without_isrc">("");
   const [groupBy, setGroupBy] = useState<"status" | "signed" | "isrc" | "artist" | "none">("artist");
   const [viewMode, setViewMode] = useState<"cards" | "list">("cards");
+  const [openSectionId, setOpenSectionId] = useState<string>("");
   const [workArtistNames, setWorkArtistNames] = useState<Map<string, string[]>>(new Map());
   const [prelaunchAccessibleWorkIds, setPrelaunchAccessibleWorkIds] = useState<Set<string>>(new Set());
   const [prelaunchProgressByWork, setPrelaunchProgressByWork] = useState<Map<string, WorkPrelaunchProgress>>(new Map());
@@ -1003,24 +1004,58 @@ export function WorksWorkflow() {
           description={hasActiveFilters ? "Prueba otro nombre o limpia alguno de los filtros." : "Registra canciones, créditos y porcentajes, o sube un Excel con tu catálogo."}
           action={hasActiveFilters ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); setArtistFilter(""); setSignedFilter(""); setIsrcFilter(""); }}>Ver todas las obras</button> : canManageWorks ? <div className="works-empty-actions"><button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>⇧ Importar Excel</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar primera obra" : "Continuar borrador"}<span aria-hidden="true">＋</span></button></div> : null}
         />
-        : <div className="works-sections-stack" aria-live="polite">
-          {workSections.map((section) => (
-            <section className="works-group-section" key={section.id} aria-label={section.label}>
-              {groupBy !== "none" && (
-                <header className="works-group-header">
-                  <div className="works-group-title">
-                    <i className={`works-group-dot dot-${section.id}`} aria-hidden="true" />
-                    <h3>{section.label}</h3>
+        : (() => {
+          const sectionsToShow = groupBy === "artist" && !artistFilter && !openSectionId
+            ? []
+            : (groupBy === "artist" && !artistFilter && openSectionId)
+              ? workSections.filter((section) => section.id === openSectionId)
+              : workSections;
+          const showArtistPicker = groupBy === "artist" && !artistFilter && !openSectionId;
+          return (
+            <div className="works-sections-stack" aria-live="polite">
+              {showArtistPicker && (
+                <div className="works-artist-picker">
+                  <div className="works-artist-picker-head">
+                    <p className="eyebrow">ARTISTAS</p>
+                    <h3>Elige un artista</h3>
+                    <p>Selecciona un artista para ver solo sus obras y evitar cargar todo de una.</p>
                   </div>
-                  <span className="works-group-count">{section.items.length} {section.items.length === 1 ? "obra" : "obras"}</span>
-                </header>
+                  <div className="works-artist-picker-grid">
+                    {workSections.map((section) => (
+                      <button key={section.id} type="button" className="works-artist-pick" onClick={() => setOpenSectionId(section.id)}>
+                        <span className="works-artist-pick-name">{section.label}</span>
+                        <span className="works-artist-pick-count">{section.items.length} {section.items.length === 1 ? "obra" : "obras"}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
-              <div className={viewMode === "list" ? "works-list" : "works-grid"}>
-                {section.items.map((work) => renderWorkCard(work))}
-              </div>
-            </section>
-          ))}
-        </div>}
+
+              {groupBy === "artist" && !artistFilter && openSectionId && (
+                <div className="works-artist-picker-bar">
+                  <button type="button" className="secondary-button" onClick={() => setOpenSectionId("")}>← Ver todos los artistas</button>
+                </div>
+              )}
+
+              {sectionsToShow.map((section) => (
+                <section className="works-group-section" key={section.id} aria-label={section.label}>
+                  {groupBy !== "none" && (
+                    <header className="works-group-header">
+                      <div className="works-group-title">
+                        <i className={`works-group-dot dot-${section.id}`} aria-hidden="true" />
+                        <h3>{section.label}</h3>
+                      </div>
+                      <span className="works-group-count">{section.items.length} {section.items.length === 1 ? "obra" : "obras"}</span>
+                    </header>
+                  )}
+                  <div className={viewMode === "list" ? "works-list" : "works-grid"}>
+                    {section.items.map((work) => renderWorkCard(work))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          );
+        })()}
     </section>
 
         <AccessibleModal
