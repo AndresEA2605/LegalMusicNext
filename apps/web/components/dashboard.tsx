@@ -537,7 +537,31 @@ export function Dashboard() {
             </section>
           )}
 
-          {/* TIER 1: Foco financiero unificado (Hero) + Columna de prioridad y agenda */}
+          
+          {/* KPIs ejecutivos */}
+          <section className="dash-kpi-strip dash-kpi-strip-pro" aria-label="Indicadores clave">
+            <article className="dash-kpi-tile">
+              <div className="dash-kpi-top"><b>Por cobrar</b><small>{snapshot.upcomingPayments.length} cuotas</small></div>
+              <strong>{receivableLabel}</strong>
+              <small>{alerts.overduePayments > 0 ? `${alerts.overduePayments} vencida(s)` : "Al día"}</small>
+            </article>
+            <article className="dash-kpi-tile">
+              <div className="dash-kpi-top"><b>Por pagar</b><small>{snapshot.upcomingPayables.length} cuentas</small></div>
+              <strong>{payableLabel}</strong>
+              <small>{snapshot.accountsPayableAvailable ? "Cuentas registradas" : "Sin módulo de cuentas"}</small>
+            </article>
+            <article className="dash-kpi-tile">
+              <div className="dash-kpi-top"><b>Contratos activos</b><small>{counts?.contracts ?? 0} total</small></div>
+              <strong>{snapshot.activeContracts}</strong>
+              <small>En ejecución o firmados</small>
+            </article>
+            <article className="dash-kpi-tile">
+              <div className="dash-kpi-top"><b>Próximo evento</b><small>{snapshot.nextEvent ? formatDate(snapshot.nextEvent.eventDate) : "Agenda"}</small></div>
+              <strong style={{fontSize: snapshot.nextEvent ? 20 : undefined}}>{snapshot.nextEvent ? snapshot.nextEvent.name : "Sin eventos"}</strong>
+              <small>{snapshot.nextEvent ? (snapshot.nextEvent.venue ?? "Sin venue") : "Crea un evento para ver agenda"}</small>
+            </article>
+          </section>
+{/* TIER 1: Foco financiero unificado (Hero) + Columna de prioridad y agenda */}
           <section className="dash-hero-grid" aria-label="Resumen ejecutivo y prioridades">
             <article className="dash-card dash-hero-anchor" aria-label="Salud financiera y flujo de caja">
               <div className="dash-hero-headline">
