@@ -308,8 +308,8 @@ export function StudioBrandProfile() {
       : <>
         <div className="studio-profile-layout">
         <aside className="studio-profile-sidebar">
-        <section className="studio-brand-preview" aria-label="Vista previa del perfil del estudio">
-          <div className="studio-brand-cover" style={{ backgroundColor: form.accentColor }}>
+        <section className="studio-brand-preview" aria-label="Vista previa del perfil del estudio" style={{ borderColor: `color-mix(in srgb, ${form.primaryColor} 45%, var(--line))`, boxShadow: `0 0 0 2px color-mix(in srgb, ${form.primaryColor} 14%, transparent), 0 18px 40px color-mix(in srgb, ${form.primaryColor} 10%, transparent)` }}>
+          <div className="studio-brand-cover" style={{ backgroundColor: form.accentColor, borderBottom: `4px solid ${form.primaryColor}` }}>
             {coverPreview && <img src={coverPreview} alt="" />}
             <div className="studio-brand-cover-shade" />
             {canEdit && <div className="studio-cover-actions">

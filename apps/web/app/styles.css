@@ -8974,3 +8974,8 @@ table th, table td { padding: 14px 12px; }
   .studio-brand-avatar { width: 96px; height:96px; border-radius: 22px; margin-top: -34px; }
   .studio-profile-logo { padding: 14px; }
 }
+
+/* Studio frame color */
+.studio-brand-preview { border-width: 2px; overflow:hidden; }
+.studio-brand-preview-content { padding: 0 20px 20px; }
+.studio-brand-heading h2 { margin-top: 4px; }
