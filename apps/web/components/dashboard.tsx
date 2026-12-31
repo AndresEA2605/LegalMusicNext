@@ -541,17 +541,18 @@ export function Dashboard() {
           {/* TIER 1: Foco financiero unificado (Hero) + Columna de prioridad y agenda */}
           <section className="dash-hero-grid" aria-label="Resumen ejecutivo y prioridades">
             <article className="dash-card dash-hero-anchor" aria-label="Salud financiera y flujo de caja">
-              <div className="dash-hero-headline">
+                            <div className="dash-hero-headline">
                 <Link href="/contracts" className="dash-hero-primary-stat">
                   <div className="dash-hero-primary-meta">
                     <span className="dash-hero-label">
-                      Por cobrar · {snapshot.upcomingPayments.length === 1 ? "1 cuota" : `${snapshot.upcomingPayments.length} cuotas`}
+                      Por cobrar · {snapshot.upcomingPayments.length === 1 ? "1 cuota pendiente" : `${snapshot.upcomingPayments.length} cuotas pendientes`}
                     </span>
                     <span className={`dash-kpi-pill ${alerts.overduePayments > 0 ? "warn" : "good"}`}>
-                      {alerts.overduePayments > 0 ? `${alerts.overduePayments} vencidas` : "Ingresos al día"}
+                      {alerts.overduePayments > 0 ? `${alerts.overduePayments} vencida(s)` : "Al día"}
                     </span>
                   </div>
                   <strong className="dash-hero-amount">{receivableLabel}</strong>
+                  <small style={{color:"var(--muted)", marginTop:6, display:"block"}}>Haz clic para gestionar cobros y recordatorios</small>
                 </Link>
 
                 <div className="dash-hero-secondary-stats">
@@ -566,18 +567,18 @@ export function Dashboard() {
                   >
                     <span>Por pagar ({snapshot.upcomingPayables.length})</span>
                     <strong>{payableLabel}</strong>
-                    <small>{canManagePayables && snapshot.accountsPayableAvailable ? "＋ Agregar o revisar" : "Compromisos"}</small>
+                    <small>{canManagePayables && snapshot.accountsPayableAvailable ? "Agregar o revisar" : "Compromisos registrados"}</small>
                   </button>
 
-                  <Link href="/contracts" className="dash-hero-substat">
-                    <span>Contratos activos</span>
-                    <strong>{snapshot.activeContracts}<small className="dash-hero-inline-muted">/{counts?.contracts ?? 0}</small></strong>
-                    <small>En ejecución o firmados</small>
-                  </Link>
+                  <div className="dash-hero-substat" style={{cursor:"default"}}>
+                    <span>Resumen rápido</span>
+                    <strong style={{fontSize:18}}>{snapshot.activeContracts} contratos activos</strong>
+                    <small>{summaryValue(counts?.works)} obras · {summaryValue(counts?.people)} personas · {summaryValue(counts?.events)} eventos</small>
+                  </div>
                 </div>
               </div>
 
-              <div className="dash-recaudo-strip">
+<div className="dash-recaudo-strip">
                 <div className="dash-recaudo-top">
                   <span>Recaudo de contratos recientes</span>
                   <strong>{gaugeStats.percent}%</strong>
