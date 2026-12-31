@@ -663,18 +663,18 @@ export function Dashboard() {
                   <div className="dash-triage-title">
                     <span className={`dash-alerts-dot ${alertItems.length === 0 ? "calm" : ""}`} aria-hidden="true" />
                     <div>
-                      <h2>{alertItems.length > 0 ? "Que atender ahora" : "Estado del estudio"}</h2>
+                      <h2>{alertItems.length > 0 ? "Que atender ahora" : (snapshot.upcomingPayments.some((p) => p.status === "pending") ? "Proximos cobros" : "Estado del estudio")}</h2>
                       <p className="dash-card-sub">
                         {alertItems.length > 0
                           ? "Acciones concretas para evitar retrasos"
-                          : "Sin vencimientos ni bloqueos activos"}
+                          : (snapshot.upcomingPayments.some((p) => p.status === "pending") ? "Cuotas pendientes para dar seguimiento" : "Sin vencimientos ni bloqueos activos")}
                       </p>
                     </div>
                   </div>
-                  {alertItems.length > 0 && <Link href="/contracts" className="dash-card-link">Ir a contratos</Link>}
+                  {(alertItems.length > 0 || snapshot.upcomingPayments.some((p)=>p.status==="pending")) && <Link href="/contracts" className="dash-card-link">Ir a contratos</Link>}
                 </div>
 
-                {alertItems.length > 0 ? (
+                {alertItems.length > 0 || snapshot.upcomingPayments.some((p) => p.status === "pending") ? (
                   <ul className="dash-triage-list">
                     {snapshot.upcomingPayments.filter((p) => p.status === "overdue").slice(0, 3).map((payment) => (
                       <li key={`overdue-${payment.id}`}>
@@ -700,7 +700,19 @@ export function Dashboard() {
                         </button>
                       </li>
                     ))}
-                    {snapshot.upcomingPayments.filter((p) => p.status === "overdue").length === 0 && snapshot.upcomingPayables.filter((p) => p.status === "overdue").length === 0 && alertItems.map((item) => (
+                    {snapshot.upcomingPayments.filter((p) => p.status === "overdue").length === 0 && snapshot.upcomingPayables.filter((p) => p.status === "overdue").length === 0 && snapshot.upcomingPayments.filter((p) => p.status === "pending").slice(0, 3).map((payment) => (
+                      <li key={`next-${payment.id}`}>
+                        <Link href="/contracts" className="dash-triage-row">
+                          <span className="dash-triage-count">·</span>
+                          <span className="dash-triage-label">
+                            <span style={{display:"block", fontWeight:600}}>{payment.title}</span>
+                            <span style={{display:"block", fontSize:11, color:"var(--muted)", marginTop:2}}>{payment.concept} · Vence {formatDate(payment.dueDate)} · {formatMoney(payment.amountMinor, payment.currency)}</span>
+                          </span>
+                          <span className="dash-triage-arrow" aria-hidden="true">Gestionar</span>
+                        </Link>
+                      </li>
+                    ))}
+                    {snapshot.upcomingPayments.filter((p) => p.status === "overdue").length === 0 && snapshot.upcomingPayables.filter((p) => p.status === "overdue").length === 0 && snapshot.upcomingPayments.filter((p) => p.status === "pending").length === 0 && alertItems.map((item) => (
                       <li key={item.key}>
                         <Link href={item.href} className={`dash-triage-row ${item.severity}`}>
                           <span className="dash-triage-count">{item.count}</span>
