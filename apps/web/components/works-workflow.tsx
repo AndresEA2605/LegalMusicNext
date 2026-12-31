@@ -7,7 +7,6 @@ import { formatDate } from "../lib/formatting";
 import { parseDriveAudioLink } from "../lib/drive-audio";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { useDebouncedValue } from "../lib/use-debounced-value";
-import { useQuickCreateRequest } from "../lib/quick-create";
 import { workErrorText } from "../lib/work-error";
 import { distributeShares, fillMissingShares, shareFields, shareTotals, updateShare, validateShares, type ShareField } from "../lib/work-participant-shares";
 import { GuidedProgress } from "./guided-progress";
@@ -168,6 +167,7 @@ export function WorksWorkflow() {
   const [editing, setEditing] = useState<Work | null>(null);
   const [draft, setDraft] = useState<WorkDraft>(emptyWork);
   const [step, setStep] = useState(0);
+  const stepChangedAt = useRef(0);
   const [participants, setParticipants] = useState<ParticipantDraft[]>([]);
   const [loadingParticipants, setLoadingParticipants] = useState(false);
   const [loadingPlayWorkId, setLoadingPlayWorkId] = useState<string | null>(null);
@@ -340,38 +340,9 @@ export function WorksWorkflow() {
     if (editorOpen) void loadPeople();
   }, [editorOpen, loadPeople]);
 
-  const quickRequested = useQuickCreateRequest(canManageWorks);
-  const [quickMode, setQuickMode] = useState(false);
-
-  function startQuickCreate() {
-    setQuickMode(true);
-    setEditing(null);
-    setLoadingParticipants(false);
-    setError(null);
-    setNotice(null);
-    setDraft(emptyWork);
-    setStep(workSteps.length - 1);
-    setEditorOpen(true);
-  }
-
-  useEffect(() => {
-    if (quickRequested) startQuickCreate();
-  }, [quickRequested]);
-
-  useEffect(() => {
-    if (!quickMode || !peopleLoaded || participants.length > 0 || people.length === 0) return;
-    const first = people[0];
-    setParticipants(distributeShares([{
-      person_id: first.id,
-      roles: suggestedRoles(first.id),
-      composition_percentage: "", lyrics_percentage: "",
-      publishing_percentage: "", master_percentage: "",
-    }]));
-  }, [quickMode, peopleLoaded, people, participants.length]);
 
   function startCreate() {
     setEditing(null);
-    setQuickMode(false);
     setLoadingParticipants(false);
     setError(null);
     setNotice(null);
@@ -381,7 +352,6 @@ export function WorksWorkflow() {
   async function startEdit(work: Work) {
     if (!activeStudio) return;
     setEditing(work);
-    setQuickMode(false);
     setStep(0);
     setDraft({
       title: work.title, alternative_title: work.alternative_title ?? "",
@@ -910,7 +880,7 @@ export function WorksWorkflow() {
       <div><p className="eyebrow">CATÁLOGO MUSICAL</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Tu repertorio separado por firma, código ISRC y etapa de proceso.</p></div>
       <div className="works-heading-actions">
         {canManageWorks && <button className="secondary-button" type="button" onClick={() => { setError(null); setNotice(null); setExcelOpen(true); }}>⇧ Importar Excel</button>}
-        {canManageWorks && <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate} title="Crear obra en un paso">✦ Rápida</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button></div>}
+        {canManageWorks && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button>}
       </div>
     </div>
     <section className="workflow-panel works-panel" aria-label="Catálogo de obras">
@@ -1097,7 +1067,6 @@ export function WorksWorkflow() {
           </section>}
           {step === 3 && <div className="wizard-content">
             <h3>{editing ? "Revisa los cambios" : "Revisa antes de guardar"}</h3><p>{editing ? "Confirma para actualizar la obra." : "La obra no se creará hasta que confirmes."}</p>
-            {quickMode && <div className="quick-mode-banner"><span>✦ <b>Creación rápida:</b> ya prellenamos el reparto al 100 %. Escribe el título, ajusta lo que quieras y confirma.</span><button className="text-button" type="button" onClick={() => setStep(0)}>Completar todos los detalles</button></div>}
             <div className="wizard-review">
               <section><div><h4>Identidad</h4><button type="button" className="text-button" onClick={() => editSection(0)}>Editar</button></div><p><b>{draft.title}</b>{draft.alternative_title ? ` · ${draft.alternative_title}` : ""}</p><p>{draft.work_type || "Tipo sin definir"} · {draft.genre || "Género sin definir"} · {draft.status}</p></section>
               <section><div><h4>Detalles</h4><button type="button" className="text-button" onClick={() => editSection(1)}>Editar</button></div><p>{draft.isrc ? `ISRC ${draft.isrc}` : "Sin ISRC"} · {draft.iswc ? `ISWC ${draft.iswc}` : "Sin ISWC"}</p><p>{draft.release_date || "Sin fecha de lanzamiento"} · {draft.language || "Idioma sin definir"}</p>{draft.description && <p>{draft.description}</p>}{draft.notes && <p>{draft.notes}</p>}</section>

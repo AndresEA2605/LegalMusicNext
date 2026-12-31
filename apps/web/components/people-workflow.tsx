@@ -5,7 +5,6 @@ import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { useDebouncedValue } from "../lib/use-debounced-value";
-import { useQuickCreateRequest } from "../lib/quick-create";
 import { GuidedProgress } from "./guided-progress";
 import { RoleChoices, SelectOrCustom } from "./form-choice-fields";
 import { LoadingState } from "./loading-state";
@@ -242,11 +241,10 @@ export function PeopleWorkflow() {
   const [phoneCallingCode, setPhoneCallingCode] = useState("+57");
   const [whatsappCallingCode, setWhatsappCallingCode] = useState("+57");
   const [step, setStep] = useState(0);
-  const [quickMode, setQuickMode] = useState(false);
+  const stepChangedAt = useRef(0);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Person | null>(null);
   const workflowDraft = { draft, step };
-  const quickRequested = useQuickCreateRequest(canManagePeople);
   const { warning: draftWarning, clear: clearDraft } = useWorkflowDraft({
     key: activeStudio && userId && !editing ? `legalmusic-wizard-v1:people:${userId}:${activeStudio.id}` : null,
     value: workflowDraft,
@@ -324,7 +322,6 @@ export function PeopleWorkflow() {
 
   function startCreate() {
     setEditing(null);
-    setQuickMode(false);
     setPhoneCallingCode("+57");
     setWhatsappCallingCode("+57");
     setDraft(emptyDraft);
@@ -334,25 +331,8 @@ export function PeopleWorkflow() {
     setEditorOpen(true);
   }
 
-  function startQuickCreate() {
-    setEditing(null);
-    setQuickMode(true);
-    setPhoneCallingCode("+57");
-    setWhatsappCallingCode("+57");
-    setDraft({ ...emptyDraft, person_type: "artista", roles: ["interprete"] });
-    setStep(0);
-    setError(null);
-    setNotice(null);
-    setEditorOpen(true);
-  }
-
-  useEffect(() => {
-    if (quickRequested) startQuickCreate();
-  }, [quickRequested]);
-
   function startEdit(person: Person) {
     setEditing(person);
-    setQuickMode(false);
     setStep(0);
     setDraft({
       display_name: person.display_name,
@@ -389,28 +369,24 @@ export function PeopleWorkflow() {
 
   async function savePerson(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (quickMode && !editing) {
-      const stepError = validateStep(0);
-      if (stepError) {
-        setError(stepError);
-        return;
-      }
-    } else if (step < personSteps.length - 1) {
+    if (step === personSteps.length - 1 && Date.now() - stepChangedAt.current < 500) return;
+    if (step < personSteps.length - 1) {
       const stepError = validateStep(step);
       if (stepError) {
         setError(stepError);
         return;
       }
       setError(null);
+      stepChangedAt.current = Date.now();
       setStep((current) => current + 1);
       return;
-    } else {
-      const invalidStep = [0, 1].find((index) => validateStep(index) !== null);
-      if (invalidStep !== undefined) {
-        setStep(invalidStep);
-        setError(validateStep(invalidStep));
-        return;
-      }
+    }
+    const invalidStep = [0, 1].find((index) => validateStep(index) !== null);
+    if (invalidStep !== undefined) {
+      stepChangedAt.current = Date.now();
+      setStep(invalidStep);
+      setError(validateStep(invalidStep));
+      return;
     }
     if (!activeStudio || !userId) return;
     setBusy(true);
@@ -670,7 +646,7 @@ export function PeopleWorkflow() {
             <span aria-hidden="true">⇧</span> Extraer desde Excel
           </button>
         )}
-        {canManagePeople && <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate} title="Crear persona en un paso">✦ Rápida</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button></div>}
+        {canManagePeople && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>}
       </div>
     </div>
     {!loading && !error && (
@@ -716,7 +692,7 @@ export function PeopleWorkflow() {
           icon="◉"
           title={hasFilters ? "No hay coincidencias" : "Tu directorio empieza aquí"}
           description={hasFilters ? "Prueba con otro nombre, rol o tipo de contacto." : "Agrega contactos para vincularlos con obras y contratos."}
-          action={!hasFilters && canManagePeople ? <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate}>✦ Persona rápida</button><button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar la primera persona" : "Continuar borrador"}</button></div> : undefined}
+          action={!hasFilters && canManagePeople ? <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar la primera persona" : "Continuar borrador"}</button> : undefined}
         />
         : view === "list" ? <div className="record-list people-roster-list" aria-live="polite">{people.map(renderPersonRow)}</div>
         : groupedByName ? <div className="roster-groups" aria-live="polite">{groups.map(([letter, group]) => <section className="roster-group" key={letter} aria-label={`Contactos con ${letter}`}>
@@ -734,26 +710,16 @@ export function PeopleWorkflow() {
       dialogClassName="workflow-editor people-editor"
       labelledBy="person-editor-title"
     >
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : quickMode ? "PERSONA RÁPIDA" : "NUEVA PERSONA"}</p><h2 id="person-editor-title">{editing ? "Editar persona" : quickMode ? "Agregar persona en un paso" : "Agregar persona"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
-        {!quickMode && <GuidedProgress steps={personSteps} currentStep={step} onSelectStep={editSection} descriptions={personStepDescriptions} allowFutureSteps />}
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR REGISTRO" : "NUEVA PERSONA"}</p><h2 id="person-editor-title">{editing ? "Editar persona" : "Agregar persona"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
+        <GuidedProgress steps={personSteps} currentStep={step} onSelectStep={editSection} descriptions={personStepDescriptions} allowFutureSteps />
         <form className="editor-form" onSubmit={(event) => void savePerson(event)}>
           {step === 0 && <div className="wizard-content">
-            {!editing && quickMode ? <div className="quick-mode-banner"><span>✦ <b>Creación rápida:</b> nombre y rol son suficientes. Podrás completar contacto y datos legales después.</span><button className="text-button" type="button" onClick={() => setQuickMode(false)}>Usar asistente completo</button></div> : !editing && <><h3>¿A quién vas a agregar?</h3><p>Solo el nombre es obligatorio; el resto te ayuda a clasificarlo en contratos y obras.</p></>}
+            {!editing && <><h3>¿A quién vas a agregar?</h3><p>Solo el nombre es obligatorio; el resto te ayuda a clasificarlo en contratos y obras.</p></>}
             <div className="editor-grid">
               <label className="field-wide">Nombre o razón social *<input required maxLength={180} value={draft.display_name} onChange={(event) => updateDraft("display_name", event.target.value)} placeholder="Ej. María Gómez o Sello Norte SAS" /></label>
               <PersonTypeChoices value={draft.person_type} onChange={(value) => updateDraft("person_type", value)} />
               <RoleChoices label="Roles" options={personRoles} value={draft.roles} onChange={(roles) => updateDraft("roles", roles)} />
-              {quickMode && !editing ? <>
-                <label>Correo electrónico<input type="email" maxLength={320} autoComplete="email" value={draft.email ?? ""} onChange={(event) => updateDraft("email", event.target.value)} placeholder="opcional" /></label>
-                <label>Teléfono
-                  <span className="phone-input-row">
-                    <select aria-label="Indicativo telefónico" value={phoneCallingCode} onChange={(event) => { const local = nationalNumber(draft.phone, phoneCallingCode); setPhoneCallingCode(event.target.value); updateDraft("phone", internationalNumber(event.target.value, local)); }}>
-                      {callingCodeOptions.map((code) => <option value={code} key={code}>{callingCodeLabel(code)}</option>)}
-                    </select>
-                    <input type="tel" inputMode="tel" autoComplete="tel-national" maxLength={24} placeholder="300 123 4567" value={nationalNumber(draft.phone, phoneCallingCode)} onChange={(event) => updateDraft("phone", internationalNumber(phoneCallingCode, event.target.value))} />
-                  </span>
-                </label>
-              </> : <label className="field-wide">Empresa o banda<input maxLength={180} value={draft.company_name ?? ""} onChange={(event) => updateDraft("company_name", event.target.value)} /></label>}
+              <label className="field-wide">Empresa o banda<input maxLength={180} value={draft.company_name ?? ""} onChange={(event) => updateDraft("company_name", event.target.value)} /></label>
             </div>
           </div>}
           {step === 1 && <div className="wizard-content">
@@ -845,13 +811,7 @@ export function PeopleWorkflow() {
             </div>
           </div>}
           <InlineNotice>{error}</InlineNotice>
-          {quickMode && !editing ? (
-            <div className="editor-footer wizard-footer">
-              <button className="secondary-button" type="button" disabled={busy} onClick={() => setEditorOpen(false)}>Cancelar</button>
-              <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar persona"} <span aria-hidden="true">›</span></button>
-            </div>
-          ) : (
-            <WizardFooter
+          <WizardFooter
               step={step}
               totalSteps={personSteps.length}
               busy={busy}
@@ -861,7 +821,6 @@ export function PeopleWorkflow() {
               submitLabel={editing ? "Guardar cambios" : "Sí, agregar persona"}
               saveDraftLabel={editing ? "Cerrar" : "Guardar borrador y salir"}
             />
-          )}
           <InlineNotice tone="hint">{draftWarning && !editing ? draftWarning : null}</InlineNotice>
         </form>
     </AccessibleModal>

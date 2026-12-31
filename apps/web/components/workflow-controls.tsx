@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { quickCreateTargets } from "../lib/quick-create";
 
 export type ToolbarFilter = {
   label: string;
@@ -268,57 +267,3 @@ export function FilterPills<T extends string>({
   );
 }
 
-/** Global topbar launcher that jumps straight into each module's fast path. */
-export function QuickCreateMenu({ collaborator = false }: Readonly<{ collaborator?: boolean }>) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
-  const targets = collaborator ? [quickCreateTargets[1]] : quickCreateTargets;
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    const onPointerDown = (event: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("mousedown", onPointerDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("mousedown", onPointerDown);
-    };
-  }, [open]);
-
-  return (
-    <div className="quick-create-wrap" ref={wrapRef}>
-      <button
-        className="primary-button quick-create-trigger"
-        type="button"
-        aria-expanded={open}
-        aria-haspopup="menu"
-        onClick={() => setOpen((current) => !current)}
-      >
-        <span aria-hidden="true">＋</span> Crear
-      </button>
-      {open && (
-        <div className="quick-create-popover" role="menu" aria-label="Creación rápida">
-          <p className="eyebrow">CREACIÓN RÁPIDA</p>
-          {targets.map((target) => (
-            <Link
-              key={target.kind}
-              href={target.href}
-              role="menuitem"
-              className="quick-create-option"
-              onClick={() => setOpen(false)}
-            >
-              <span className="quick-create-icon" aria-hidden="true">{target.icon}</span>
-              <span><b>{target.label}</b><small>{target.hint}</small></span>
-              <span aria-hidden="true">›</span>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}

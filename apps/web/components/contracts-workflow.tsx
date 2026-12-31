@@ -10,7 +10,6 @@ import { createContractPdf } from "../lib/contract-pdf";
 import { whatsappProvider } from "../lib/integrations/messaging";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { useDebouncedValue } from "../lib/use-debounced-value";
-import { useQuickCreateRequest } from "../lib/quick-create";
 import { GuidedProgress } from "./guided-progress";
 import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
@@ -230,6 +229,7 @@ export function ContractsWorkflow() {
   const [hasMore, setHasMore] = useState(false);
   const loadRequestId = useRef(0);
   const loadAbort = useRef<AbortController | null>(null);
+  const stepChangedAt = useRef(0);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [statusFilter, setStatusFilter] = useState("");
@@ -242,7 +242,6 @@ export function ContractsWorkflow() {
   const [draft, setDraft] = useState<ContractDraft>(emptyDraft);
   const [step, setStep] = useState(0);
   const [quickStart, setQuickStart] = useState<"template" | "repeat" | null>(null);
-  const [quickMode, setQuickMode] = useState(false);
   const [repeatAfterSave, setRepeatAfterSave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [statusDraft, setStatusDraft] = useState<{ contractId: string; status: string } | null>(null);
@@ -266,7 +265,6 @@ export function ContractsWorkflow() {
     isValid: isContractWorkflowDraft,
     isEmpty: isEmptyContractDraft,
   });
-  const quickRequested = useQuickCreateRequest(canUpdateContracts);
   const structureStorageKey = userId && activeStudio
     ? `legalmusic-contract-structure-v1:${userId}:${activeStudio.id}`
     : null;
@@ -377,40 +375,12 @@ export function ContractsWorkflow() {
 
   function startCreate() {
     setEditing(null);
-    setQuickMode(false);
     setQuickStart(null);
     setRepeatAfterSave(false);
     setError(null);
     setNotice(null);
     setEditorOpen(true);
   }
-
-  function startQuickCreate() {
-    const today = new Date().toISOString().slice(0, 10);
-    const nextYear = new Date();
-    nextYear.setFullYear(nextYear.getFullYear() + 1);
-    setEditing(null);
-    setQuickMode(true);
-    setQuickStart(null);
-    setRepeatAfterSave(false);
-    setError(null);
-    setNotice(null);
-    setDraft({
-      ...emptyDraft,
-      contract_type: "production",
-      currency: "COP",
-      start_date: today,
-      end_date: nextYear.toISOString().slice(0, 10),
-      payment_frequency: "mensual",
-      first_payment_date: today,
-    });
-    setStep(stepTitles.length - 1);
-    setEditorOpen(true);
-  }
-
-  useEffect(() => {
-    if (quickRequested) startQuickCreate();
-  }, [quickRequested]);
 
   function closeEditor() {
     setEditorOpen(false);
@@ -419,7 +389,6 @@ export function ContractsWorkflow() {
 
   function startEdit(contract: Contract) {
     setEditing(contract);
-    setQuickMode(false);
     setQuickStart(null);
     setRepeatAfterSave(false);
     setDraft({
@@ -870,7 +839,7 @@ export function ContractsWorkflow() {
   return <div className="contracts-workflow">
     <div className="welcome-row">
       <div><p className="eyebrow">ACUERDOS DEL ESTUDIO</p><h1>Contratos<span className="period">.</span></h1><p className="subheading">Acuerdos, vigencias, cuotas y documentos en un solo lugar.</p></div>
-      {canUpdateContracts && <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate} title="Crear contrato en un paso">✦ Rápido</button><button className="primary-button" type="button" onClick={startCreate}>Nuevo contrato <span aria-hidden="true">＋</span></button></div>}
+      {canUpdateContracts && <button className="primary-button" type="button" onClick={startCreate}>Nuevo contrato <span aria-hidden="true">＋</span></button>}
     </div>
 
     <section className="workflow-panel contracts-panel" aria-label="Portafolio de contratos">
@@ -903,7 +872,7 @@ export function ContractsWorkflow() {
           eyebrow={debouncedSearch || statusFilter ? "SIN RESULTADOS" : "PORTAFOLIO VACÍO"}
           title={debouncedSearch || statusFilter ? "No encontramos ese contrato" : "Empieza con tu primer acuerdo"}
           description={debouncedSearch || statusFilter ? "Prueba otro nombre o limpia los filtros para volver a ver todos tus contratos." : "Registra la contraparte, el alcance y las condiciones de pago. Podrás revisar las cuotas desde cada contrato."}
-          action={debouncedSearch || statusFilter ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); }}>Ver todos los contratos</button> : canUpdateContracts ? <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate}>✦ Contrato rápido</button><button className="primary-button" type="button" onClick={startCreate}>Crear primer contrato <span aria-hidden="true">＋</span></button></div> : null}
+          action={debouncedSearch || statusFilter ? <button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatusFilter(""); }}>Ver todos los contratos</button> : canUpdateContracts ? <button className="primary-button" type="button" onClick={startCreate}>Crear primer contrato <span aria-hidden="true">＋</span></button> : null}
         />
         : <div className="contracts-grid" aria-live="polite">{contracts.map((contract) => {
           const payments = contractPayments[contract.id];
@@ -1010,14 +979,14 @@ export function ContractsWorkflow() {
       dialogClassName="workflow-editor workflow-editor-wide"
       labelledBy="contract-editor-title"
     >
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR CONTRATO" : quickMode ? "CONTRATO RÁPIDO" : "NUEVO CONTRATO"}</p><h2 id="contract-editor-title">{editing ? `Editar: ${stepTitles[step]}` : quickMode ? "Crea tu contrato en un paso" : stepTitles[step]}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={closeEditor}>×</button></div>
-        {!quickMode && <GuidedProgress
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR CONTRATO" : "NUEVO CONTRATO"}</p><h2 id="contract-editor-title">{editing ? `Editar: ${stepTitles[step]}` : stepTitles[step]}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={closeEditor}>×</button></div>
+        <GuidedProgress
           steps={stepTitles}
           currentStep={step}
           onSelectStep={editSection}
           allowFutureSteps={Boolean(editing)}
           descriptions={stepDescriptions}
-        />}
+        />
         <form className="editor-form" onSubmit={(event) => void saveContract(event)}>
           {step === 0 && <div key={step} className="wizard-content">
             <h3>¿Qué acuerdo vas a registrar?</h3>
@@ -1107,24 +1076,6 @@ export function ContractsWorkflow() {
           </div>}
 
           {step === 3 && <div key={step} className="wizard-content">
-            {!editing && quickMode ? <>
-              <div className="quick-mode-banner"><span>✦ <b>Creación rápida:</b> las fechas y cuotas ya están calculadas. Completa nombre, valor y plan, y confirma.</span><button className="text-button" type="button" onClick={() => { setQuickMode(false); setStep(0); }}>Usar asistente completo</button></div>
-              <div className="editor-grid">
-                <label className="field-wide">Nombre del proyecto *<input required maxLength={240} value={draft.title} onChange={(event) => updateDraft("title", event.target.value)} placeholder="Ej. Producción EP Noche" /></label>
-                <label>Contraparte<select value={draft.person_id ?? ""} onChange={(event) => updateDraft("person_id", event.target.value || null)}><option value="">Sin contraparte</option>{people.map((person) => <option value={person.id} key={person.id}>{person.display_name}</option>)}</select></label>
-                <label>Valor total *<input required type="number" min="0" step="0.01" value={draft.amount} onChange={(event) => updateDraft("amount", event.target.value)} placeholder="0" /></label>
-                <label>Moneda<select value={draft.currency} onChange={(event) => updateDraft("currency", event.target.value)}><option value="COP">COP</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="MXN">MXN</option><option value="ARS">ARS</option><option value="CLP">CLP</option><option value="PEN">PEN</option></select></label>
-                <label>Inicio<input type="date" value={draft.start_date ?? ""} onChange={(event) => updateDraft("start_date", event.target.value)} /></label>
-                <label>Vigencia hasta<input type="date" min={draft.start_date || undefined} value={draft.end_date ?? ""} onChange={(event) => updateDraft("end_date", event.target.value)} /></label>
-              </div>
-              <ChoiceCards label="Plan de cobro" options={quickPaymentPlans} value={draft.payment_frequency} onChange={(value) => updateDraft("payment_frequency", value as PaymentFrequency)} />
-              {paymentPreview.error && <InlineNotice>{paymentPreview.error}</InlineNotice>}
-              {paymentPreview.schedule && <div className="schedule-preview"><div className="schedule-preview-heading"><b>{paymentPreview.schedule.payments.length} {paymentPreview.schedule.payments.length === 1 ? "cuota" : "cuotas"} generadas</b><span>Total {formatOptionalMoney(draft.amount)}</span></div>
-                {paymentPreview.schedule.payments.slice(0, 4).map((payment) => <div className="schedule-preview-row" key={`${payment.due_date}-${payment.concept}`}><span>{payment.concept} · {payment.due_date}</span><b>{formatMoney(payment.amount_minor, draft.currency, 2)}</b></div>)}
-                {paymentPreview.schedule.payments.length > 4 && <small>y {paymentPreview.schedule.payments.length - 4} cuotas más</small>}
-              </div>}
-              <p className="inline-hint">Tipo: {contractTypes.find(([value]) => value === draft.contract_type)?.[1] ?? draft.contract_type}. El alcance y los vencimientos se pueden ajustar después de guardar.</p>
-            </> : <>
             <h3>Revisa y confirma el contrato</h3><p>Verifica cada sección antes de guardar. Haz clic en Editar para volver directo a ese paso.</p>
             <div className="wizard-review">
               <section>
@@ -1148,7 +1099,6 @@ export function ContractsWorkflow() {
               </section>
             </div>
             {!editing && <label className="repeat-option"><input type="checkbox" checked={repeatAfterSave} onChange={(event) => setRepeatAfterSave(event.target.checked)} /><span>Al terminar, crear otro parecido<br /><small>Se conserva la estructura; revisarás los datos del nuevo proyecto.</small></span></label>}
-            </>}
           </div>}
 
           {editorOpen && <InlineNotice tone="success">{notice}</InlineNotice>}

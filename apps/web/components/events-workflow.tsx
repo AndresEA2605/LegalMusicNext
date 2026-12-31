@@ -6,7 +6,6 @@ import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { downloadCalendarEvent, icsCalendarProvider } from "../lib/integrations/calendar";
 import { whatsappProvider } from "../lib/integrations/messaging";
-import { useQuickCreateRequest } from "../lib/quick-create";
 import { EventRiderEditor, type EventRider } from "./event-rider-editor";
 import { GuidedProgress } from "./guided-progress";
 import { LoadingState } from "./loading-state";
@@ -81,11 +80,10 @@ export function EventsWorkflow() {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(emptyDraft);
   const [step, setStep] = useState(0);
-  const [quickMode, setQuickMode] = useState(false);
+  const stepChangedAt = useRef(0);
   const [messageEvent, setMessageEvent] = useState<EventRecord | null>(null);
   const [messageDraft, setMessageDraft] = useState("");
   const workflowDraft = { draft, step };
-  const quickRequested = useQuickCreateRequest(canWriteEvents);
   const { warning: draftWarning, clear: clearDraft } = useWorkflowDraft({
     key: activeStudio && userId && !editing ? `legalmusic-wizard-v1:events:${userId}:${activeStudio.id}` : null,
     value: workflowDraft,
@@ -205,29 +203,13 @@ export function EventsWorkflow() {
 
   function startCreate() {
     setEditing(null);
-    setQuickMode(false);
     setError(null);
     setNotice(null);
     setEditorOpen(true);
   }
-
-  function startQuickCreate() {
-    setEditing(null);
-    setQuickMode(true);
-    setError(null);
-    setNotice(null);
-    setDraft({ ...emptyDraft, event_date: localDateKey() });
-    setStep(0);
-    setEditorOpen(true);
-  }
-
-  useEffect(() => {
-    if (quickRequested) startQuickCreate();
-  }, [quickRequested]);
 
   function startEdit(event: EventRecord) {
     setEditing(event);
-    setQuickMode(false);
     setDraft({
       name: event.name,
       venue: event.venue ?? "",
@@ -281,7 +263,7 @@ export function EventsWorkflow() {
 
   async function saveEvent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (quickMode && !editing) {
+    if (false && !editing) {
       const stepError = validateStep(0);
       if (stepError) {
         setError(stepError);
@@ -436,7 +418,6 @@ export function EventsWorkflow() {
         <p className="subheading">Tu agenda, el equipo y la producci&oacute;n de cada fecha en un solo lugar.</p>
       </div>
       {canWriteEvents && <div className="quick-action-group">
-        <button className="secondary-button" type="button" onClick={startQuickCreate} title="Crear evento en un paso">✦ Rápido</button>
         <button className="primary-button events-create-button" type="button" onClick={startCreate}>
           <span className="events-create-icon" aria-hidden="true">+</span>
           <span>{editing || isEmptyEventDraft(workflowDraft) ? "Agregar evento" : "Continuar borrador"}</span>
@@ -499,7 +480,7 @@ export function EventsWorkflow() {
             <p className="eyebrow">{dateScope === "upcoming" ? "TU PR\u00d3XIMA FECHA EMPIEZA AQU\u00cd" : "SIN EVENTOS ANTERIORES"}</p>
             <h2>{dateScope === "upcoming" ? "Organiza el pr\u00f3ximo evento del estudio" : "El historial aparecer\u00e1 aqu\u00ed"}</h2>
             <p>{dateScope === "upcoming" ? "Guarda fecha, lugar, contacto y requerimientos t\u00e9cnicos. El equipo tendr\u00e1 todo preparado." : "Cuando termine un evento, podr\u00e1s encontrarlo en este historial."}</p>
-            {dateScope === "upcoming" && canWriteEvents && <div className="quick-action-group"><button className="secondary-button" type="button" onClick={startQuickCreate}>✦ Evento rápido</button><button className="primary-button" type="button" onClick={startCreate}>Crear primer evento <span aria-hidden="true">+</span></button></div>}
+            {dateScope === "upcoming" && canWriteEvents && <button className="primary-button" type="button" onClick={startCreate}>Crear primer evento <span aria-hidden="true">+</span></button>}
           </div>
           : filteredEvents.length === 0 ? <div className="events-filter-empty"><b>No hay eventos que coincidan.</b><span>Prueba otro texto o cambia el filtro.</span><button type="button" className="text-button" onClick={() => { setSearch(""); setViewFilter("all"); }}>Limpiar b&uacute;squeda y filtros</button></div>
             : <div className="events-grid" aria-live="polite">{filteredEvents.map((event) => {
@@ -554,38 +535,31 @@ export function EventsWorkflow() {
       dialogClassName="workflow-editor"
       labelledBy="event-editor-title"
     >
-        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR EVENTO" : quickMode ? "EVENTO RÁPIDO" : "NUEVO EVENTO"}</p><h2 id="event-editor-title">{editing ? "Editar evento" : quickMode ? "Agendar en un paso" : "Agregar evento"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
-        {!quickMode && <GuidedProgress steps={eventSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} descriptions={eventStepDescriptions} />}
+        <div className="editor-heading"><div><p className="eyebrow">{editing ? "EDITAR EVENTO" : "NUEVO EVENTO"}</p><h2 id="event-editor-title">{editing ? "Editar evento" : "Agregar evento"}</h2></div><button className="close-button" type="button" aria-label="Cerrar" disabled={busy} onClick={() => setEditorOpen(false)}>×</button></div>
+        <GuidedProgress steps={eventSteps} currentStep={step} onSelectStep={editSection} allowFutureSteps={Boolean(editing)} descriptions={eventStepDescriptions} />
         <form className="editor-form" onSubmit={(event) => void saveEvent(event)}>
           {step === 0 && <div className="wizard-content">
-            {!editing && quickMode ? <div className="quick-mode-banner"><span>✦ <b>Creación rápida:</b> nombre y fecha bastan. El lugar y el rider se pueden completar después.</span><button className="text-button" type="button" onClick={() => { setQuickMode(false); setStep(0); }}>Usar asistente completo</button></div> : <><h3>¿Qué evento vas a agendar?</h3><p>Indica el nombre y la fecha. La hora se puede completar después.</p></>}
+            <><h3>¿Qué evento vas a agendar?</h3><p>Indica el nombre y la fecha. La hora se puede completar después.</p></>
             <div className="editor-grid">
               <label className="field-wide">Nombre del evento *<input required maxLength={240} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Ej. Showcase de lanzamiento" /></label>
               <label>Fecha<input type="date" required value={draft.event_date} onChange={(event) => setDraft({ ...draft, event_date: event.target.value })} /></label>
               <label>Hora<input type="time" value={draft.show_time} onChange={(event) => setDraft({ ...draft, show_time: event.target.value })} /></label>
-              {quickMode && !editing && <label className="field-wide">Lugar<input maxLength={240} value={draft.venue} onChange={(event) => setDraft({ ...draft, venue: event.target.value })} placeholder="Opcional" /></label>}
+
             </div>
           </div>}
-          {!quickMode && step === 1 && <div className="wizard-content"><h3>¿Dónde y con quién?</h3><p>El lugar, contacto y notas son opcionales.</p><div className="editor-grid">
+          {step === 1 && <div className="wizard-content"><h3>¿Dónde y con quién?</h3><p>El lugar, contacto y notas son opcionales.</p><div className="editor-grid">
             <label className="field-wide">Lugar<input maxLength={240} value={draft.venue} onChange={(event) => setDraft({ ...draft, venue: event.target.value })} /></label>
             <label className="field-wide">Contacto<select value={draft.person_id} onChange={(event) => setDraft({ ...draft, person_id: event.target.value })}><option value="">Sin contacto</option>{people.map((person) => <option value={person.id} key={person.id}>{person.display_name}</option>)}</select></label>
             <label className="field-wide">Notas<textarea rows={3} maxLength={4000} value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} /></label>
           </div></div>}
-          {!quickMode && step === 2 && <div className="wizard-content"><h3>{editing ? "Revisa los cambios" : "Revisa antes de guardar"}</h3><p>{editing ? "Los cambios se aplicarán al evento al confirmar." : "El evento no se creará hasta que confirmes."}</p><div className="wizard-review">
+          {step === 2 && <div className="wizard-content"><h3>{editing ? "Revisa los cambios" : "Revisa antes de guardar"}</h3><p>{editing ? "Los cambios se aplicarán al evento al confirmar." : "El evento no se creará hasta que confirmes."}</p><div className="wizard-review">
             <section><div><h4>Fecha y evento</h4><button type="button" className="text-button" onClick={() => editSection(0)}>Editar</button></div><p><b>{draft.name}</b></p><p>{draft.event_date}{draft.show_time ? ` · ${draft.show_time}` : " · Hora por confirmar"}</p></section>
             <section><div><h4>Lugar y contacto</h4><button type="button" className="text-button" onClick={() => editSection(1)}>Editar</button></div><p>{draft.venue || "Lugar por confirmar"} · {people.find((person) => person.id === draft.person_id)?.display_name ?? "Sin contacto vinculado"}</p>{draft.notes && <p>{draft.notes}</p>}</section>
           </div></div>}
-          {quickMode && !editing && <div className="wizard-content"><p className="inline-hint">Se guardará con la fecha indicada. Podrás agregar contacto, notas y rider desde la tarjeta del evento.</p></div>}
+
           <InlineNotice>{error}</InlineNotice>
           <InlineNotice tone="hint">{draftWarning && !editing ? draftWarning : null}</InlineNotice>
-          {quickMode && !editing ? (
-            <div className="editor-footer wizard-footer">
-              <button className="secondary-button" type="button" disabled={busy} onClick={() => setEditorOpen(false)}>Cancelar</button>
-              <button className="primary-button" type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar evento"} <span aria-hidden="true">›</span></button>
-            </div>
-          ) : (
-            <WizardFooter step={step} totalSteps={eventSteps.length} busy={busy} onBack={() => { setError(null); setStep((current) => current - 1); }} onSaveDraft={() => setEditorOpen(false)} nextIsSubmit submitLabel={editing ? "Sí, guardar cambios" : "Sí, agregar evento"} />
-          )}
+          <WizardFooter step={step} totalSteps={eventSteps.length} busy={busy} onBack={() => { setError(null); setStep((current) => current - 1); }} onSaveDraft={() => setEditorOpen(false)} nextIsSubmit submitLabel={editing ? "Sí, guardar cambios" : "Sí, agregar evento"} />
         </form>
     </AccessibleModal>
 
