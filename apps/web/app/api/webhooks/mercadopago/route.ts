@@ -11,10 +11,16 @@ function getAdminClient() {
   return createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-export async function POST(request: NextRequest) {
-  const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
-  if (!accessToken) return NextResponse.json({ error: "MERCADOPAGO_ACCESS_TOKEN no configurado" }, { status: 500 });
+async function fetchMpPayment(paymentId: string, token: string) {
+  const res = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(paymentId))}`, {
+    headers: { "Authorization": `Bearer ${token}` },
+    cache: "no-store",
+  });
+  const data = await res.json().catch(() => null) as any;
+  return { ok: res.ok, data };
+}
 
+export async function POST(request: NextRequest) {
   let body: any = {};
   try { body = await request.json(); } catch { /* ignore */ }
 
@@ -24,15 +30,27 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, ignored: true });
   }
 
-  // Verify by fetching the payment directly from Mercado Pago (source of truth).
-  const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(paymentId))}`, {
-    headers: { "Authorization": `Bearer ${accessToken}` },
-    cache: "no-store",
-  });
-  const mp = await mpRes.json().catch(() => null) as any;
-  if (!mpRes.ok || !mp) {
-    return NextResponse.json({ error: "No se pudo verificar el pago en Mercado Pago" }, { status: 502 });
+  const admin = getAdminClient();
+  if (!admin) {
+    return NextResponse.json({ error: "Falta SUPABASE_SERVICE_ROLE_KEY para conciliar pagos automáticamente." }, { status: 500 });
   }
+
+  // Try global token first, then per-studio tokens (multi-tenant).
+  const tokens: string[] = [];
+  const global = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  if (global) tokens.push(global);
+  const { data: integrations } = await admin.from("studio_integrations").select("config").eq("provider", "mercadopago");
+  for (const row of (integrations ?? []) as Array<{ config?: Record<string, unknown> }>) {
+    const t = typeof row.config?.access_token === "string" ? row.config.access_token.trim() : "";
+    if (t && !tokens.includes(t)) tokens.push(t);
+  }
+
+  let mp: any = null;
+  for (const token of tokens) {
+    const r = await fetchMpPayment(String(paymentId), token);
+    if (r.ok && r.data) { mp = r.data; break; }
+  }
+  if (!mp) return NextResponse.json({ error: "No se pudo verificar el pago en Mercado Pago" }, { status: 502 });
 
   const externalRef = String(mp.external_reference ?? "");
   if (!externalRef.startsWith("payment:")) {
@@ -40,15 +58,8 @@ export async function POST(request: NextRequest) {
   }
   const localPaymentId = externalRef.slice("payment:".length);
   const status = String(mp.status ?? "");
-
   if (status !== "approved") {
     return NextResponse.json({ ok: true, ignored: true, status });
-  }
-
-  // Update using service role (webhook has no user session). Fall back to anon+RPC-less direct update is not possible.
-  const admin = getAdminClient();
-  if (!admin) {
-    return NextResponse.json({ error: "Falta SUPABASE_SERVICE_ROLE_KEY para conciliar pagos automáticamente." }, { status: 500 });
   }
 
   const { error } = await admin.from("payments")

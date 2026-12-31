@@ -912,6 +912,19 @@ export function ContractsWorkflow() {
     }
   }
 
+  async function saveManualPaymentLink(contract: Contract, payment: ContractPaymentRow) {
+    const current = payment.payment_link ?? "";
+    const next = window.prompt("Pega el link de pago para esta cuota (Mercado Pago, Wompi, Nequi, transferencia, etc.). Deja vacío para quitarlo.", current);
+    if (next === null) return;
+    const link = next.trim() || null;
+    setError(null);
+    const supabase = createClient();
+    const { error: updateError } = await supabase.from("payments").update({ payment_link: link, payment_reference: link ? (payment.payment_reference ?? null) : null }).eq("id", payment.id).eq("studio_id", activeStudio?.id ?? "");
+    if (updateError) { setError(errorMessage(updateError, "No se pudo guardar el link de pago.")); return; }
+    setContractPayments((prev) => ({ ...prev, [contract.id]: (prev[contract.id] ?? []).map((item) => item.id === payment.id ? { ...item, payment_link: link } : item) }));
+    setNotice(link ? "Link de pago guardado." : "Link de pago eliminado.");
+  }
+
   async function generatePaymentLink(contract: Contract, payment: ContractPaymentRow) {
     setMarkingPaymentId(payment.id);
     setError(null);
@@ -1103,6 +1116,7 @@ export function ContractsWorkflow() {
                             {payment.payment_link
                               ? <button type="button" className="secondary-button" onClick={() => { void navigator.clipboard.writeText(payment.payment_link!); setNotice("Link de pago copiado."); }}>Copiar link de pago</button>
                               : <button type="button" className="secondary-button" disabled={markingPaymentId === payment.id} onClick={() => void generatePaymentLink(contract, payment)}>Generar link de pago</button>}
+                            <button type="button" className="text-button" onClick={() => void saveManualPaymentLink(contract, payment)}>{payment.payment_link ? "Cambiar link" : "Pegar link manual"}</button>
                             <button type="button" className="secondary-button" disabled={markingPaymentId === payment.id} onClick={() => void sendPaymentReminderEmail(contract, payment)}>Enviar correo</button>
                             <button type="button" className="secondary-button contract-whatsapp-button" onClick={() => notifyPaymentByWhatsApp(contract, payment)}>
                               Notificar por WhatsApp

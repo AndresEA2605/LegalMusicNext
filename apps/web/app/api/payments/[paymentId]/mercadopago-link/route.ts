@@ -10,8 +10,6 @@ function jsonError(message: string, status: number) {
 
 export async function POST(_request: NextRequest, context: { params: Promise<{ paymentId: string }> }) {
   const { paymentId } = await context.params;
-  const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
-  if (!accessToken) return jsonError("MERCADOPAGO_ACCESS_TOKEN no está configurado.", 500);
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -25,7 +23,6 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
   if (error) return jsonError(error.message, 400);
   if (!payment) return jsonError("Cuota no encontrada.", 404);
 
-  // Permission check: must be able to manage finances in studio
   const { data: membership } = await supabase.from("studio_memberships")
     .select("role")
     .eq("studio_id", payment.studio_id)
@@ -33,20 +30,36 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
     .maybeSingle();
   const role = (membership as { role?: string } | null)?.role;
   if (!role || !["owner", "admin", "manager"].includes(role)) {
-    // owner/admin/manager can manage finances; keep simple
-    // also allow if role has manage_finances via RPC-less simple check
-    if (role !== "owner" && role !== "admin" && role !== "manager") return jsonError("No tienes permiso para generar links de pago.", 403);
+    return jsonError("No tienes permiso para generar links de pago.", 403);
   }
 
   if (payment.status === "paid" || payment.status === "cancelled") {
     return jsonError("La cuota ya no está pendiente.", 400);
   }
 
+  // Per-studio token first (money goes to the studio's own Mercado Pago account).
+  // Fallback to global env only when explicitly configured.
+  let accessToken: string | null = null;
+  const { data: integration } = await supabase
+    .from("studio_integrations")
+    .select("config")
+    .eq("studio_id", payment.studio_id)
+    .eq("provider", "mercadopago")
+    .maybeSingle();
+  const cfg = (integration as { config?: Record<string, unknown> } | null)?.config;
+  const studioToken = typeof cfg?.access_token === "string" ? cfg.access_token.trim() : "";
+  if (studioToken) { accessToken = studioToken; }
+  // No global fallback: in multi-studio mode each studio must use its own Mercado Pago account.
+
+  if (!accessToken) {
+    return jsonError("Configura el Access Token de Mercado Pago de este estudio en Opciones > Integraciones, o pega un link de pago manual.", 400);
+  }
+
   const contract = Array.isArray((payment as any).contracts) ? (payment as any).contracts[0] : (payment as any).contracts;
   const person = contract?.people ? (Array.isArray(contract.people) ? contract.people[0] : contract.people) : null;
   const title = `Cuota: ${payment.concept} - ${contract?.title ?? "Contrato"}`;
   const unitPrice = Number(payment.amount_minor) / 100;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` || "http://localhost:3000";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
 
   const prefRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
     method: "POST",
@@ -73,7 +86,8 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
     return jsonError((pref as any)?.message || "Mercado Pago no pudo crear el link de pago.", 502);
   }
 
-  const link = process.env.MERCADOPAGO_ENV === "production" ? (pref as any).init_point : ((pref as any).sandbox_init_point || (pref as any).init_point);
+  const useSandbox = process.env.MERCADOPAGO_ENV !== "production";
+  const link = useSandbox ? ((pref as any).sandbox_init_point || (pref as any).init_point) : ((pref as any).init_point || (pref as any).sandbox_init_point);
   const reference = String((pref as any).id ?? "");
 
   const { error: updateError } = await supabase.from("payments").update({ payment_link: link, payment_reference: reference }).eq("id", payment.id).eq("studio_id", payment.studio_id);
