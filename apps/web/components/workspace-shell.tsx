@@ -80,7 +80,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   const pathname = usePathname();
   const router = useRouter();
   const { resolved } = useTheme();
-  const { studios, activeStudio, selectStudio, accountType, username, studioBranding, loading, error, refresh, collaboratorSetupPending, invitations } = useStudio();
+  const { studios, activeStudio, selectStudio, accountType, username, studioBranding, loading, error, refresh, spaceSetupPending, invitations } = useStudio();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -250,7 +250,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
     );
   }
 
-  if ((!isCollaborator && !activeStudio) || (isCollaborator && collaboratorSetupPending)) {
+  if (spaceSetupPending) {
     return <SpaceSetupWizard />;
   }
 

@@ -240,7 +240,7 @@ export default function AccessPage() {
   return (
     <main className="auth-stage">
       <header className="auth-topbar">
-        <Link className="brand auth-brand" href="/">
+        <Link className="brand auth-brand" href="/access">
           <span className="brand-mark" aria-hidden="true">L</span>
           <span>legal<span className="brand-light">music</span></span>
         </Link>

@@ -103,7 +103,7 @@ export async function proxy(request: NextRequest) {
   if (user && isAccessPage && !isRecoveryOrAuthCallback) {
     const target = request.nextUrl.clone();
     target.pathname = "/";
-    target.search = "";
+    target.search = request.nextUrl.searchParams.get("welcome") === "1" ? "?welcome=1" : "";
     const redirect = NextResponse.redirect(target);
     for (const cookie of response.cookies.getAll()) {
       redirect.cookies.set(cookie);

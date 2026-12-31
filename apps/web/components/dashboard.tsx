@@ -201,7 +201,7 @@ function buildCashflowBars(snapshot: DashboardSnapshot | null): {
 }
 
 export function Dashboard() {
-  const { activeStudio, userId } = useStudio();
+  const { activeStudio, userId, startSpaceSetup } = useStudio();
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -228,7 +228,12 @@ export function Dashboard() {
     : { href: "/contracts", label: "Ver contratos" };
 
   const loadDashboard = useCallback(async () => {
-    if (!activeStudio) return;
+    if (!activeStudio) {
+      setSnapshot(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     const currentRequest = ++requestId.current;
     setLoading(true);
     setError(null);
@@ -376,6 +381,25 @@ export function Dashboard() {
     } catch (updateError) {
       setError(errorMessage(updateError, "No se pudo marcar como pagada."));
     }
+  }
+
+  if (!activeStudio) {
+    return (
+      <div className="content dash-board">
+        <section className="studio-empty-dashboard" aria-labelledby="studio-empty-title">
+          <p className="eyebrow">TU ESPACIO · DASHBOARD</p>
+          <div className="studio-empty-icon" aria-hidden="true">♫</div>
+          <h1 id="studio-empty-title">Tu estudio aún no está creado<span className="period">.</span></h1>
+          <p className="subheading">
+            Ya tienes sesión iniciada. Acomoda tu espacio en tres pasos para empezar a registrar obras,
+            contratos, pagos y eventos.
+          </p>
+          <button className="primary-button" type="button" onClick={startSpaceSetup}>
+            Acomodar mi espacio <span aria-hidden="true">→</span>
+          </button>
+        </section>
+      </div>
+    );
   }
 
   return (

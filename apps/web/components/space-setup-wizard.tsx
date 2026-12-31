@@ -61,7 +61,7 @@ export function SpaceSetupWizard() {
     accountType,
     invitations,
     createStudio,
-    completeCollaboratorSetup,
+    completeSpaceSetup,
   } = useStudio();
   const { mode, setMode: setThemeMode } = useTheme();
 
@@ -143,7 +143,7 @@ export function SpaceSetupWizard() {
   async function finishCollaboratorSetup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!userId) {
-      completeCollaboratorSetup();
+      completeSpaceSetup();
       return;
     }
     setBusy(true);
@@ -161,7 +161,7 @@ export function SpaceSetupWizard() {
         primary_color: /^#[0-9a-f]{6}$/i.test(collabColor) ? collabColor : "#2ea190",
       }, { onConflict: "user_id" });
       if (upsertError) throw upsertError;
-      completeCollaboratorSetup();
+      completeSpaceSetup();
     } catch (saveError) {
       setError(messageFrom(saveError));
     } finally {
@@ -365,7 +365,7 @@ export function SpaceSetupWizard() {
                   ← Anterior
                 </button>
               ) : (
-                <button className="text-button" type="button" onClick={completeCollaboratorSetup} disabled={busy}>
+                <button className="text-button" type="button" onClick={completeSpaceSetup} disabled={busy}>
                   Omitir e ir al Dashboard
                 </button>
               )}
