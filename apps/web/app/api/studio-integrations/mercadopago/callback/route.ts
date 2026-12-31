@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHmac } from "crypto";
+import { mercadoPagoStateMatches, mercadoPagoStateSecret } from "../../../../../lib/mercadopago-state";
 import { createClient } from "../../../../../lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function sign(value: string, secret: string) {
-  return createHmac("sha256", secret).update(value).digest("hex");
-}
 
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code") ?? "";
@@ -23,12 +19,12 @@ export async function GET(request: NextRequest) {
   const parts = state.split(".");
   if (parts.length !== 3) return back(false, "Estado inválido.");
   const [studioId, nonce, sig] = parts;
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.AUDIO_SHARE_ENCRYPTION_KEY || process.env.MERCADOPAGO_CLIENT_ID || "";
-  if (sign(`${studioId}.${nonce}`, secret) !== sig) return back(false, "Estado de seguridad inválido.");
+  const secret = mercadoPagoStateSecret();
+  if (!secret || !mercadoPagoStateMatches(`${studioId}.${nonce}`, sig, secret)) return back(false, "Estado de seguridad inválido.");
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.redirect(new URL("/auth?next=/profile", request.url));
+  if (!user) return NextResponse.redirect(new URL("/access", request.url));
 
   const { data: membership } = await supabase.from("studio_memberships")
     .select("role").eq("studio_id", studioId).eq("user_id", user.id).maybeSingle();
@@ -64,7 +60,10 @@ export async function GET(request: NextRequest) {
     },
     updated_at: new Date().toISOString(),
   }, { onConflict: "studio_id,provider" });
-  if (upsertError) return back(false, upsertError.message);
+  if (upsertError) {
+    console.error("No se pudo guardar la conexión de Mercado Pago.", upsertError);
+    return back(false, "No se pudo guardar la conexión.");
+  }
 
   return back(true, "Mercado Pago conectado. Ya puedes generar links automáticos para este estudio.");
 }

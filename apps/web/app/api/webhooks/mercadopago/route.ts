@@ -1,72 +1,141 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createAdminClient } from "../../../../lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function getAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) return null;
-  return createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+type MpPayment = {
+  id?: string | number;
+  status?: string;
+  external_reference?: string;
+  transaction_amount?: number;
+  currency_id?: string;
+};
+
+type IntegrationRow = {
+  studio_id: string;
+  config?: { access_token?: string; mp_user_id?: string | number | null };
+};
+
+function ignored() {
+  return NextResponse.json({ ok: true, ignored: true });
 }
 
-async function fetchMpPayment(paymentId: string, token: string) {
-  const res = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(paymentId))}`, {
-    headers: { "Authorization": `Bearer ${token}` },
+function verifySignature(request: NextRequest, dataId: string): boolean {
+  const secret = process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim();
+  if (!secret) return true;
+  const header = request.headers.get("x-signature") ?? "";
+  const requestId = request.headers.get("x-request-id") ?? "";
+  const parts = new Map(header.split(",").map((part) => {
+    const [key, ...rest] = part.split("=");
+    return [key?.trim() ?? "", rest.join("=").trim()] as const;
+  }));
+  const ts = parts.get("ts");
+  const v1 = parts.get("v1");
+  if (!ts || !v1) return false;
+  const manifest = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`;
+  const expected = createHmac("sha256", secret).update(manifest).digest("hex");
+  const left = Buffer.from(expected);
+  const right = Buffer.from(v1);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
+async function fetchMpPayment(paymentId: string, token: string): Promise<MpPayment | null> {
+  const res = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
   });
-  const data = await res.json().catch(() => null) as any;
-  return { ok: res.ok, data };
+  if (!res.ok) return null;
+  return await res.json().catch(() => null) as MpPayment | null;
+}
+
+function amountsMatch(charged: number | undefined, minor: number): boolean {
+  if (!Number.isFinite(charged) || !Number.isFinite(minor)) return false;
+  return Math.abs(Math.round(Number(charged) * 100) - minor) <= 1;
 }
 
 export async function POST(request: NextRequest) {
-  let body: any = {};
-  try { body = await request.json(); } catch { /* ignore */ }
+  let body: { type?: string; topic?: string; user_id?: string | number; data?: { id?: string | number } } = {};
+  try { body = await request.json(); } catch { /* Mercado Pago a veces avisa solo por query. */ }
 
-  const type = body?.type ?? body?.topic ?? request.nextUrl.searchParams.get("type");
-  const paymentId = body?.data?.id ?? request.nextUrl.searchParams.get("data.id") ?? request.nextUrl.searchParams.get("id");
-  if (type !== "payment" || !paymentId) {
-    return NextResponse.json({ ok: true, ignored: true });
+  const type = body.type ?? body.topic ?? request.nextUrl.searchParams.get("type") ?? request.nextUrl.searchParams.get("topic");
+  const paymentId = String(body.data?.id ?? request.nextUrl.searchParams.get("data.id") ?? request.nextUrl.searchParams.get("id") ?? "");
+  if (type !== "payment" || !paymentId) return ignored();
+  if (!verifySignature(request, paymentId)) {
+    return NextResponse.json({ error: "Firma inválida." }, { status: 401 });
   }
 
-  const admin = getAdminClient();
-  if (!admin) {
-    return NextResponse.json({ error: "Falta SUPABASE_SERVICE_ROLE_KEY para conciliar pagos automáticamente." }, { status: 500 });
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch (cause) {
+    console.error("Webhook de Mercado Pago sin cliente administrativo.", cause);
+    return NextResponse.json({ error: "El servidor no puede conciliar pagos." }, { status: 503 });
   }
 
-  // Try global token first, then per-studio tokens (multi-tenant).
-  const tokens: string[] = [];
-  const global = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
-  if (global) tokens.push(global);
-  const { data: integrations } = await admin.from("studio_integrations").select("config").eq("provider", "mercadopago");
-  for (const row of (integrations ?? []) as Array<{ config?: Record<string, unknown> }>) {
-    const t = typeof row.config?.access_token === "string" ? row.config.access_token.trim() : "";
-    if (t && !tokens.includes(t)) tokens.push(t);
+  const { data: integrations, error: integrationError } = await admin
+    .from("studio_integrations")
+    .select("studio_id, config")
+    .eq("provider", "mercadopago");
+  if (integrationError) {
+    console.error("No se pudieron leer integraciones de Mercado Pago.", integrationError);
+    return NextResponse.json({ error: "No se pudo conciliar el pago." }, { status: 500 });
   }
 
-  let mp: any = null;
-  for (const token of tokens) {
-    const r = await fetchMpPayment(String(paymentId), token);
-    if (r.ok && r.data) { mp = r.data; break; }
-  }
-  if (!mp) return NextResponse.json({ error: "No se pudo verificar el pago en Mercado Pago" }, { status: 502 });
+  const rows = (integrations ?? []) as IntegrationRow[];
+  const notifiedUser = body.user_id != null ? String(body.user_id) : "";
+  const withUser = notifiedUser
+    ? rows.filter((row) => String(row.config?.mp_user_id ?? "") === notifiedUser)
+    : [];
+  const manual = rows.filter((row) => row.config?.mp_user_id == null || String(row.config.mp_user_id) === "");
+  const candidates = withUser.length ? withUser : manual.length && notifiedUser ? manual : rows;
 
-  const externalRef = String(mp.external_reference ?? "");
-  if (!externalRef.startsWith("payment:")) {
-    return NextResponse.json({ ok: true, ignored: true, reason: "external_reference no coincide" });
+  let verified: { studioId: string; payment: MpPayment } | null = null;
+  for (const row of candidates) {
+    const token = typeof row.config?.access_token === "string" ? row.config.access_token.trim() : "";
+    if (!token) continue;
+    const payment = await fetchMpPayment(paymentId, token);
+    if (payment?.id != null) {
+      verified = { studioId: row.studio_id, payment };
+      break;
+    }
   }
+  if (!verified) return ignored();
+
+  const externalRef = String(verified.payment.external_reference ?? "");
+  if (!externalRef.startsWith("payment:")) return ignored();
+  if (String(verified.payment.status ?? "") !== "approved") return ignored();
+
   const localPaymentId = externalRef.slice("payment:".length);
-  const status = String(mp.status ?? "");
-  if (status !== "approved") {
-    return NextResponse.json({ ok: true, ignored: true, status });
+  const { data: local, error: localError } = await admin
+    .from("payments")
+    .select("id, studio_id, amount_minor, currency, status")
+    .eq("id", localPaymentId)
+    .eq("studio_id", verified.studioId)
+    .maybeSingle();
+  if (localError) {
+    console.error("No se pudo leer la cuota local del webhook.", localError);
+    return NextResponse.json({ error: "No se pudo conciliar el pago." }, { status: 500 });
+  }
+  if (!local || local.status === "paid") return ignored();
+
+  const currency = String(verified.payment.currency_id ?? "").toUpperCase();
+  const expectedCurrency = String(local.currency || "COP").toUpperCase();
+  if (currency !== expectedCurrency || !amountsMatch(verified.payment.transaction_amount, Number(local.amount_minor))) {
+    console.error("Webhook de Mercado Pago rechazado: monto o moneda no coinciden.", { studioId: verified.studioId, paymentId: local.id });
+    return ignored();
   }
 
-  const { error } = await admin.from("payments")
-    .update({ status: "paid", paid_at: new Date().toISOString(), payment_reference: String(mp.id ?? paymentId) })
-    .eq("id", localPaymentId)
+  const { error: updateError } = await admin.from("payments")
+    .update({ status: "paid", paid_at: new Date().toISOString(), payment_reference: String(verified.payment.id ?? paymentId) })
+    .eq("id", local.id)
+    .eq("studio_id", verified.studioId)
     .neq("status", "paid");
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, paymentId: localPaymentId, mpStatus: status });
+  if (updateError) {
+    console.error("No se pudo marcar la cuota como pagada.", updateError);
+    return NextResponse.json({ error: "No se pudo conciliar el pago." }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true });
 }

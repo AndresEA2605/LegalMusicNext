@@ -38,6 +38,21 @@ const eventStepDescriptions = [
   "Verifica todos los detalles antes de agregar el evento al calendario.",
 ];
 const emptyDraft = { name: "", venue: "", event_date: "", show_time: "", person_id: "", notes: "" };
+
+function microphonePlaceholders(value: unknown): EventRider["rider_microphones"] {
+  let count = 0;
+  if (Array.isArray(value) && value.length > 0) {
+    const first = value[0] as { count?: number };
+    count = typeof first?.count === "number" ? first.count : value.length;
+  }
+  return Array.from({ length: count }, (_, index) => ({
+    id: `count-${index}`,
+    name: "",
+    quantity: 1,
+    intended_use: null,
+    sort_order: index,
+  }));
+}
 type EventWorkflowDraft = { draft: typeof emptyDraft; step: number };
 
 function isEventWorkflowDraft(value: unknown): value is EventWorkflowDraft {
@@ -111,7 +126,7 @@ export function EventsWorkflow() {
     try {
       const supabase = createClient();
       let request = supabase.from("events")
-        .select("id, name, venue, event_date, show_time, notes, person_id, people(display_name, whatsapp, phone), riders(id, rider_microphones(id))")
+        .select("id, name, venue, event_date, show_time, notes, person_id, people(display_name, whatsapp, phone), riders(id, rider_microphones(count))")
         .eq("studio_id", activeStudioId);
       request = dateScope === "upcoming"
         ? request.gte("event_date", today)
@@ -144,7 +159,7 @@ export function EventsWorkflow() {
             backline: "",
             production: "",
             stage_notes: "",
-            rider_microphones: riderRelation.rider_microphones ?? [],
+            rider_microphones: microphonePlaceholders(riderRelation.rider_microphones),
           } as EventRider : null,
           riderLoaded: false,
         };

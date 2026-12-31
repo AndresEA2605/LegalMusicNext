@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHmac, randomBytes } from "crypto";
+import { randomBytes } from "node:crypto";
+import { mercadoPagoStateSecret, signMercadoPagoState } from "../../../../../lib/mercadopago-state";
 import { createClient } from "../../../../../lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function sign(value: string, secret: string) {
-  return createHmac("sha256", secret).update(value).digest("hex");
-}
 
 export async function GET(request: NextRequest) {
   const studioId = request.nextUrl.searchParams.get("studioId") ?? "";
@@ -15,7 +12,7 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.redirect(new URL("/auth?next=/profile", request.url));
+  if (!user) return NextResponse.redirect(new URL("/access", request.url));
 
   const { data: membership } = await supabase.from("studio_memberships")
     .select("role").eq("studio_id", studioId).eq("user_id", user.id).maybeSingle();
@@ -27,10 +24,11 @@ export async function GET(request: NextRequest) {
   const redirectUri = process.env.MERCADOPAGO_REDIRECT_URI || `${appUrl}/api/studio-integrations/mercadopago/callback`;
   if (!clientId) return NextResponse.json({ error: "MERCADOPAGO_CLIENT_ID no está configurado." }, { status: 500 });
 
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.AUDIO_SHARE_ENCRYPTION_KEY || clientId;
+  const secret = mercadoPagoStateSecret();
+  if (!secret) return NextResponse.json({ error: "Falta una clave de servidor para firmar la conexión con Mercado Pago." }, { status: 500 });
   const nonce = randomBytes(16).toString("hex");
   const payload = `${studioId}.${nonce}`;
-  const state = `${payload}.${sign(payload, secret)}`;
+  const state = `${payload}.${signMercadoPagoState(payload, secret)}`;
 
   const url = new URL("https://auth.mercadopago.com/authorization");
   url.searchParams.set("client_id", clientId);

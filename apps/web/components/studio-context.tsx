@@ -105,6 +105,7 @@ let studioCache: {
 } | null = null;
 let studioLoad: Promise<WorkspaceSnapshot> | null = null;
 const StudioContext = createContext<StudioContextValue | null>(null);
+const brandingCache = new Map<string, StudioBranding>();
 
 async function loadStudioMemberships() {
   if (!studioLoad) {
@@ -328,20 +329,29 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
 
   useEffect(() => {
     if (accountType !== "collaborator") return;
+    let lastFetch = 0;
     const updateInvitations = () => {
-      if (document.visibilityState === "visible") void refreshInvitations().catch((inviteError) => console.error("No se pudieron actualizar las invitaciones.", inviteError));
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastFetch < 60_000) return;
+      lastFetch = now;
+      void refreshInvitations().catch((inviteError) => console.error("No se pudieron actualizar las invitaciones.", inviteError));
     };
-    window.addEventListener("focus", updateInvitations);
     document.addEventListener("visibilitychange", updateInvitations);
-    return () => {
-      window.removeEventListener("focus", updateInvitations);
-      document.removeEventListener("visibilitychange", updateInvitations);
-    };
+    return () => document.removeEventListener("visibilitychange", updateInvitations);
   }, [accountType, refreshInvitations]);
 
   useEffect(() => {
     if (!activeStudioId || accountType === "collaborator") {
       setStudioBranding(defaultStudioBranding);
+      setStudioBrandingLoading(false);
+      setStudioBrandingError(null);
+      return;
+    }
+
+    const cachedBranding = brandingCache.get(activeStudioId);
+    if (cachedBranding) {
+      setStudioBranding(cachedBranding);
       setStudioBrandingLoading(false);
       setStudioBrandingError(null);
       return;
@@ -361,7 +371,7 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
         if (loadError) throw loadError;
         if (!data) throw new Error("Supabase no devolvió la identidad del estudio.");
         if (cancelled) return;
-        setStudioBranding({
+        const branding = {
           description: data.description,
           logoPath: data.brand_logo_path ?? "",
           primaryColor: data.brand_primary_color,
@@ -376,7 +386,9 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
           instagram: data.instagram_url,
           youtube: data.youtube_url,
           spotify: data.spotify_url,
-        });
+        };
+        brandingCache.set(activeStudioId, branding);
+        setStudioBranding(branding);
       } catch (loadError) {
         if (cancelled) return;
         const message = loadError instanceof Error ? loadError.message : "No se pudo cargar la identidad del estudio.";
@@ -471,9 +483,10 @@ export function StudioProvider({ children }: Readonly<{ children: React.ReactNod
   }, [studios, userId]);
 
   const updateStudioBranding = useCallback((branding: StudioBranding) => {
+    if (activeStudioId) brandingCache.set(activeStudioId, branding);
     setStudioBranding(branding);
     setStudioBrandingError(null);
-  }, []);
+  }, [activeStudioId]);
 
   const activeStudio = studios.find((studio) => studio.id === activeStudioId) ?? null;
   const value = useMemo(() => ({

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
+import { forgetQuery, readQuery, writeQuery } from "../lib/query-cache";
 import { formatDate } from "../lib/formatting";
 import { downloadCsv } from "../lib/csv-export";
 import { parseDriveAudioLink } from "../lib/drive-audio";
@@ -49,6 +50,25 @@ type WorkPrelaunchProgress = {
   required_tasks: number;
   completed_required_tasks: number;
 };
+type WorkParticipantName = {
+  work_id: string;
+  person_id: string;
+  people: { display_name?: string } | { display_name?: string }[] | null;
+};
+type WorksListCache = {
+  works: Work[];
+  artistNames: [string, string[]][];
+  linkedWorkIds: string[];
+  progress: [string, WorkPrelaunchProgress][];
+  signedWorkIds: string[];
+  titles: [string, string[]][];
+  progressError: boolean;
+};
+
+function participantName(people: WorkParticipantName["people"]): string | null {
+  const row = Array.isArray(people) ? people[0] : people;
+  return row?.display_name ?? null;
+}
 type ParticipantDraft = {
   person_id: string;
   roles: string;
@@ -197,14 +217,29 @@ export function WorksWorkflow() {
     isEmpty: isEmptyWorkDraft,
   });
 
-  const loadWorks = useCallback(async () => {
+  const loadWorks = useCallback(async (force = false) => {
     if (!activeStudio) return;
+    const cacheKey = `works:${activeStudio.id}:${activeStudio.role}:${userId ?? ""}`;
+    if (!force) {
+      const cached = readQuery<WorksListCache>(cacheKey);
+      if (cached) {
+        setWorks(cached.works);
+        setWorkArtistNames(new Map(cached.artistNames));
+        setPrelaunchAccessibleWorkIds(new Set(cached.linkedWorkIds));
+        setPrelaunchProgressByWork(new Map(cached.progress));
+        setSignedWorkIds(new Set(cached.signedWorkIds));
+        setContractTitlesByWork(new Map(cached.titles));
+        setError(cached.progressError ? "El catálogo se cargó, pero el progreso de prelanzamiento no está disponible. Actualiza la página o inténtalo de nuevo." : null);
+        setLoading(false);
+        return;
+      }
+    }
     const requestId = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
       const supabase = createClient();
-      let request = supabase.from("works")
+      const request = supabase.from("works")
         .select("id, title, alternative_title, status, allow_downloads, audio_drive_url, work_type, genre, release_date, language, isrc, iswc, description, notes")
         .eq("studio_id", activeStudio.id);
 
@@ -214,7 +249,7 @@ export function WorksWorkflow() {
           .eq("studio_id", activeStudio.id)
         : Promise.resolve({ data: [], error: null });
       const participantsPromise = supabase.from("work_participants")
-        .select("work_id, person_id")
+        .select("work_id, person_id, people(display_name)")
         .eq("studio_id", activeStudio.id);
       const ownMembershipPromise = activeStudio.role === "collaborator" && userId
         ? supabase.from("studio_memberships").select("person_id")
@@ -232,8 +267,9 @@ export function WorksWorkflow() {
       if (queryError) throw queryError;
       if (participantsError) throw participantsError;
       if (ownMembership.error) throw ownMembership.error;
+      const participants = (participantRows ?? []) as WorkParticipantName[];
       const linkedWorkIds = activeStudio.role === "collaborator" && ownMembership.data?.person_id
-        ? new Set((participantRows ?? []).filter((participant) => participant.person_id === ownMembership.data?.person_id).map((participant) => participant.work_id))
+        ? new Set(participants.filter((participant) => participant.person_id === ownMembership.data?.person_id).map((participant) => participant.work_id))
         : new Set<string>();
       const nextPrelaunchProgress = new Map<string, WorkPrelaunchProgress>();
       if (!progressResult.error) {
@@ -242,15 +278,9 @@ export function WorksWorkflow() {
           nextPrelaunchProgress.set(progress.work_id, progress);
         }
       }
-      const personIds = [...new Set((participantRows ?? []).map((participant) => participant.person_id))];
-      const peopleResult = personIds.length
-        ? await supabase.from("people").select("id, display_name").eq("studio_id", activeStudio.id).in("id", personIds)
-        : { data: [], error: null };
-      if (peopleResult.error) throw peopleResult.error;
-      const peopleById = new Map((peopleResult.data ?? []).map((person) => [person.id, person.display_name]));
       const nextArtistNames = new Map<string, string[]>();
-      for (const participant of participantRows ?? []) {
-        const artistName = peopleById.get(participant.person_id);
+      for (const participant of participants) {
+        const artistName = participantName(participant.people);
         if (artistName) nextArtistNames.set(participant.work_id, [...(nextArtistNames.get(participant.work_id) ?? []), artistName]);
       }
       if (requestId === loadRequestId.current) {
@@ -276,12 +306,22 @@ export function WorksWorkflow() {
             }
           }
         }
-        setWorks((data ?? []) as Work[]);
+        const works = (data ?? []) as Work[];
+        setWorks(works);
         setWorkArtistNames(nextArtistNames);
         setPrelaunchAccessibleWorkIds(linkedWorkIds);
         setPrelaunchProgressByWork(nextPrelaunchProgress);
         setSignedWorkIds(nextSigned);
         setContractTitlesByWork(nextTitles);
+        writeQuery(cacheKey, {
+          works,
+          artistNames: [...nextArtistNames],
+          linkedWorkIds: [...linkedWorkIds],
+          progress: [...nextPrelaunchProgress],
+          signedWorkIds: [...nextSigned],
+          titles: [...nextTitles],
+          progressError: Boolean(progressResult.error),
+        } satisfies WorksListCache, 30_000);
         if (progressResult.error) {
           setError("El catálogo se cargó, pero el progreso de prelanzamiento no está disponible. Actualiza la página o inténtalo de nuevo.");
         }
@@ -507,6 +547,7 @@ export function WorksWorkflow() {
         setStep(0);
       }
       setNotice(editing ? "Obra actualizada." : "Obra creada.");
+      forgetQuery(`works:${activeStudio.id}:${activeStudio.role}:${userId ?? ""}`);
     } catch (saveError) {
       setError(errorText(saveError));
     } finally {
@@ -530,6 +571,7 @@ export function WorksWorkflow() {
         .delete().eq("id", work.id).eq("studio_id", activeStudio.id);
       if (deleteError) throw deleteError;
       setSelected(null);
+      forgetQuery(`works:${activeStudio.id}:${activeStudio.role}:${userId ?? ""}`);
       setWorks((current) => current.filter((item) => item.id !== work.id));
       setWorkArtistNames((current) => {
         const next = new Map(current);
@@ -1169,7 +1211,7 @@ export function WorksWorkflow() {
           setNotice(
             `Se ${count === 1 ? "importó 1 obra" : `importaron ${count} obras`} desde Excel. Ya puedes reproducir sus enlaces de Drive.`,
           );
-          await loadWorks();
+          await loadWorks(true);
         }}
       />
     )}

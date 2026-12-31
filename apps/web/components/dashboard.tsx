@@ -8,6 +8,7 @@ import { errorMessage } from "../lib/error-message";
 import { formatDate, formatMoney } from "../lib/formatting";
 import { downloadCsv } from "../lib/csv-export";
 import { parseDashboardSnapshot, type DashboardSnapshot } from "../lib/dashboard-data";
+import { readQuery, writeQuery } from "../lib/query-cache";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
 
@@ -229,25 +230,44 @@ export function Dashboard() {
     ? { href: "/events", label: "Ver agenda" }
     : { href: "/contracts", label: "Ver contratos" };
 
-  const loadDashboard = useCallback(async (silent = false) => {
+  const loadDashboard = useCallback(async (force = false) => {
     if (!activeStudio) {
       setSnapshot(null);
       setError(null);
       setLoading(false);
       return;
     }
+    const cacheKey = `dashboard:${activeStudio.id}`;
+    if (!force) {
+      const cached = readQuery<DashboardSnapshot>(cacheKey);
+      if (cached) {
+        snapshotRef.current = cached;
+        setSnapshot(cached);
+        setLoading(false);
+        setError(null);
+        return;
+      }
+    }
     const currentRequest = ++requestId.current;
-    if (!silent) setLoading((prev) => prev || !snapshotRef.current);
+    setLoading((prev) => prev || !snapshotRef.current);
     setError(null);
     try {
       const supabase = createClient();
       const todayIso = new Date().toISOString().slice(0, 10);
-      // Best-effort dunning sync (Shopify-style): mark past-due pending items as overdue.
       if (can(currentRole, "manage_finances")) {
-        await Promise.all([
-          supabase.from("payments").update({ status: "overdue" }).eq("studio_id", activeStudio.id).eq("status", "pending").lt("due_date", todayIso),
-          supabase.from("accounts_payable").update({ status: "overdue" }).eq("studio_id", activeStudio.id).eq("status", "pending").lt("due_date", todayIso),
-        ]);
+        const syncKey = `lm-overdue:${activeStudio.id}:${todayIso}`;
+        let alreadySynced = false;
+        try { alreadySynced = sessionStorage.getItem(syncKey) === "1"; } catch { alreadySynced = false; }
+        if (!alreadySynced) {
+          void Promise.all([
+            supabase.from("payments").update({ status: "overdue" }).eq("studio_id", activeStudio.id).eq("status", "pending").lt("due_date", todayIso),
+            supabase.from("accounts_payable").update({ status: "overdue" }).eq("studio_id", activeStudio.id).eq("status", "pending").lt("due_date", todayIso),
+          ]).then((results) => {
+            if (results.every((result) => !result.error)) {
+              try { sessionStorage.setItem(syncKey, "1"); } catch { /* el navegador puede bloquear sessionStorage */ }
+            }
+          }).catch((syncError) => console.error("No se pudieron marcar vencimientos.", syncError));
+        }
       }
       const { data, error: queryError } = await supabase.rpc("get_studio_dashboard", {
         p_studio_id: activeStudio.id,
@@ -257,6 +277,7 @@ export function Dashboard() {
       if (currentRequest === requestId.current) {
         snapshotRef.current = result;
         setSnapshot(result);
+        writeQuery(cacheKey, result, 30_000);
       }
     } catch (loadError) {
       if (currentRequest === requestId.current) {
@@ -368,7 +389,7 @@ export function Dashboard() {
       setPayableDraft({ payee: "", concept: "", amount: "", currency: "COP", dueDate: "" });
       setPayableFormOpen(false);
       setNotice("Cuenta por pagar agregada.");
-      await loadDashboard();
+      await loadDashboard(true);
     } catch (saveError) {
       setError(errorMessage(saveError, "No se pudo guardar la cuenta por pagar."));
     } finally {
@@ -409,7 +430,7 @@ export function Dashboard() {
       if (updateError) throw updateError;
       if (!data) throw new Error("No se pudo marcar como pagada. Puede que ya se haya actualizado.");
       setNotice("Cuenta marcada como pagada.");
-      await loadDashboard();
+      await loadDashboard(true);
     } catch (updateError) {
       setError(errorMessage(updateError, "No se pudo marcar como pagada."));
     }
@@ -447,7 +468,7 @@ export function Dashboard() {
             <button
               className="secondary-button dashboard-refresh"
               type="button"
-              onClick={() => void loadDashboard()}
+              onClick={() => void loadDashboard(true)}
               disabled={loading}
               aria-label={loading ? "Actualizando dashboard" : "Actualizar dashboard"}
             >
@@ -503,7 +524,7 @@ export function Dashboard() {
       {error && (
         <section className="dashboard-state" role="alert">
           <p>{error}</p>
-          <button className="secondary-button" type="button" onClick={() => void loadDashboard()}>Reintentar</button>
+          <button className="secondary-button" type="button" onClick={() => void loadDashboard(true)}>Reintentar</button>
         </section>
       )}
       {notice && <p className="form-success" role="status">{notice}</p>}
@@ -552,7 +573,7 @@ export function Dashboard() {
                     </span>
                   </div>
                   <strong className="dash-hero-amount">{receivableLabel}</strong>
-                  <small style={{color:"var(--muted)", marginTop:6, display:"block"}}>Haz clic para gestionar cobros y recordatorios</small>
+                  <small className="dash-hero-hint">Abre contratos para gestionar cobros y recordatorios</small>
                 </Link>
 
                 <div className="dash-hero-secondary-stats">
@@ -659,12 +680,12 @@ export function Dashboard() {
             </article>
 
             <aside className="dash-triage-rail" aria-label="Prioridades, próximo evento y resumen">
-                            <section className={`dash-card dash-triage-card ${alertItems.length > 0 ? "has-alerts" : "is-calm"}`} aria-label="Atencion requerida">
+                            <section className={`dash-card dash-triage-card ${alertItems.length > 0 ? "has-alerts" : "is-calm"}`} aria-label="Atención requerida">
                 <div className="dash-card-head">
                   <div className="dash-triage-title">
                     <span className={`dash-alerts-dot ${alertItems.length === 0 ? "calm" : ""}`} aria-hidden="true" />
                     <div>
-                      <h2>{alertItems.length > 0 ? "Que atender ahora" : (snapshot.upcomingPayments.some((p) => p.status === "pending") ? "Proximos cobros" : "Estado del estudio")}</h2>
+                      <h2>{alertItems.length > 0 ? "Qué atender ahora" : (snapshot.upcomingPayments.some((p) => p.status === "pending") ? "Próximos cobros" : "Estado del estudio")}</h2>
                       <p className="dash-card-sub">
                         {alertItems.length > 0
                           ? "Acciones concretas para evitar retrasos"
@@ -682,8 +703,8 @@ export function Dashboard() {
                         <Link href="/contracts" className="dash-triage-row danger">
                           <span className="dash-triage-count">!</span>
                           <span className="dash-triage-label">
-                            <span style={{display:"block", fontWeight:600}}>{payment.title}</span>
-                            <span style={{display:"block", fontSize:11, color:"var(--muted)", marginTop:2}}>{payment.concept} · Vencio {formatDate(payment.dueDate)} · {formatMoney(payment.amountMinor, payment.currency)}</span>
+                            <span className="dash-triage-name">{payment.title}</span>
+                            <span className="dash-triage-meta">{payment.concept} · Venció {formatDate(payment.dueDate)} · {formatMoney(payment.amountMinor, payment.currency)}</span>
                           </span>
                           <span className="dash-triage-arrow" aria-hidden="true">Cobrar</span>
                         </Link>
@@ -691,11 +712,11 @@ export function Dashboard() {
                     ))}
                     {snapshot.upcomingPayables.filter((p) => p.status === "overdue").slice(0, 2).map((payable) => (
                       <li key={`payable-overdue-${payable.id}`}>
-                        <button type="button" className="dash-triage-row warn" style={{width:"100%", textAlign:"left", background:"none", border:"none", cursor:"pointer"}} onClick={() => { setActivityTab("payable"); movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>
+                        <button type="button" className="dash-triage-row warn" onClick={() => { setActivityTab("payable"); movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>
                           <span className="dash-triage-count">!</span>
                           <span className="dash-triage-label">
-                            <span style={{display:"block", fontWeight:600}}>Pagar: {payable.payee}</span>
-                            <span style={{display:"block", fontSize:11, color:"var(--muted)", marginTop:2}}>{payable.concept} · Vencio {formatDate(payable.dueDate)} · {formatMoney(payable.amountMinor, payable.currency)}</span>
+                            <span className="dash-triage-name">Pagar: {payable.payee}</span>
+                            <span className="dash-triage-meta">{payable.concept} · Venció {formatDate(payable.dueDate)} · {formatMoney(payable.amountMinor, payable.currency)}</span>
                           </span>
                           <span className="dash-triage-arrow" aria-hidden="true">Ver</span>
                         </button>
@@ -706,8 +727,8 @@ export function Dashboard() {
                         <Link href="/contracts" className="dash-triage-row">
                           <span className="dash-triage-count">·</span>
                           <span className="dash-triage-label">
-                            <span style={{display:"block", fontWeight:600}}>{payment.title}</span>
-                            <span style={{display:"block", fontSize:11, color:"var(--muted)", marginTop:2}}>{payment.concept} · Vence {formatDate(payment.dueDate)} · {formatMoney(payment.amountMinor, payment.currency)}</span>
+                            <span className="dash-triage-name">{payment.title}</span>
+                            <span className="dash-triage-meta">{payment.concept} · Vence {formatDate(payment.dueDate)} · {formatMoney(payment.amountMinor, payment.currency)}</span>
                           </span>
                           <span className="dash-triage-arrow" aria-hidden="true">Gestionar</span>
                         </Link>
@@ -740,10 +761,10 @@ export function Dashboard() {
                   <Link href="/calendar" className="dash-card-link">Calendario</Link>
                 </div>
 
-                <div style={{display:"grid", gap:14}}>
-                  <div style={{padding:"12px 14px", border:"1px solid var(--line)", borderRadius:12, background:"var(--raised)"}}>
-                    <div style={{display:"flex", justifyContent:"space-between", gap:12, alignItems:"center", marginBottom:8}}>
-                      <span className="eyebrow" style={{margin:0}}>PRÓXIMO EVENTO</span>
+                <div className="dash-follow-stack">
+                  <div className="dash-follow-card">
+                    <div className="dash-follow-head">
+                      <span className="eyebrow">Próximo evento</span>
                       <Link href={snapshot.nextEvent ? "/events" : "/calendar"} className="dash-card-link">{snapshot.nextEvent ? "Gestionar" : "Abrir"}</Link>
                     </div>
                     {snapshot.nextEvent ? (() => {
@@ -770,9 +791,9 @@ export function Dashboard() {
                   </div>
 
                   <div>
-                    <div style={{display:"flex", justifyContent:"space-between", gap:12, alignItems:"center", marginBottom:8}}>
-                      <span className="eyebrow" style={{margin:0}}>POR PAGAR PRÓXIMO</span>
-                      <button type="button" className="dash-card-link" style={{background:"none",border:0,cursor:"pointer"}} onClick={() => { setActivityTab("payable"); movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>Ver movimientos</button>
+                    <div className="dash-follow-head">
+                      <span className="eyebrow">Por pagar pronto</span>
+                      <button type="button" className="dash-card-link" onClick={() => { setActivityTab("payable"); movementsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}>Ver movimientos</button>
                     </div>
                     {snapshot.upcomingPayables.length > 0 ? (
                       <ul className="dash-mov-list">
@@ -784,7 +805,7 @@ export function Dashboard() {
                                 <b>{payable.payee}</b>
                                 <small>{payable.status === "overdue" ? `Vencio ${formatDate(payable.dueDate)}` : `Vence ${formatDate(payable.dueDate)}`} · {payable.concept}</small>
                               </div>
-                              <strong style={{fontSize:12}}>{formatMoney(payable.amountMinor, payable.currency)}</strong>
+                              <strong className="dash-mov-amount">{formatMoney(payable.amountMinor, payable.currency)}</strong>
                             </div>
                           </li>
                         ))}

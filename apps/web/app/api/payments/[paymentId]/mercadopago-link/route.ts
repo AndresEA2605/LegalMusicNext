@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { canManageFinances } from "../../../../../lib/studio-finance";
+import { createAdminClient } from "../../../../../lib/supabase/admin";
 import { createClient } from "../../../../../lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -20,7 +22,10 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
     .select("id, studio_id, contract_id, concept, amount_minor, currency, status, due_date, contracts(title, person_id, people(display_name))")
     .eq("id", paymentId)
     .maybeSingle();
-  if (error) return jsonError(error.message, 400);
+  if (error) {
+    console.error("No se pudo leer la cuota para el link de pago.", error);
+    return jsonError("No se pudo consultar la cuota.", 400);
+  }
   if (!payment) return jsonError("Cuota no encontrada.", 404);
 
   const { data: membership } = await supabase.from("studio_memberships")
@@ -29,7 +34,7 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
     .eq("user_id", user.id)
     .maybeSingle();
   const role = (membership as { role?: string } | null)?.role;
-  if (!role || !["owner", "admin", "manager"].includes(role)) {
+  if (!canManageFinances(role)) {
     return jsonError("No tienes permiso para generar links de pago.", 403);
   }
 
@@ -51,6 +56,16 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
   if (!integrationError) {
     const cfg = (integration as { config?: Record<string, unknown> } | null)?.config;
     studioToken = typeof cfg?.access_token === "string" ? cfg.access_token.trim() : "";
+  }
+  if (!studioToken) {
+    try {
+      const admin = createAdminClient();
+      const { data: adminRow } = await admin.from("studio_integrations").select("config").eq("studio_id", payment.studio_id).eq("provider", "mercadopago").maybeSingle();
+      const cfg = (adminRow as { config?: Record<string, unknown> } | null)?.config;
+      studioToken = typeof cfg?.access_token === "string" ? cfg.access_token.trim() : "";
+    } catch (cause) {
+      console.error("No se pudo leer el token de Mercado Pago del estudio.", cause);
+    }
   }
   if (studioToken) { accessToken = studioToken; }
   // No global fallback: in multi-studio mode each studio must use its own Mercado Pago account.
@@ -87,7 +102,8 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
 
   const pref = await prefRes.json().catch(() => ({}));
   if (!prefRes.ok) {
-    return jsonError((pref as any)?.message || "Mercado Pago no pudo crear el link de pago.", 502);
+    console.error("Mercado Pago rechazó la preferencia de pago.", pref);
+    return jsonError("Mercado Pago no pudo crear el link de pago.", 502);
   }
 
   const useSandbox = process.env.MERCADOPAGO_ENV !== "production";
@@ -95,7 +111,10 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
   const reference = String((pref as any).id ?? "");
 
   const { error: updateError } = await supabase.from("payments").update({ payment_link: link, payment_reference: reference }).eq("id", payment.id).eq("studio_id", payment.studio_id);
-  if (updateError) return jsonError(updateError.message, 400);
+  if (updateError) {
+    console.error("No se pudo guardar el link de pago.", updateError);
+    return jsonError("No se pudo guardar el link de pago.", 400);
+  }
 
   return NextResponse.json({ link, reference }, { headers: { "Cache-Control": "private, no-store" } });
 }

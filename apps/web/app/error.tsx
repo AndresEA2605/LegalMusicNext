@@ -24,7 +24,7 @@ export default function AppError({
         </div>
       </div>
       <section className="dashboard-state" role="alert">
-        <p>{error.message || "Error inesperado en la aplicación."}</p>
+        <p>No pudimos completar esta acción. Puedes reintentar o volver al inicio.</p>
         <div className="record-actions">
           <button className="primary-button" type="button" onClick={() => reset()}>Reintentar</button>
           <Link className="secondary-button" href="/">Ir al inicio</Link>

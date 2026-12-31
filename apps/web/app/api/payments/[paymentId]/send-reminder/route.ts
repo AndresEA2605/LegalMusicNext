@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { escapeHtml, safeHttpUrl } from "../../../../../lib/html-text";
+import { canManageFinances } from "../../../../../lib/studio-finance";
 import { createClient } from "../../../../../lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -16,8 +18,7 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
   const { paymentId } = await context.params;
   const resendKey = process.env.RESEND_API_KEY;
   const from = process.env.REMINDERS_FROM_EMAIL;
-  if (!resendKey) return jsonError("RESEND_API_KEY no está configurado.", 500);
-  if (!from) return jsonError("REMINDERS_FROM_EMAIL no está configurado.", 500);
+  if (!resendKey || !from) return jsonError("El envío de correos no está configurado.", 500);
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -28,7 +29,10 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
     .select("id, studio_id, contract_id, concept, amount_minor, currency, status, due_date, payment_link, contracts(title, person_id, people(display_name, email))")
     .eq("id", paymentId)
     .maybeSingle();
-  if (error) return jsonError(error.message, 400);
+  if (error) {
+    console.error("No se pudo leer la cuota para el recordatorio.", error);
+    return jsonError("No se pudo consultar la cuota.", 400);
+  }
   if (!payment) return jsonError("Cuota no encontrada.", 404);
 
   const { data: membership } = await supabase.from("studio_memberships")
@@ -37,7 +41,7 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
     .eq("user_id", user.id)
     .maybeSingle();
   const role = (membership as { role?: string } | null)?.role;
-  if (!role || !["owner", "admin", "manager"].includes(role)) {
+  if (!canManageFinances(role)) {
     return jsonError("No tienes permiso para enviar recordatorios.", 403);
   }
 
@@ -46,15 +50,20 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
   const to = person?.email;
   if (!to) return jsonError("La persona asociada no tiene correo electrónico.", 400);
 
+  const concept = escapeHtml(String(payment.concept ?? ""));
+  const title = escapeHtml(String(contract?.title ?? "Contrato"));
+  const name = escapeHtml(String(person?.display_name ?? ""));
+  const due = escapeHtml(String(payment.due_date ?? ""));
+  const payUrl = safeHttpUrl(typeof payment.payment_link === "string" ? payment.payment_link : "");
   const subject = `Recordatorio de pago: ${payment.concept} - ${contract?.title ?? "Contrato"}`;
-  const payLinkHtml = payment.payment_link ? `<p><a href="${payment.payment_link}">Pagar ahora</a></p>` : "";
+  const payLinkHtml = payUrl ? `<p><a href="${escapeHtml(payUrl)}">Pagar ahora</a></p>` : "";
   const html = `
     <div style="font-family:Arial,sans-serif;line-height:1.5;color:#111">
       <h2>Recordatorio de pago</h2>
-      <p>Hola${person?.display_name ? ` ${person.display_name}` : ""},</p>
-      <p>Te recordamos la cuota <strong>${payment.concept}</strong> del contrato <strong>${contract?.title ?? ""}</strong>.</p>
-      <p><strong>Valor:</strong> ${money(payment.amount_minor, payment.currency)}<br/>
-      <strong>Vence:</strong> ${payment.due_date}</p>
+      <p>Hola${name ? ` ${name}` : ""},</p>
+      <p>Te recordamos la cuota <strong>${concept}</strong> del contrato <strong>${title}</strong>.</p>
+      <p><strong>Valor:</strong> ${escapeHtml(money(payment.amount_minor, payment.currency))}<br/>
+      <strong>Vence:</strong> ${due}</p>
       ${payLinkHtml}
       <p>Si ya realizaste el pago, puedes ignorar este mensaje.</p>
     </div>`;
@@ -66,9 +75,10 @@ export async function POST(_request: NextRequest, context: { params: Promise<{ p
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    return jsonError((data as any)?.message || "Resend no pudo enviar el correo.", 502);
+    console.error("El proveedor de correo rechazó el recordatorio.", data);
+    return jsonError("No se pudo enviar el correo.", 502);
   }
 
   await supabase.from("payments").update({ reminder_sent_at: new Date().toISOString() }).eq("id", payment.id).eq("studio_id", payment.studio_id);
-  return NextResponse.json({ ok: true, id: (data as any)?.id ?? null }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
 }

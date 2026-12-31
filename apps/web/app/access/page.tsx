@@ -266,7 +266,7 @@ export default function AccessPage() {
               : " Después podrás acomodar tu estudio e invitar a tu equipo."}
           </p>
           <button className="auth-cta" type="button" onClick={() => switchMode("signin")}>
-            IR A INICIAR SESIÓN
+            Ir a iniciar sesión
           </button>
         </section>
       ) : isUpdatePassword ? (
@@ -306,7 +306,7 @@ export default function AccessPage() {
               </p>
             )}
             <button className="auth-cta" type="submit" disabled={busy}>
-              {busy ? "GUARDANDO…" : "ACTUALIZAR CONTRASEÑA"}
+              {busy ? "Guardando…" : "Actualizar contraseña"}
             </button>
             <button type="button" className="auth-text-link" onClick={() => switchMode("signin")}>
               ← Volver a Iniciar Sesión
@@ -323,7 +323,7 @@ export default function AccessPage() {
           >
             {isReset ? (
               <form className="auth-form" onSubmit={(event) => void submitReset(event)}>
-                <h1>Recuperar Acceso</h1>
+                <h1>Recuperar acceso</h1>
                 <p className="auth-subtitle">Escribe tu correo electrónico para enviarte un enlace de recuperación.</p>
                 <label className="auth-input-row">
                   <span className="auth-field-icon" aria-hidden="true">✉</span>
@@ -343,7 +343,7 @@ export default function AccessPage() {
                   </p>
                 )}
                 <button className="auth-cta" type="submit" disabled={busy}>
-                  {busy ? "ENVIANDO…" : "ENVIAR ENLACE"}
+                  {busy ? "Enviando…" : "Enviar enlace"}
                 </button>
                 <button type="button" className="auth-text-link" onClick={() => switchMode("signin")}>
                   ← Volver a Iniciar Sesión
@@ -351,7 +351,7 @@ export default function AccessPage() {
               </form>
             ) : (
               <form className="auth-form" onSubmit={(event) => void submitSignIn(event)}>
-                <h1>Iniciar Sesión</h1>
+                <h1>Iniciar sesión</h1>
                 <div className="auth-feature-icons" aria-hidden="true">
                   <span title="Obras">♫</span>
                   <span title="Contratos">▤</span>
@@ -401,7 +401,7 @@ export default function AccessPage() {
                   </p>
                 )}
                 <button className="auth-cta" type="submit" disabled={busy}>
-                  {busy ? "ENTRANDO…" : "INICIAR SESIÓN"}
+                  {busy ? "Entrando…" : "Iniciar sesión"}
                 </button>
                 <Link className="auth-admin-entry" href="/admin-access">Acceso de administración</Link>
                 <p className="auth-mobile-switch">
@@ -419,7 +419,7 @@ export default function AccessPage() {
             inert={!isSignUp}
           >
             <form className="auth-form" onSubmit={(event) => void submitSignUp(event)}>
-              <h1>Registrarse</h1>
+              <h1>Crear cuenta</h1>
               <div className="auth-role-tabs" role="radiogroup" aria-label="Tipo de cuenta">
                 <button
                   type="button"
@@ -500,7 +500,7 @@ export default function AccessPage() {
                 </p>
               )}
               <button className="auth-cta" type="submit" disabled={busy}>
-                {busy ? "CREANDO…" : "REGISTRARSE"}
+                {busy ? "Creando…" : "Crear cuenta"}
               </button>
               <p className="auth-mobile-switch">
                 ¿Ya tienes cuenta?{" "}

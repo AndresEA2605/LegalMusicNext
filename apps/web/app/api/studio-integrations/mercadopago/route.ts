@@ -43,7 +43,10 @@ export async function POST(request: NextRequest) {
 
   if (!accessToken) {
     const { error } = await ctx.supabase.from("studio_integrations").delete().eq("studio_id", studioId).eq("provider", "mercadopago");
-    if (error) return jsonError(error.message, 400);
+    if (error) {
+      console.error("No se pudo quitar la integración de Mercado Pago.", error);
+      return jsonError("No se pudo quitar la integración.", 400);
+    }
     return NextResponse.json({ configured: false }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
@@ -54,6 +57,9 @@ export async function POST(request: NextRequest) {
     config: { access_token: accessToken },
     updated_at: new Date().toISOString(),
   }, { onConflict: "studio_id,provider" });
-  if (error) return jsonError(error.message, 400);
+  if (error) {
+    console.error("No se pudo guardar la integración de Mercado Pago.", error);
+    return jsonError("No se pudo guardar la integración.", 400);
+  }
   return NextResponse.json({ configured: true }, { headers: { "Cache-Control": "private, no-store" } });
 }

@@ -257,7 +257,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
   return (
     <>
       <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
-      <main className="workspace">
+      <div className="workspace">
       <aside className={`sidebar ${isCollaborator ? "sidebar-collaborator" : ""}`}>
         <Link className="brand" href="/" aria-label="LegalMusic, inicio"><LegalMusicMark /><span>legal<span className="brand-light">music</span></span></Link>
         <p className="nav-label">{isCollaborator ? "TU ESPACIO" : "ESTUDIO"}</p>
@@ -289,8 +289,8 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
             <button className="icon-button mobile-menu-toggle" type="button" aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-panel" onClick={() => { setSearchOpen(false); setQuickNavigationOpen(false); setMobileMenuOpen((open) => !open); }}><span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span><small>Menú</small></button>
             <div className={`search-wrap ${searchOpen ? "search-is-open" : ""}`}>
               <button className="icon-button search-trigger" type="button" aria-label={searchOpen ? "Cerrar búsqueda" : "Buscar secciones"} aria-expanded={searchOpen} onClick={() => { setMobileMenuOpen(false); setQuickNavigationOpen(false); setSearchOpen((open) => !open); }}><SearchIcon /></button>
-              <div className={`search-box ${searchOpen ? "search-box-mobile-open" : ""}`} role="search"><SearchIcon /><input ref={searchInputRef} aria-label="Buscar secciones" placeholder="Buscar sección…" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") { setSearchOpen(false); setSearch(""); } }} /></div>
-              {searchOpen && search.length > 0 && <div className="search-results" role="listbox" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} role="option" onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>{String.fromCharCode(8599)}</small></Link>) : <p>No se encontraron secciones.</p>}</div>}
+              <div className={`search-box ${searchOpen ? "search-box-mobile-open" : ""}`} role="search"><SearchIcon /><input ref={searchInputRef} aria-label="Buscar secciones" placeholder="Buscar sección…" value={search} onChange={(event) => setSearch(event.target.value)} onFocus={() => setSearchOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") submitSearch(); if (event.key === "Escape") { setSearchOpen(false); setSearch(""); } if (event.key === "ArrowDown") { event.preventDefault(); event.currentTarget.closest(".search-wrap")?.querySelector<HTMLAnchorElement>(".search-results a")?.focus(); } }} /></div>
+              {searchOpen && search.length > 0 && <div className="search-results" aria-label="Secciones"><span className="search-hint">IR A</span>{matches.length ? matches.map((item) => <Link href={item.href} key={item.href} onClick={() => { setSearch(""); setSearchOpen(false); }}><span aria-hidden="true">{item.icon}</span><span><b>{item.label}</b><small className="search-item-hint">{item.hint}</small></span><small>{String.fromCharCode(8599)}</small></Link>) : <p>No hay secciones con ese nombre.</p>}</div>}
             </div>
               {isCollaborator
               ? <>
@@ -307,7 +307,7 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
                 </div>
               </>
               : <div className="topbar-guide-wrap" ref={guideRef}>
-                <button className="icon-button notification-button" aria-label="Ayuda y permisos del estudio" aria-expanded={guideOpen} title="Guía rápida y tu rol" type="button" onClick={() => setGuideOpen((open) => !open)}>?</button>
+                <button className="icon-button notification-button" aria-label="Ayuda y permisos del estudio" aria-haspopup="dialog" aria-expanded={guideOpen} title="Guía rápida y tu rol" type="button" onClick={() => setGuideOpen((open) => !open)}>?</button>
                 {guideOpen && <div className="topbar-guide-popover" role="dialog" aria-label="Guía rápida del estudio">
                   <p className="eyebrow">TU ESPACIO ACTUAL</p>
                   <b>{activeStudio?.name ?? "Sin estudio"}</b>
@@ -379,13 +379,13 @@ function WorkspaceChrome({ children }: Readonly<{ children: React.ReactNode }>) 
             <span aria-hidden="true">{quickNavigationOpen ? "×" : "+"}</span>
           </button>
         </div>
-        <div id="main-content" className="workspace-main-content" tabIndex={-1}>
+        <main id="main-content" className="workspace-main-content" tabIndex={-1}>
           {isCollaborator
             ? pathname === "/" ? <PersonalDashboard /> : collaboratorAllowedPaths.has(pathname) ? children : <PersonalDashboard />
             : children}
-        </div>
+        </main>
       </section>
-    </main>
+    </div>
     </>
   );
 }
