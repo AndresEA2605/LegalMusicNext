@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "../lib/supabase/client";
 import { useStudio } from "./studio-context";
 
@@ -59,6 +60,7 @@ function messageFrom(error: unknown) {
 }
 
 export function StudioBrandProfile() {
+  const searchParams = useSearchParams();
   const { activeStudio, accountType, renameStudio, studioBranding, studioBrandingLoading, studioBrandingError, updateStudioBranding } = useStudio();
   const canEdit = activeStudio?.role === "owner" || activeStudio?.role === "admin";
   const [form, setForm] = useState<ProfileForm>(emptyProfile);
@@ -126,6 +128,13 @@ export function StudioBrandProfile() {
     })();
     return () => { cancelled = true; };
   }, [activeStudio?.id, canEdit]);
+
+  useEffect(() => {
+    const mp = searchParams.get("mp");
+    const msg = searchParams.get("msg");
+    if (mp === "ok") { setMpNotice(msg || "Mercado Pago conectado."); setMpConfigured(true); }
+    else if (mp === "error") { setMpError(msg || "No se pudo conectar Mercado Pago."); }
+  }, [searchParams]);
 
   async function saveMpToken() {
     if (!activeStudio?.id) return;
@@ -402,6 +411,10 @@ export function StudioBrandProfile() {
           <div className="settings-title"><span className="settings-icon" aria-hidden="true">💳</span><div><h2 id="studio-integrations-title">Integraciones de cobro</h2><p className="subheading" style={{margin: 0}}>Cada estudio recibe su dinero en su propia cuenta. Lo más fácil: usa links de cobro (Nequi/Mercado Pago) sin configuración técnica.</p></div></div>
           <div className="studio-profile-fields">
             <div className="inline-notice compact"><b>Opción fácil (recomendada):</b> no necesitas token ni API. En cada cuota pulsa <b>Nequi</b> o <b>Mercado Pago</b> y pega tu link de cobro creado en tu app. El dinero llega directo a tu cuenta. <Link href="/ayuda/cobros" target="_blank" rel="noreferrer">Ver guía paso a paso</Link></div>
+            <div style={{display:"flex", gap:10, flexWrap:"wrap", alignItems:"center"}}>
+              <a className="primary-button" href={`/api/studio-integrations/mercadopago/connect?studioId=${encodeURIComponent(activeStudio?.id ?? "")}`}>Conectar Mercado Pago (automático)</a>
+              <span className="personal-muted">Conecta tu cuenta MP una sola vez para generar links automáticos.</span>
+            </div>
             <label className="studio-profile-field studio-profile-wide">Access Token de Mercado Pago (opcional, avanzado)
               <input type="password" autoComplete="off" value={mpToken} onChange={(e) => setMpToken(e.target.value)} placeholder={mpConfigured ? "Token configurado — pega uno nuevo para reemplazar" : "Solo si quieres generar links automáticos (opcional)"} />
             </label>

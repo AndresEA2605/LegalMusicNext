@@ -63,8 +63,15 @@ export default function CobrosHelpPage() {
           </ul>
         </div>
 
-        <div className="inline-notice compact">
-          <b>Opción avanzada (opcional):</b> si tienes conocimientos técnicos, puedes configurar un Access Token de Mercado Pago en <b>Perfil del estudio → Integraciones de cobro</b> para generar links automáticos. No es necesario para la mayoría de usuarios.
+        <div>
+          <p className="eyebrow">AUTOMÁTICO (OPCIONAL)</p>
+          <h2 style={{ margin: "4px 0 0" }}>Conectar Mercado Pago</h2>
+          <ol className="help-steps">
+            <Step n={1} title="Conecta tu cuenta">Ve a <b>Perfil del estudio → Integraciones de cobro</b> y pulsa <b>Conectar Mercado Pago</b>. Inicia sesión en Mercado Pago y autoriza.</Step>
+            <Step n={2} title="Genera links automáticos">En cada cuota pulsa <b>Mercado Pago</b>: la app genera el link de cobro automáticamente para tu cuenta.</Step>
+            <Step n={3} title="Pago confirmado">Cuando el cliente paga, el estado de la cuota se actualiza automáticamente (webhook).</Step>
+          </ol>
+          <p className="personal-muted" style={{ marginTop: 10 }}>Si no quieres conectar nada, usa el método manual (Nequi o link MP): es igual de válido.</p>
         </div>
       </section>
     </div>
