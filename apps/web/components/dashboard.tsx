@@ -6,6 +6,7 @@ import { can, roleLabels, type StudioRole } from "@legalmusic/domain/access";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { formatDate, formatMoney } from "../lib/formatting";
+import { downloadCsv } from "../lib/csv-export";
 import { parseDashboardSnapshot, type DashboardSnapshot } from "../lib/dashboard-data";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
@@ -364,6 +365,24 @@ export function Dashboard() {
     } finally {
       setPayableSaving(false);
     }
+  }
+
+  function exportReceivablesCsv() {
+    if (!snapshot) return;
+    downloadCsv(
+      `por-cobrar-${activeStudio?.name ?? "studio"}.csv`,
+      ["Contrato", "Concepto", "Vence", "Valor", "Moneda", "Estado"],
+      snapshot.upcomingPayments.map((p) => [p.title, p.concept, p.dueDate, (p.amountMinor/100).toFixed(2), p.currency, p.status === "overdue" ? "Vencida" : "Pendiente"]),
+    );
+  }
+
+  function exportPayablesCsv() {
+    if (!snapshot) return;
+    downloadCsv(
+      `por-pagar-${activeStudio?.name ?? "studio"}.csv`,
+      ["Beneficiario", "Concepto", "Vence", "Valor", "Moneda", "Estado"],
+      snapshot.upcomingPayables.map((p) => [p.payee, p.concept, p.dueDate, (p.amountMinor/100).toFixed(2), p.currency, p.status === "overdue" ? "Vencida" : "Pendiente"]),
+    );
   }
 
   async function markPayablePaid(payable: DashboardSnapshot["upcomingPayables"][number]) {
@@ -793,6 +812,8 @@ export function Dashboard() {
 
               {activityTab === "receivable" ? (
                 snapshot.upcomingPayments.length > 0 ? (
+                  <>
+                  <div className="quick-action-group" style={{marginBottom: 8}}><button type="button" className="text-button" onClick={exportReceivablesCsv}>Exportar CSV</button></div>
                   <ul className="dash-mov-list">
                     {snapshot.upcomingPayments.slice(0, 5).map((payment) => (
                       <li key={payment.id}>
@@ -807,6 +828,7 @@ export function Dashboard() {
                       </li>
                     ))}
                   </ul>
+                  </>
                 ) : (
                   <div className="bento-rail-empty">
                     <b>Sin cuotas por cobrar</b>
@@ -815,6 +837,8 @@ export function Dashboard() {
                 )
               ) : (
                 snapshot.upcomingPayables.length > 0 ? (
+                  <>
+                  <div className="quick-action-group" style={{marginBottom: 8}}><button type="button" className="text-button" onClick={exportPayablesCsv}>Exportar CSV</button></div>
                   <ul className="dash-mov-list">
                     {snapshot.upcomingPayables.slice(0, 5).map((payable) => (
                       <li key={payable.id} className="dash-payable-item">
@@ -834,6 +858,7 @@ export function Dashboard() {
                       </li>
                     ))}
                   </ul>
+                  </>
                 ) : (
                   <div className="bento-rail-empty">
                     <b>Sin cuentas por pagar</b>

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { formatDate, formatMoney } from "../lib/formatting";
+import { downloadCsv, moneyMinorToCsv } from "../lib/csv-export";
 import { buildPaymentSchedule, type PaymentFrequency, type PaymentSchedule } from "../lib/contract-schedule";
 import { createContractPdf } from "../lib/contract-pdf";
 import { whatsappProvider } from "../lib/integrations/messaging";
@@ -15,7 +16,7 @@ import { LoadingState } from "./loading-state";
 import { useStudio } from "./studio-context";
 import { AccessibleModal, useConfirmDialog } from "./accessible-modal";
 import { ChoiceCards, InlineNotice, WorkflowToolbar, WizardFooter, type ChoiceOption } from "./workflow-controls";
-import { contractStatusLabel, EmptyState, StatusPill } from "./status-pill";
+import { contractStatusLabel, EmptyState, StatusPill, paymentStatusLabel } from "./status-pill";
 
 type Contract = {
   id: string;
@@ -710,6 +711,51 @@ export function ContractsWorkflow() {
       }
   }
 
+  function exportContractsCsv() {
+    downloadCsv(
+      `contratos-${activeStudio?.name ?? "studio"}.csv`,
+      ["Título", "Tipo", "Contraparte", "Estado", "Valor", "Moneda", "Inicio", "Fin", "Frecuencia"],
+      contracts.map((c) => [
+        c.title,
+        contractTypes.find(([value]) => value === c.contract_type)?.[1] ?? c.contract_type,
+        c.person_name ?? "",
+        contractStatusLabel(c.status),
+        (c.amount_minor / 100).toFixed(2),
+        c.currency,
+        c.start_date ?? "",
+        c.end_date ?? "",
+        c.payment_frequency ?? "",
+      ]),
+    );
+  }
+
+  async function exportPaymentsCsv(contract: Contract) {
+    let rows = contractPayments[contract.id];
+    if (!rows) {
+      const { data, error } = await createClient().from("payments")
+        .select("id, concept, due_date, amount_minor, currency, status, paid_at")
+        .eq("studio_id", activeStudio?.id ?? "")
+        .eq("contract_id", contract.id)
+        .order("due_date", { ascending: true });
+      if (error) { setError(errorMessage(error, "No se pudieron cargar las cuotas para exportar.")); return; }
+      rows = (data ?? []) as ContractPaymentRow[];
+      setContractPayments((current) => ({ ...current, [contract.id]: rows! }));
+    }
+    if (!rows.length) { setNotice("Este contrato no tiene cuotas para exportar."); return; }
+    downloadCsv(
+      `cuotas-${contract.title}.csv`,
+      ["Contrato", "Concepto", "Vence", "Valor", "Moneda", "Estado"],
+      rows.map((p) => [
+        contract.title,
+        p.concept,
+        p.due_date,
+        (p.amount_minor / 100).toFixed(2),
+        p.currency,
+        paymentStatusLabel(p.status),
+      ]),
+    );
+  }
+
   async function saveContractStatus(contract: Contract) {
     if (!activeStudio || !canUpdateContracts || statusDraft?.contractId !== contract.id) return;
     if (!statuses.some(([value]) => value === statusDraft.status)) {
@@ -843,7 +889,10 @@ export function ContractsWorkflow() {
   return <div className="contracts-workflow">
     <div className="welcome-row">
       <div><p className="eyebrow">ACUERDOS DEL ESTUDIO</p><h1>Contratos<span className="period">.</span></h1><p className="subheading">Acuerdos, vigencias, cuotas y documentos en un solo lugar.</p></div>
-      {canUpdateContracts && <button className="primary-button" type="button" onClick={startCreate}>Nuevo contrato <span aria-hidden="true">＋</span></button>}
+      <div className="quick-action-group">
+        <button className="secondary-button" type="button" onClick={exportContractsCsv} disabled={contracts.length === 0}>Exportar CSV</button>
+        {canUpdateContracts && <button className="primary-button" type="button" onClick={startCreate}>Nuevo contrato <span aria-hidden="true">＋</span></button>}
+      </div>
     </div>
 
     <section className="workflow-panel contracts-panel" aria-label="Portafolio de contratos">
@@ -965,6 +1014,7 @@ export function ContractsWorkflow() {
               </div>}
               <div className="record-actions contract-expanded-actions">
                 {canUpdateContracts && <button type="button" className="secondary-button" onClick={() => startEdit(contract)}>Editar</button>}
+                <button type="button" className="secondary-button" onClick={() => void exportPaymentsCsv(contract)}>Exportar cuotas CSV</button>
                 <button type="button" className="secondary-button" disabled={sharingContractId !== null} onClick={() => void shareContractPdf(contract)}>
                   {sharingContractId === contract.id ? "Preparando PDF…" : "Enviar PDF por WhatsApp"}
                 </button>
