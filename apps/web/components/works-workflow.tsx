@@ -822,7 +822,7 @@ export function WorksWorkflow() {
               disabled={isLoadingPlay}
               onClick={() => void playWork(work)}
             >
-              {isLoadingPlay ? "…" : isCurrentPlaying ? "❚❚" : "▶"}
+              {isLoadingPlay ? "..." : isCurrentPlaying ? "||" : "▶"}
             </button>
             <button
               type="button"
@@ -927,7 +927,7 @@ export function WorksWorkflow() {
               </span>
             </span>
           </span>
-          <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "⌃" : "↗"}</span>
+          <span className="work-card-chevron" aria-hidden="true">{selected?.id === work.id ? "▴" : "▾"}</span>
         </button>
         <button
           type="button"
@@ -936,7 +936,7 @@ export function WorksWorkflow() {
           title={isCurrentPlaying ? "Pausar" : "Reproducir tema"}
           disabled={isLoadingPlay}
           onClick={() => void playWork(work)}
-        >{isLoadingPlay ? "…" : isCurrentPlaying ? "Ⅱ" : "▶"}</button>
+        >{isLoadingPlay ? "..." : isCurrentPlaying ? "||" : "▶"}</button>
         </div>
         {selected?.id === work.id && <div className="record-detail work-record-detail">
           <div className="work-detail-grid">
