@@ -729,6 +729,44 @@ export function ContractsWorkflow() {
     );
   }
 
+  async function copyContractStatement(contract: Contract) {
+    let rows = contractPayments[contract.id];
+    if (!rows) {
+      const { data, error } = await createClient().from("payments")
+        .select("id, concept, due_date, amount_minor, currency, status, paid_at")
+        .eq("studio_id", activeStudio?.id ?? "")
+        .eq("contract_id", contract.id)
+        .order("due_date", { ascending: true });
+      if (error) { setError(errorMessage(error, "No se pudo cargar el estado de cuenta.")); return; }
+      rows = (data ?? []) as ContractPaymentRow[];
+      setContractPayments((current) => ({ ...current, [contract.id]: rows! }));
+    }
+    const pending = rows.filter((p) => p.status !== "paid" && p.status !== "cancelled");
+    const overdue = pending.filter((p) => p.due_date < todayIso);
+    const paid = rows.filter((p) => p.status === "paid");
+    const sum = (items: ContractPaymentRow[]) => items.reduce((a, p) => a + p.amount_minor, 0);
+    const lines = [
+      `Estado de cuenta - ${contract.title}`,
+      `Contraparte: ${contract.person_name ?? "Sin asignar"}`,
+      `Estado contrato: ${contractStatusLabel(contract.status)}`,
+      `Total contrato: ${formatMoney(contract.amount_minor, contract.currency, 2)}`,
+      "",
+      `Cobrado: ${formatMoney(sum(paid), contract.currency, 2)} (${paid.length})`,
+      `Pendiente: ${formatMoney(sum(pending), contract.currency, 2)} (${pending.length})`,
+      `Vencido: ${formatMoney(sum(overdue), contract.currency, 2)} (${overdue.length})`,
+      "",
+      "Detalle de cuotas:",
+      ...rows.map((p) => `- ${p.concept} | vence ${formatDate(p.due_date)} | ${formatMoney(p.amount_minor, p.currency, 2)} | ${paymentStatusLabel(p.status)}`),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setNotice("Estado de cuenta copiado. Puedes pegarlo en WhatsApp o correo.");
+      setError(null);
+    } catch {
+      setError("No se pudo copiar el estado de cuenta.");
+    }
+  }
+
   async function exportPaymentsCsv(contract: Contract) {
     let rows = contractPayments[contract.id];
     if (!rows) {
@@ -851,6 +889,17 @@ export function ContractsWorkflow() {
     }
   }
 
+  async function copyPaymentReminder(contract: Contract, payment: ContractPaymentRow) {
+    const message = `Hola${contract.person_name ? ` ${contract.person_name}` : ""}, te recordamos la cuota "${payment.concept}" del contrato "${contract.title}". Valor: ${formatMoney(payment.amount_minor, payment.currency, 2)}. Fecha de vencimiento: ${formatDate(payment.due_date)}.`;
+    try {
+      await navigator.clipboard.writeText(message);
+      setNotice("Recordatorio copiado. Puedes pegarlo en WhatsApp, correo o SMS.");
+      setError(null);
+    } catch {
+      setError("No se pudo copiar el recordatorio.");
+    }
+  }
+
   function notifyPaymentByWhatsApp(contract: Contract, payment: ContractPaymentRow) {
     const phone = contract.person_whatsapp?.trim()
       || (contract.person_whatsapp_same_as_phone ? contract.person_phone?.trim() : "")
@@ -960,7 +1009,21 @@ export function ContractsWorkflow() {
                 </div>
                 {isLoadingPayments ? <p className="inline-hint">Cargando cuotas…</p>
                   : !payments || payments.length === 0 ? <p className="inline-hint">Este contrato no tiene cuotas registradas.</p>
-                  : <ul className="contract-payments-list">
+                  : <>
+                    {(() => {
+                      const pending = payments.filter((p) => p.status !== "paid" && p.status !== "cancelled");
+                      const overdue = pending.filter((p) => p.due_date < todayIso);
+                      const paid = payments.filter((p) => p.status === "paid");
+                      const pendingMinor = pending.reduce((sum, p) => sum + p.amount_minor, 0);
+                      const overdueMinor = overdue.reduce((sum, p) => sum + p.amount_minor, 0);
+                      const paidMinor = paid.reduce((sum, p) => sum + p.amount_minor, 0);
+                      return <div className="contract-summary-grid" aria-label="Resumen de cobros">
+                        <div><small>VENCIDO</small><b>{overdue.length} · {formatMoney(overdueMinor, contract.currency, 2)}</b></div>
+                        <div><small>PENDIENTE</small><b>{pending.length} · {formatMoney(pendingMinor, contract.currency, 2)}</b></div>
+                        <div><small>COBRADO</small><b>{paid.length} · {formatMoney(paidMinor, contract.currency, 2)}</b></div>
+                      </div>;
+                    })()}
+                    <ul className="contract-payments-list">
                     {payments.map((payment) => {
                       const isOverdue = payment.status !== "paid" && payment.status !== "cancelled" && payment.due_date < todayIso;
                       const label = payment.status === "paid" ? "Pagada" : payment.status === "cancelled" ? "Cancelada" : isOverdue ? "Vencida" : "Pendiente";
@@ -973,9 +1036,12 @@ export function ContractsWorkflow() {
                         <span className={`status-pill ${pillClass}`}>{label}</span>
                         <strong className="contract-payment-amount">{formatMoney(payment.amount_minor, payment.currency, 2)}</strong>
                         {payment.status !== "paid" && payment.status !== "cancelled" && (
-                          <button type="button" className="secondary-button contract-whatsapp-button" onClick={() => notifyPaymentByWhatsApp(contract, payment)}>
-                            Notificar por WhatsApp
-                          </button>
+                          <>
+                            <button type="button" className="secondary-button contract-whatsapp-button" onClick={() => notifyPaymentByWhatsApp(contract, payment)}>
+                              Notificar por WhatsApp
+                            </button>
+                            <button type="button" className="text-button" onClick={() => void copyPaymentReminder(contract, payment)}>Copiar recordatorio</button>
+                          </>
                         )}
                         {canManagePayments && payment.status !== "paid" && payment.status !== "cancelled" && (
                           <button
@@ -989,7 +1055,8 @@ export function ContractsWorkflow() {
                         )}
                       </li>;
                     })}
-                  </ul>}
+                  </ul>
+                  </>}
               </div>
 
               {canUpdateContracts && <div className="contract-status-editor">
@@ -1015,6 +1082,7 @@ export function ContractsWorkflow() {
               <div className="record-actions contract-expanded-actions">
                 {canUpdateContracts && <button type="button" className="secondary-button" onClick={() => startEdit(contract)}>Editar</button>}
                 <button type="button" className="secondary-button" onClick={() => void exportPaymentsCsv(contract)}>Exportar cuotas CSV</button>
+                <button type="button" className="secondary-button" onClick={() => void copyContractStatement(contract)}>Copiar estado de cuenta</button>
                 <button type="button" className="secondary-button" disabled={sharingContractId !== null} onClick={() => void shareContractPdf(contract)}>
                   {sharingContractId === contract.id ? "Preparando PDF…" : "Enviar PDF por WhatsApp"}
                 </button>

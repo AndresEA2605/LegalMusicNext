@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { formatDate } from "../lib/formatting";
+import { downloadCsv } from "../lib/csv-export";
 import { parseDriveAudioLink } from "../lib/drive-audio";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
 import { useDebouncedValue } from "../lib/use-debounced-value";
@@ -394,6 +395,28 @@ export function WorksWorkflow() {
     setError(null);
     stepChangedAt.current = Date.now();
     setStep((current) => current + 1);
+  }
+
+  async function exportWorksCsv() {
+    const supabase = createClient();
+    const { data: participantRows } = await supabase.from("work_participants")
+      .select("work_id, composition_percentage, lyrics_percentage, publishing_percentage, master_percentage, people(display_name)")
+      .eq("studio_id", activeStudio?.id ?? "");
+    const byWork = new Map<string, any[]>();
+    for (const row of (participantRows ?? []) as any[]) {
+      const list = byWork.get(row.work_id) ?? [];
+      list.push(row);
+      byWork.set(row.work_id, list);
+    }
+    const fmt = (rows: any[], field: string) => rows.map((r) => `${r.people?.display_name ?? "?"}: ${r[field] ?? 0}%`).join(" | ");
+    downloadCsv(
+      `catalogo-obras-${activeStudio?.name ?? "studio"}.csv`,
+      ["Título", "Tipo", "Estado", "ISRC", "ISWC", "Lanzamiento", "Género", "Idioma", "Participantes", "Splits composición", "Splits letra", "Splits editorial", "Splits master"],
+      works.map((w) => {
+        const rows = byWork.get(w.id) ?? [];
+        return [w.title, w.work_type ?? "", w.status, w.isrc ?? "", w.iswc ?? "", w.release_date ?? "", w.genre ?? "", w.language ?? "", rows.map((r) => r.people?.display_name ?? "?").join(" | "), fmt(rows, "composition_percentage"), fmt(rows, "lyrics_percentage"), fmt(rows, "publishing_percentage"), fmt(rows, "master_percentage")];
+      }),
+    );
   }
 
   async function saveWork(event: React.FormEvent<HTMLFormElement>) {
@@ -884,7 +907,10 @@ export function WorksWorkflow() {
       <div><p className="eyebrow">CATÁLOGO MUSICAL</p><h1>Obras<span className="period">.</span></h1><p className="subheading">Tu repertorio separado por firma, código ISRC y etapa de proceso.</p></div>
       <div className="works-heading-actions">
         {canManageWorks && <button className="secondary-button" type="button" onClick={() => { setError(null); setNotice(null); setExcelOpen(true); }}>⇧ Importar Excel</button>}
-        {canManageWorks && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button>}
+        <div className="quick-action-group">
+          <button className="secondary-button" type="button" onClick={() => void exportWorksCsv()} disabled={works.length === 0}>Exportar catálogo CSV</button>
+          {canManageWorks && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyWorkDraft(workflowDraft) ? "Agregar obra" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyWorkDraft(workflowDraft) ? "＋" : "›"}</span></button>}
+        </div>
       </div>
     </div>
     <section className="workflow-panel works-panel" aria-label="Catálogo de obras">

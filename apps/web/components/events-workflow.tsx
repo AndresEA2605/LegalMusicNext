@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { downloadCsv } from "../lib/csv-export";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
@@ -262,6 +263,14 @@ export function EventsWorkflow() {
     }
   }
 
+  function exportEventsCsv() {
+    downloadCsv(
+      `eventos-${activeStudio?.name ?? "studio"}.csv`,
+      ["Nombre","Fecha","Hora","Venue","Contacto","Teléfono","Notas"],
+      events.map((e) => [e.name, e.event_date, e.show_time ?? "", e.venue ?? "", e.person_name ?? "", e.phone ?? "", e.notes ?? ""]),
+    );
+  }
+
   async function saveEvent(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step === eventSteps.length - 1 && Date.now() - stepChangedAt.current < 700) return;
@@ -415,10 +424,13 @@ export function EventsWorkflow() {
         <p className="subheading">Tu agenda, el equipo y la producci&oacute;n de cada fecha en un solo lugar.</p>
       </div>
       {canWriteEvents && <div className="quick-action-group">
-        <button className="primary-button events-create-button" type="button" onClick={startCreate}>
+        <div className="quick-action-group">
+          <button className="secondary-button" type="button" onClick={exportEventsCsv} disabled={events.length === 0}>Exportar CSV</button>
+          <button className="primary-button events-create-button" type="button" onClick={startCreate}>
           <span className="events-create-icon" aria-hidden="true">+</span>
           <span>{editing || isEmptyEventDraft(workflowDraft) ? "Agregar evento" : "Continuar borrador"}</span>
         </button>
+        </div>
       </div>}
     </header>
 

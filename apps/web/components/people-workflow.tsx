@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { downloadCsv } from "../lib/csv-export";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
@@ -367,6 +368,14 @@ export function PeopleWorkflow() {
     setEditorOpen(true);
   }
 
+  function exportPeopleCsv() {
+    downloadCsv(
+      `personas-${activeStudio?.name ?? "studio"}.csv`,
+      ["Nombre","Tipo","Roles","Email","Teléfono","WhatsApp","Ciudad","Empresa","Sello","PRO","IPI PRO","Publisher","Documento","NIT/Tax ID","Obras","Contratos","Eventos","Notas"],
+      people.map((p) => [p.display_name, p.person_type, (p.roles||[]).join(", "), p.email ?? "", p.phone ?? "", p.whatsapp ?? "", p.city ?? "", p.company_name ?? "", p.record_label ?? "", p.pro ?? "", p.pro_ipi ?? "", p.publisher ?? "", p.document_id ?? "", p.tax_id ?? "", p.works_count, p.contracts_count, p.events_count, p.notes ?? ""]),
+    );
+  }
+
   async function savePerson(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step === personSteps.length - 1 && Date.now() - stepChangedAt.current < 500) return;
@@ -646,7 +655,10 @@ export function PeopleWorkflow() {
             <span aria-hidden="true">⇧</span> Extraer desde Excel
           </button>
         )}
-        {canManagePeople && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>}
+        <div className="quick-action-group">
+          <button className="secondary-button" type="button" onClick={exportPeopleCsv} disabled={people.length === 0}>Exportar CSV</button>
+          {canManagePeople && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>}
+        </div>
       </div>
     </div>
     {!loading && !error && (
