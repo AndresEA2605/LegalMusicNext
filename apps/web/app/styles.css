@@ -8762,3 +8762,21 @@ button.dash-card-link { width: auto; color: var(--lime-soft); }
 .dash-ops-pane { padding: 18px; background: color-mix(in srgb, var(--raised) 35%, transparent); border: 1px solid var(--line); border-radius: 14px; }
 .dash-ops-pane + .dash-ops-pane { border-left: 1px solid var(--line); margin-left: 0; padding-left: 18px; }
 .dash-ops-unified-grid { gap: 16px; }
+
+/* Inner card content margins */
+.dash-card .dash-card-head,
+.dash-card .dash-hero-headline,
+.dash-card .dash-recaudo-strip,
+.dash-card .dash-hero-chart-block,
+.dash-card .dash-mov-list,
+.dash-card .dash-contract-list,
+.dash-card .dash-triage-list,
+.dash-card .bento-bars-wrap,
+.dash-card .dash-empty,
+.dash-card .dash-mov-foot,
+.dash-card .dash-pane-head { padding-left: 4px; padding-right: 4px; }
+.dash-mov-row { padding: 12px 10px; }
+.dash-contract-row { padding: 16px 10px !important; }
+.dash-triage-row { padding: 12px 10px; }
+.dash-event-row { padding: 10px 10px; }
+.dash-card .dash-section-head { padding-left: 4px; padding-right: 4px; }
