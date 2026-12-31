@@ -1143,6 +1143,7 @@ export function ContractsWorkflow() {
                         {payment.status !== "paid" && payment.status !== "cancelled" && (
                           <div className="contract-payment-actions">
                             <div className="payment-provider-row" aria-label="Opciones de cobro">
+                              <Link className="text-button" href="/ayuda/cobros" target="_blank" rel="noreferrer">¿Cómo cobrar?</Link>
                               <button type="button" className="payment-provider-btn payment-provider-mp" onClick={() => void saveManualPaymentLink(contract, payment, "Mercado Pago")} title="Pegar link de cobro de Mercado Pago">
                                 <span className="payment-provider-logo" aria-hidden="true">
                                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><circle cx="12" cy="12" r="10" fill="#009EE3"/><path d="M7 12.5c1.2-2.2 2.8-3.2 5-3.2s3.8 1 5 3.2c-1.2 2.2-2.8 3.2-5 3.2s-3.8-1-5-3.2Z" fill="#fff"/><circle cx="12" cy="12.5" r="1.6" fill="#009EE3"/></svg>

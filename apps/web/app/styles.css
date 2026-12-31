@@ -8491,3 +8491,10 @@ a.dash-mov-row:hover {
 .payment-provider-logo { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: 0 0 20px; }
 .payment-provider-mp { border-color: #bfe9f7; background: #f2fbff; }
 .payment-provider-nequi { border-color: #ecd0e6; background: #fff5fb; }
+
+
+/* Help / guide */
+.help-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.help-step { display: grid; grid-template-columns: 32px 1fr; gap: 12px; align-items: start; }
+.help-step-num { width: 32px; height: 32px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2, #f3f4f6); border: 1px solid var(--line); font-weight: 700; font-size: 13px; }
+.help-step-body { margin-top: 4px; color: var(--muted); line-height: 1.5; }

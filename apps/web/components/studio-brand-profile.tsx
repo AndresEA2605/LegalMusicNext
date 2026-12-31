@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { createClient } from "../lib/supabase/client";
 import { useStudio } from "./studio-context";
@@ -399,7 +401,7 @@ export function StudioBrandProfile() {
         {canEdit && <section className="settings-section studio-profile-section" id="profile-integrations" aria-labelledby="studio-integrations-title" style={{marginTop: 16}}>
           <div className="settings-title"><span className="settings-icon" aria-hidden="true">💳</span><div><h2 id="studio-integrations-title">Integraciones de cobro</h2><p className="subheading" style={{margin: 0}}>Cada estudio recibe su dinero en su propia cuenta. Lo más fácil: usa links de cobro (Nequi/Mercado Pago) sin configuración técnica.</p></div></div>
           <div className="studio-profile-fields">
-            <div className="inline-notice compact"><b>Opción fácil (recomendada):</b> no necesitas token ni API. En cada cuota pulsa <b>Nequi</b> o <b>Mercado Pago</b> y pega tu link de cobro creado en tu app. El dinero llega directo a tu cuenta.</div>
+            <div className="inline-notice compact"><b>Opción fácil (recomendada):</b> no necesitas token ni API. En cada cuota pulsa <b>Nequi</b> o <b>Mercado Pago</b> y pega tu link de cobro creado en tu app. El dinero llega directo a tu cuenta. <Link href="/ayuda/cobros" target="_blank" rel="noreferrer">Ver guía paso a paso</Link></div>
             <label className="studio-profile-field studio-profile-wide">Access Token de Mercado Pago (opcional, avanzado)
               <input type="password" autoComplete="off" value={mpToken} onChange={(e) => setMpToken(e.target.value)} placeholder={mpConfigured ? "Token configurado — pega uno nuevo para reemplazar" : "Solo si quieres generar links automáticos (opcional)"} />
             </label>
