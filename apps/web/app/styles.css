@@ -8908,3 +8908,21 @@ table th, table td { padding: 14px 12px; }
   .roster-group-heading { padding: 8px 4px; }
   .people-editor .editor-grid, .editor-grid { grid-template-columns: 1fr; }
 }
+
+/* Toolbar mobile spacing */
+@media (max-width: 900px) {
+  .workflow-toolbar { padding: 16px !important; gap: 12px !important; align-items: stretch; }
+  .workflow-toolbar .workflow-search, .workflow-toolbar .search-shell { width: 100%; min-width: 0; }
+  .workflow-toolbar .filter-label { min-width: 0; }
+  .workflow-toolbar .filter-label select { width: 100%; min-width: 0; }
+  .workflow-toolbar .result-count { width: 100%; margin-left: 0; }
+}
+@media (max-width: 640px) {
+  .workflow-toolbar { padding: 14px !important; gap: 12px !important; flex-direction: column; align-items: stretch; }
+  .workflow-toolbar .filters-row, .workflow-toolbar .toolbar-filters, .workflow-toolbar .filter-group { width: 100%; display:grid; gap: 10px; }
+  .workflow-toolbar .filter-label { width: 100%; display:grid; gap: 6px; align-items:start; }
+  .workflow-toolbar .filter-label > span, .workflow-toolbar .filter-label label { font-size: 12px; }
+  .workflow-toolbar .filter-label select, .workflow-toolbar .filter-label input { width: 100%; min-height: 44px; }
+  .workflow-toolbar .view-toggle { width: 100%; justify-content: space-between; }
+  .workflow-toolbar .clear-filters, .workflow-toolbar .text-button { justify-self: start; padding: 6px 0; }
+}
