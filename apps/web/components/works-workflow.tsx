@@ -1047,7 +1047,7 @@ export function WorksWorkflow() {
                   <div className="works-artist-picker-head">
                     <p className="eyebrow">ARTISTAS</p>
                     <h3>Elige un artista</h3>
-                    <p>Selecciona un artista para ver solo sus obras y evitar cargar todo de una.</p>
+
                   </div>
                   <div className="works-artist-alpha-groups">
                     {(() => {
