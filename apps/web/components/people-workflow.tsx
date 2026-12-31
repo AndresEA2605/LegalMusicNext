@@ -623,7 +623,7 @@ export function PeopleWorkflow() {
       <button type="button" className="record-main people-card-main" onClick={() => setSelected(selected?.id === person.id ? null : person)} aria-expanded={selected?.id === person.id}>
         <span className="record-avatar" aria-hidden="true">{person.display_name.trim().charAt(0).toUpperCase()}</span>
         <span className="record-copy"><b>{person.display_name}</b><small>{person.company_name || person.city || "Sin organización ni ciudad"}</small></span>
-        <span className="record-chevron" aria-hidden="true">{selected?.id === person.id ? "⌃" : "›"}</span>
+        <span className="record-chevron" aria-hidden="true">{selected?.id === person.id ? "▴" : "▾"}</span>
         <span className="people-card-meta"><span className="record-type">{typeLabel(person.person_type)}</span><span className="record-contact">{person.email || person.phone || "Sin contacto"}</span></span>
         {person.roles.length > 0 && <span className="people-card-roles">{person.roles.slice(0, 2).map((role) => <small key={role}>{role}</small>)}{person.roles.length > 2 && <small>+{person.roles.length - 2}</small>}</span>}
         {activityChips(person)}
@@ -640,7 +640,7 @@ export function PeopleWorkflow() {
         <span className="record-type">{typeLabel(person.person_type)}</span>
         <span className="people-list-roles">{person.roles.slice(0, 2).map((role) => <small key={role}>{role}</small>)}{person.roles.length > 2 && <small>+{person.roles.length - 2}</small>}</span>
         {activityChips(person)}
-        <span className="record-chevron" aria-hidden="true">{selected?.id === person.id ? "⌃" : "›"}</span>
+        <span className="record-chevron" aria-hidden="true">{selected?.id === person.id ? "▴" : "▾"}</span>
       </button>
       {selected?.id === person.id && renderPersonDetail(person)}
     </article>;
@@ -652,31 +652,31 @@ export function PeopleWorkflow() {
       <div className="works-heading-actions">
         {canManagePeople && (
           <button className="secondary-button" type="button" onClick={() => setExcelOpen(true)}>
-            <span aria-hidden="true">⇧</span> Extraer desde Excel
+            <span aria-hidden="true">↑</span> Extraer desde Excel
           </button>
         )}
         <div className="quick-action-group">
           <button className="secondary-button" type="button" onClick={exportPeopleCsv} disabled={people.length === 0}>Exportar CSV</button>
-          {canManagePeople && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "＋" : "›"}</span></button>}
+          {canManagePeople && <button className="primary-button" type="button" onClick={startCreate}>{editing || isEmptyPersonDraft(workflowDraft) ? "Agregar persona" : "Continuar borrador"} <span aria-hidden="true">{editing || isEmptyPersonDraft(workflowDraft) ? "+" : "…"}</span></button>}
         </div>
       </div>
     </div>
     {!loading && !error && (
       <section className="roster-stats" aria-label="Resumen del directorio">
         <article className="roster-stat">
-          <span className="roster-stat-icon" aria-hidden="true">◉</span>
+          <span className="roster-stat-icon" aria-hidden="true">●</span>
           <div><strong>{summary.people}</strong><small>en el directorio</small></div>
         </article>
         <article className="roster-stat">
-          <span className="roster-stat-icon" aria-hidden="true">♫</span>
+          <span className="roster-stat-icon" aria-hidden="true">●</span>
           <div><strong>{summary.with_works}</strong><small>con obras</small></div>
         </article>
         <article className="roster-stat">
-          <span className="roster-stat-icon" aria-hidden="true">▤</span>
+          <span className="roster-stat-icon" aria-hidden="true">●</span>
           <div><strong>{summary.with_contracts}</strong><small>con contratos</small></div>
         </article>
         <article className="roster-stat">
-          <span className="roster-stat-icon" aria-hidden="true">✦</span>
+          <span className="roster-stat-icon" aria-hidden="true">●</span>
           <div><strong>{summary.new_this_month}</strong><small>nuevos este mes</small></div>
         </article>
       </section>
@@ -695,7 +695,7 @@ export function PeopleWorkflow() {
         ]}
         view={{ value: view, onChange: (value) => setView(value as PeopleView), ariaLabel: "Vista del directorio", options: [{ value: "grid", icon: "▦", label: "Vista de tarjetas" }, { value: "list", icon: "☰", label: "Vista de lista" }] }}
         clearFilters={hasFilters ? () => { setSearch(""); setTypeFilter(""); setRoleFilter(""); setPage(0); } : undefined}
-        count={loading ? "Cargando…" : `${total} ${total === 1 ? "resultado" : "resultados"}`}
+        count={loading ? "Cargando..." : `${total} ${total === 1 ? "resultado" : "resultados"}`}
       />
       {!editorOpen && <InlineNotice>{error}</InlineNotice>}
       <InlineNotice tone="success">{notice}</InlineNotice>
