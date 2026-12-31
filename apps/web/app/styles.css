@@ -8780,3 +8780,20 @@ button.dash-card-link { width: auto; color: var(--lime-soft); }
 .dash-triage-row { padding: 12px 10px; }
 .dash-event-row { padding: 10px 10px; }
 .dash-card .dash-section-head { padding-left: 4px; padding-right: 4px; }
+
+/* Works margins */
+.works-panel { padding: 22px; }
+.works-panel-heading, .works-toolbar, .works-quick-summary, .works-sections-stack { padding-left: 4px; padding-right: 4px; }
+.work-list-item { padding: 10px 12px; }
+.work-list-row { padding: 4px 2px; }
+.work-record-detail { margin: 12px 4px 4px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--raised) 35%, transparent); }
+.work-detail-grid { margin: 12px 0 16px; }
+.work-card { padding: 14px; }
+.work-card .record-detail { margin-top: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--raised) 35%, transparent); }
+.works-group-section { padding: 6px 2px; }
+.works-group-head { padding: 8px 4px; }
+
+/* Dashboard extra breathing room */
+.dash-board .dash-stack { gap: 22px; }
+.dash-hero-headline, .dash-recaudo-strip, .dash-hero-chart-block { padding-left: 4px; padding-right: 4px; }
+.dash-ops-pane .bento-segmented, .dash-ops-pane .quick-action-group, .dash-ops-pane .payable-form { margin-left: 4px; margin-right: 4px; }
