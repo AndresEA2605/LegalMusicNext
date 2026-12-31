@@ -8841,3 +8841,46 @@ table th, table td { padding: 14px 12px; }
 .works-artist-alpha-head { display:flex; align-items:center; gap:10px; padding: 0 4px; }
 .works-artist-alpha-head span { width:30px; height:30px; border-radius:10px; display:grid; place-items:center; background: var(--raised); border:1px solid var(--line); font-size:13px; font-weight:800; color:var(--text); }
 .works-artist-alpha-head small { font-size:12px; color:var(--muted); font-weight:600; }
+
+/* Mobile UX pass */
+@media (max-width: 900px) {
+  .content { padding: 20px 16px 28px !important; }
+  .dash-card, .workflow-panel, .works-panel, .onboarding-card, .dash-banner { padding: 18px !important; border-radius: 16px; }
+  .welcome-row { gap: 14px; margin-bottom: 18px; }
+  .welcome-row h1 { font-size: 30px; line-height: 1.1; }
+  .dash-quick-pills { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dash-quick-pill { justify-content:flex-start; width:100%; min-height: 46px; padding: 12px 14px; }
+  .dash-hero-headline { display:grid; gap: 14px; }
+  .dash-hero-secondary-stats { display:grid; grid-template-columns: 1fr; gap: 12px; }
+  .dash-hero-primary-stat, .dash-hero-substat { padding: 16px; }
+  .dash-recaudo-meta { display:grid; gap: 8px; }
+  .dash-ops-unified-grid { grid-template-columns: 1fr; gap: 14px !important; }
+  .dash-ops-pane { padding: 16px !important; }
+  .dash-pane-head { flex-direction: column; align-items:flex-start; gap: 10px; }
+  .dash-mov-row { gap: 10px; padding: 12px 8px !important; }
+  .dash-contract-row { padding: 14px 8px !important; }
+  .works-artist-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .works-artist-pick { max-width: none; }
+}
+@media (max-width: 640px) {
+  .content { padding: 16px 14px 24px !important; }
+  .dash-card, .workflow-panel, .works-panel, .onboarding-card, .dash-banner { padding: 16px !important; }
+  .dash-quick-pills { grid-template-columns: 1fr; }
+  .dash-header-actions { width:100%; display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dash-header-actions .primary-button, .dash-header-actions .secondary-button { width:100%; justify-content:center; }
+  .works-heading-actions, .quick-action-group { width:100%; display:grid; gap: 10px; }
+  .works-heading-actions .primary-button, .works-heading-actions .secondary-button, .quick-action-group .primary-button, .quick-action-group .secondary-button { width:100%; justify-content:center; }
+  .works-toolbar { gap: 12px; }
+  .works-artist-picker-grid { grid-template-columns: 1fr; }
+  .works-artist-pick { grid-template-columns: 44px minmax(0,1fr); padding: 14px; }
+  .work-list-row { gap: 10px; }
+  .work-list-trigger { gap: 10px; padding: 10px 4px; }
+  .record-actions { display:grid; gap: 10px; }
+  .record-actions .primary-button, .record-actions .secondary-button, .record-actions .danger-button { width:100%; justify-content:center; }
+  .bento-segmented { display:grid; grid-template-columns: 1fr 1fr; }
+  .bento-segmented button { width:100%; justify-content:center; }
+  .modal-card, .dialog-card { margin: 10px; width: calc(100% - 20px); max-height: calc(100dvh - 20px); }
+  .editor-heading { gap: 12px; align-items:flex-start; }
+  .editor-heading h2 { font-size: 24px; line-height:1.15; }
+  .work-detail-grid { grid-template-columns: 1fr; gap: 12px; }
+}
