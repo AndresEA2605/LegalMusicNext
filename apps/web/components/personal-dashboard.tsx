@@ -1793,30 +1793,26 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
   }, [invitations.length, snapshot, todayKey]);
 
   return <div className={`content personal-content ${view === "overview" ? "dash-board" : ""}`}>
-    <div className={`welcome-row ${view === "overview" ? "dash-header" : ""}`}>
-      <div>
-        <p className="eyebrow">{copy.eyebrow}</p>
-        <h1>{copy.title}<span className="period">.</span></h1>
-        <p className="subheading">{copy.description}{view === "overview" && username ? ` · @${username}` : ""}</p>
+    <header className={view === "overview" ? "dash-header-shell" : ""}>
+      <div className={`welcome-row ${view === "overview" ? "dash-header" : ""}`}>
+        <div>
+          <p className="eyebrow">{copy.eyebrow}</p>
+          <h1>{copy.title}<span className="period">.</span></h1>
+          <p className="subheading">{copy.description}{view === "overview" && username ? ` · @${username}` : ""}</p>
+        </div>
+        <div className="dash-header-actions">
+          <button className="secondary-button dashboard-refresh" type="button" onClick={() => void loadDashboard()} disabled={loading}>
+            <span aria-hidden="true">↻</span>{loading ? "Actualizando…" : "Actualizar"}
+          </button>
+          {view === "overview" && overviewStats ? (
+            <Link className="primary-button bento-cta-link" href={overviewStats.primaryCta.href}>{overviewStats.primaryCta.label}</Link>
+          ) : (
+            <Link className="secondary-button" href="/my-profile">Mi perfil</Link>
+          )}
+        </div>
       </div>
-      <div className="dash-header-actions">
-        <button className="secondary-button dashboard-refresh" type="button" onClick={() => void loadDashboard()} disabled={loading}>
-          <span aria-hidden="true">↻</span>{loading ? "Actualizando…" : "Actualizar"}
-        </button>
-        {view === "overview" && overviewStats ? (
-          <Link className="primary-button bento-cta-link" href={overviewStats.primaryCta.href}>{overviewStats.primaryCta.label}</Link>
-        ) : (
-          <Link className="secondary-button" href="/my-profile">Mi perfil</Link>
-        )}
-      </div>
-    </div>
 
-    {workspaceError && <section className="dashboard-state" role="alert"><p>{workspaceError}</p><button className="secondary-button" type="button" onClick={() => void refreshWorkspace()}>Revisar de nuevo</button></section>}
-    {loading && <LoadingState label="Cargando tu información personal…" rows={4} />}
-    {error && !loading && <section className="dashboard-state" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void loadDashboard()}>Reintentar</button></section>}
-
-    {view === "overview" && !loading && !error && snapshot && overviewStats && <>
-      <div className="dash-toolbar">
+      {view === "overview" && !loading && !error && snapshot && overviewStats && (
         <nav className="dash-quick-pills" aria-label="Accesos rápidos del artista">
           <Link className="dash-quick-pill" href="/my-works"><span aria-hidden="true">♫</span><span>Mis obras</span></Link>
           <Link className="dash-quick-pill" href="/my-contracts"><span aria-hidden="true">▤</span><span>Mis contratos</span></Link>
@@ -1835,27 +1831,15 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
             <span aria-hidden="true">✉</span><span>Hablar con estudio</span>
           </button>
         </nav>
-      </div>
-
-      {overviewStats.alerts.length > 0 && (
-        <section className="dash-alerts-bar" aria-label="Atención requerida">
-          <div className="dash-alerts-label">
-            <span className="dash-alerts-dot" aria-hidden="true" />
-            <b>Atención requerida</b>
-          </div>
-          <div className="dash-alerts-chips">
-            {overviewStats.alerts.map((item) => (
-              <Link key={item.key} href={item.href} className={`dash-alert-chip ${item.severity}`}>
-                <strong>{item.count}</strong>
-                <span>{item.label}</span>
-                <span aria-hidden="true">↗</span>
-              </Link>
-            ))}
-          </div>
-        </section>
       )}
+    </header>
 
-      {invitations.length > 0 && <section className="dash-card" id="invitations">
+    {workspaceError && <section className="dashboard-state" role="alert"><p>{workspaceError}</p><button className="secondary-button" type="button" onClick={() => void refreshWorkspace()}>Revisar de nuevo</button></section>}
+    {loading && <LoadingState label="Cargando tu información personal…" rows={4} />}
+    {error && !loading && <section className="dashboard-state" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void loadDashboard()}>Reintentar</button></section>}
+
+    {view === "overview" && !loading && !error && snapshot && overviewStats && <>
+      {invitations.length > 0 && <section className="dash-card dash-invite-banner" id="invitations">
         <div className="dash-card-head">
           <div>
             <h2>Invitaciones a estudios</h2>
@@ -1873,138 +1857,139 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
       </section>}
 
       {(snapshot.studios.length > 0 || invitations.length > 0) && <div className="dash-stack">
-        {/* NIVEL 1: 4 KPIs ejecutivos interactivos */}
-        <section className="dash-kpi-strip" aria-label="Indicadores clave del artista">
-          <Link href="/my-payments" className="dash-kpi-tile">
-            <div className="dash-kpi-top">
-              <span>Pagos por atender</span>
-              <small>{snapshot.payments.length === 1 ? "1 cuota" : `${snapshot.payments.length} cuotas`}</small>
-            </div>
-            <strong className={snapshot.payments.length > 0 ? "dash-kpi-accent" : ""}>{overviewStats.pendingAmountLabel}</strong>
-            <span className={`dash-kpi-pill ${overviewStats.overdueCount > 0 ? "warn" : "good"}`}>
-              {overviewStats.overdueCount > 0
-                ? `${overviewStats.overdueCount} vencidas`
-                : snapshot.payments.length > 0
-                  ? `${snapshot.payments.length} pendientes${overviewStats.extraCurrenciesCount > 0 ? ` (+${overviewStats.extraCurrenciesCount} monedas)` : ""}`
-                  : "Sin pagos pendientes"}
-            </span>
-          </Link>
+        {/* TIER 1: Foco financiero y cuotas (Hero) + Columna de prioridad y próximo show */}
+        <section className="dash-hero-grid" aria-label="Resumen de pagos, prioridades y próximo evento">
+          <article className="dash-card dash-hero-anchor" aria-label="Pagos por atender y resumen">
+            <div className="dash-hero-headline">
+              <Link href="/my-payments" className="dash-hero-primary-stat">
+                <span className="dash-hero-label">
+                  Pagos por atender · {snapshot.payments.length === 1 ? "1 cuota" : `${snapshot.payments.length} cuotas`}
+                </span>
+                <strong className="dash-hero-amount">{overviewStats.pendingAmountLabel}</strong>
+                <span className={`dash-kpi-pill ${overviewStats.overdueCount > 0 ? "warn" : "good"}`}>
+                  {overviewStats.overdueCount > 0
+                    ? `${overviewStats.overdueCount} vencidas`
+                    : snapshot.payments.length > 0
+                      ? `${snapshot.payments.length} pendientes${overviewStats.extraCurrenciesCount > 0 ? ` (+${overviewStats.extraCurrenciesCount} monedas)` : ""}`
+                      : "Pagos al día"}
+                </span>
+              </Link>
 
-          <Link href="/my-works" className="dash-kpi-tile">
-            <div className="dash-kpi-top">
-              <span>Obras vinculadas</span>
-              <small>{snapshot.studios.length === 1 ? "1 estudio" : `${snapshot.studios.length} estudios`}</small>
-            </div>
-            <strong>{snapshot.works.length}</strong>
-            <span className="dash-kpi-pill neutral">
-              {overviewStats.worksWithSplits > 0 ? `${overviewStats.worksWithSplits} con splits` : "Repertorio y audio"}
-            </span>
-          </Link>
+              <div className="dash-hero-secondary-stats">
+                <Link href="/my-works" className="dash-hero-substat">
+                  <span>Obras vinculadas</span>
+                  <strong>{snapshot.works.length}</strong>
+                  <small>{overviewStats.worksWithSplits > 0 ? `${overviewStats.worksWithSplits} con splits` : "Repertorio y audio"}</small>
+                </Link>
 
-          <Link href="/my-contracts" className="dash-kpi-tile">
-            <div className="dash-kpi-top">
-              <span>Contratos</span>
-              <small>{snapshot.contracts.length === 1 ? "1 registrado" : `${snapshot.contracts.length} registrados`}</small>
-            </div>
-            <strong>{overviewStats.activeContracts}</strong>
-            <span className="dash-kpi-pill neutral">Activos o firmados</span>
-          </Link>
-
-          <Link href={overviewStats.nextEvent ? "/my-events" : "/calendar"} className="dash-kpi-tile">
-            <div className="dash-kpi-top">
-              <span>Próximo evento</span>
-              <small>{overviewStats.nextEvent ? formatDate(overviewStats.nextEvent.eventDate, true) : "Agenda"}</small>
-            </div>
-            <strong className="dash-kpi-event-title">
-              {overviewStats.nextEvent ? overviewStats.nextEvent.name : "Sin eventos próximos"}
-            </strong>
-            <span className="dash-kpi-pill neutral">
-              {overviewStats.nextEvent
-                ? `${overviewStats.nextEvent.showTime ? `${overviewStats.nextEvent.showTime.slice(0, 5)} · ` : ""}${overviewStats.nextEvent.venue ?? overviewStats.nextEvent.studioName}`
-                : "Ver calendario ↗"}
-            </span>
-          </Link>
-        </section>
-
-        {/* NIVEL 2: Pagos por atender | Agenda y eventos */}
-        <section className="dash-split-grid" aria-label="Pagos y eventos próximos">
-          <article className="dash-card dash-mov-card" aria-label="Próximos pagos">
-            <div className="dash-card-head">
-              <div>
-                <h2>Pagos y cuotas</h2>
-                <p className="dash-card-sub">Vencimientos pendientes y por reportar</p>
+                <Link href="/my-contracts" className="dash-hero-substat">
+                  <span>Contratos activos</span>
+                  <strong>{overviewStats.activeContracts}<small className="dash-hero-inline-muted">/{snapshot.contracts.length}</small></strong>
+                  <small>Acuerdos vinculados</small>
+                </Link>
               </div>
-              <Link href="/my-payments" className="dash-card-link">Historial completo ↗</Link>
             </div>
 
-            {snapshot.payments.length > 0 ? (
-              <ul className="dash-mov-list">
-                {snapshot.payments.slice(0, 5).map((payment, index) => (
-                  <li key={`${payment.studioName}-${payment.contractTitle}-${payment.dueDate}-${index}`}>
-                    <Link href="/my-payments" className="dash-mov-row">
-                      <span className={`dash-mov-badge ${payment.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">
-                        {payment.status === "overdue" ? "!" : "◷"}
-                      </span>
-                      <div className="dash-mov-copy">
-                        <b>{payment.concept}</b>
-                        <small>{payment.contractTitle} · {payment.studioName} · {payment.status === "overdue" ? `Vencido (${formatDate(payment.dueDate, true)})` : formatDate(payment.dueDate, true)}</small>
-                      </div>
-                      <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="bento-chart-empty">
-                <b>Sin pagos pendientes</b>
-                <span>No tienes cuotas próximas ni vencidas por atender.</span>
+            <div className="dash-hero-chart-block">
+              <div className="dash-card-head">
+                <div>
+                  <h2>Pagos y cuotas próximas</h2>
+                  <p className="dash-card-sub">Vencimientos pendientes y por reportar</p>
+                </div>
+                <Link href="/my-payments" className="dash-card-link">Reportar o consultar ↗</Link>
               </div>
-            )}
 
-            <div className="dash-mov-foot">
-              <Link href="/my-payments" className="dash-card-link">Reportar o consultar pago ↗</Link>
+              {snapshot.payments.length > 0 ? (
+                <ul className="dash-mov-list">
+                  {snapshot.payments.slice(0, 4).map((payment, index) => (
+                    <li key={`${payment.studioName}-${payment.contractTitle}-${payment.dueDate}-${index}`}>
+                      <Link href="/my-payments" className="dash-mov-row">
+                        <span className={`dash-mov-badge ${payment.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">
+                          {payment.status === "overdue" ? "!" : "◷"}
+                        </span>
+                        <div className="dash-mov-copy">
+                          <b>{payment.concept}</b>
+                          <small>{payment.contractTitle} · {payment.studioName} · {payment.status === "overdue" ? `Vencido (${formatDate(payment.dueDate, true)})` : formatDate(payment.dueDate, true)}</small>
+                        </div>
+                        <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="bento-chart-empty">
+                  <b>Sin pagos pendientes</b>
+                  <span>No tienes cuotas próximas ni vencidas por atender.</span>
+                </div>
+              )}
             </div>
           </article>
 
-          <article className="dash-card" aria-label="Próximos eventos">
-            <div className="dash-card-head">
-              <div>
-                <h2>Agenda y logística</h2>
-                <p className="dash-card-sub">Fechas, lugares y horarios de tus shows</p>
+          <aside className="dash-triage-rail" aria-label="Alertas y próximo show">
+            <section className={`dash-card dash-triage-card ${overviewStats.alerts.length > 0 ? "has-alerts" : "is-calm"}`} aria-label="Atención requerida">
+              <div className="dash-card-head">
+                <div className="dash-triage-title">
+                  <span className={`dash-alerts-dot ${overviewStats.alerts.length === 0 ? "calm" : ""}`} aria-hidden="true" />
+                  <div>
+                    <h2>{overviewStats.alerts.length > 0 ? "Atención requerida" : "Estado de tu cuenta"}</h2>
+                    <p className="dash-card-sub">
+                      {overviewStats.alerts.length > 0
+                        ? "Pendientes prioritarios en tus estudios"
+                        : "Sin cuotas vencidas ni alertas"}
+                    </p>
+                  </div>
+                </div>
               </div>
-              <Link href="/my-events" className="dash-card-link">Cómo llegar y contactos ↗</Link>
-            </div>
 
-            {snapshot.events.length > 0 ? (
-              <ul className="dash-mov-list">
-                {snapshot.events.slice(0, 5).map((event, index) => (
-                  <li key={`${event.studioName}-${event.name}-${event.eventDate}-${index}`}>
-                    <Link href="/my-events" className="dash-mov-row">
-                      <span className="dash-mov-badge" aria-hidden="true">▦</span>
-                      <div className="dash-mov-copy">
-                        <b>{event.name}</b>
-                        <small>{event.studioName}{event.venue ? ` · ${event.venue}` : ""}</small>
-                      </div>
-                      <strong>{formatDate(event.eventDate, true)}{event.showTime ? ` · ${event.showTime.slice(0, 5)}` : ""}</strong>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="bento-chart-empty">
-                <b>Sin eventos programados</b>
-                <span>Cuando te asignen una fecha, aquí verás lugar, horario y contactos.</span>
+              {overviewStats.alerts.length > 0 ? (
+                <ul className="dash-triage-list">
+                  {overviewStats.alerts.map((item) => (
+                    <li key={item.key}>
+                      <Link href={item.href} className={`dash-triage-row ${item.severity}`}>
+                        <span className="dash-triage-count">{item.count}</span>
+                        <span className="dash-triage-label">{item.label}</span>
+                        <span className="dash-triage-arrow" aria-hidden="true">↗</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="dash-triage-calm">
+                  <b>Todo al día por ahora</b>
+                  <span>Revisa tus obras, métricas o calendario cuando lo necesites.</span>
+                </div>
+              )}
+            </section>
+
+            <Link href={overviewStats.nextEvent ? "/my-events" : "/calendar"} className="dash-card dash-event-spotlight" aria-label="Próximo evento">
+              <div className="dash-card-head">
+                <span className="eyebrow">PRÓXIMO SHOW O EVENTO</span>
+                <span className="dash-card-link">{overviewStats.nextEvent ? "Cómo llegar ↗" : "Calendario ↗"}</span>
               </div>
-            )}
-
-            <div className="dash-mov-foot">
-              <Link href="/calendar" className="dash-card-link">Abrir calendario mensual ↗</Link>
-            </div>
-          </article>
+              {overviewStats.nextEvent ? (
+                <div className="dash-spotlight-body">
+                  <div className="dash-spotlight-date" aria-hidden="true">
+                    <strong>{overviewStats.nextEvent.eventDate.slice(8, 10) || "—"}</strong>
+                    <span>{formatDate(overviewStats.nextEvent.eventDate, true).replace(/^\d+\s*(de\s*)?/i, "").slice(0, 6)}</span>
+                  </div>
+                  <div className="dash-spotlight-copy">
+                    <b>{overviewStats.nextEvent.name}</b>
+                    <small>{formatDate(overviewStats.nextEvent.eventDate, true)}{overviewStats.nextEvent.showTime ? ` · ${overviewStats.nextEvent.showTime.slice(0, 5)}` : ""}</small>
+                    <small className="dash-spotlight-venue">{overviewStats.nextEvent.venue ?? overviewStats.nextEvent.studioName}</small>
+                  </div>
+                </div>
+              ) : (
+                <div className="dash-triage-calm">
+                  <b>Sin eventos programados</b>
+                  <span>Cuando un estudio te asigne una fecha, aquí verás lugar, horario y contactos.</span>
+                </div>
+              )}
+            </Link>
+          </aside>
         </section>
 
-        {/* NIVEL 3: Obras destacadas | Estudios y accesos */}
-        <section className="dash-split-grid" aria-label="Obras y estudios vinculados">
+        {/* TIER 2: Tu repertorio | Estudios asociados */}
+        <section className="dash-ops-grid" aria-label="Repertorio y estudios vinculados">
           <article className="dash-card" aria-label="Tus obras recientes">
             <div className="dash-card-head">
               <div>
@@ -2037,11 +2022,11 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
             )}
           </article>
 
-          <article className="dash-card" aria-label="Estudios asociados">
+          <article className="dash-card" aria-label="Estudios asociados y agenda">
             <div className="dash-card-head">
               <div>
                 <h2>Estudios asociados</h2>
-                <p className="dash-card-sub">Espacios con acceso activo a tu perfil</p>
+                <p className="dash-card-sub">Espacios con acceso activo a tu perfil y agenda</p>
               </div>
               <Link href="/my-profile" className="dash-card-link">Mi perfil ↗</Link>
             </div>
@@ -2070,10 +2055,36 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
 
             <div className="dash-summary-foot">
               <span className="dash-summary-foot-copy">
-                Gestiona tu biografía, documentos y conversaciones en <Link href="/my-profile">Mi perfil artístico</Link>, o revisa tus reproducciones en <Link href="/artists">Métricas</Link>.
+                Gestiona tu biografía y documentos en <Link href="/my-profile">Mi perfil artístico</Link>, o revisa tu calendario en <Link href="/calendar">Calendario</Link>.
               </span>
             </div>
           </article>
+        </section>
+
+        {/* TIER 3: Índice ligero de herramientas del artista */}
+        <section className="dash-index-strip" aria-label="Accesos directos por módulo">
+          <div className="dash-index-grid">
+            <Link href="/my-works" className="dash-index-cell">
+              <span>Mis obras</span>
+              <strong>{snapshot.works.length}</strong>
+              <small>Repertorio y audio ↗</small>
+            </Link>
+            <Link href="/my-contracts" className="dash-index-cell">
+              <span>Mis contratos</span>
+              <strong>{snapshot.contracts.length}</strong>
+              <small>{overviewStats.activeContracts} activos ↗</small>
+            </Link>
+            <Link href="/my-events" className="dash-index-cell">
+              <span>Mis eventos</span>
+              <strong>{overviewStats.upcomingEvents.length}</strong>
+              <small>Logística y contactos ↗</small>
+            </Link>
+            <Link href="/artists" className="dash-index-cell">
+              <span>Estudios vinculados</span>
+              <strong>{snapshot.studios.length}</strong>
+              <small>Ver métricas y alcance ↗</small>
+            </Link>
+          </div>
         </section>
       </div>}
     </>}
