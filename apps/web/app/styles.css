@@ -7407,3 +7407,279 @@ a.dash-mov-row:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* --- Interacciones ricas para Contratos, Pagos y Eventos del Artista --- */
+.personal-contracts-toolbar {
+  margin-top: 4px;
+}
+.personal-contract-schedule {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 65%, transparent);
+}
+.personal-contract-schedule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.personal-contract-schedule-head b {
+  font-size: 13px;
+}
+.personal-contract-installments {
+  display: grid;
+  gap: 8px;
+}
+.personal-installment-row {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+}
+.personal-installment-row.is-overdue {
+  border-color: var(--danger-border);
+}
+.personal-installment-row > div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.personal-installment-row > div b {
+  font-size: 13px;
+}
+.personal-installment-row > div small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.personal-installment-row > strong {
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.personal-contract-footer-actions,
+.personal-payment-actions-row,
+.personal-contact-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.personal-contract-footer-actions a,
+.personal-contact-pills a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+.personal-payment-actions-row {
+  margin: 8px 0 0 39px;
+}
+.personal-payment-cta {
+  min-height: 36px;
+  padding: 7px 13px;
+  font-size: 12px;
+}
+.personal-payment-modal {
+  width: min(100%, 560px);
+}
+.personal-payment-modal-summary {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--bg);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.personal-payment-modal-summary > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.personal-payment-modal-summary small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.personal-payment-modal-summary b,
+.personal-payment-modal-summary strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.personal-studio-contact-box {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--lime) 30%, var(--line));
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--accent-surface) 45%, var(--surface));
+  display: grid;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+.personal-studio-contact-box b {
+  font-size: 12px;
+}
+.personal-action-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  margin-bottom: 16px;
+}
+.personal-action-mode-tabs button {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.personal-action-mode-tabs button.is-active {
+  background: var(--accent-surface);
+  color: var(--lime-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lime) 35%, transparent);
+}
+.personal-events-controls {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.personal-events-grid {
+  display: grid;
+  gap: 12px;
+}
+.personal-event-card {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--lime);
+  border-radius: 16px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.personal-event-card.is-past {
+  border-left-color: var(--line-strong);
+}
+.personal-event-summary {
+  padding: 16px;
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+.personal-event-head-copy {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.personal-event-head-copy h3 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -.02em;
+}
+.personal-event-quick-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.personal-event-details {
+  padding: 16px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  display: grid;
+  gap: 14px;
+}
+.personal-event-detail-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.personal-event-box,
+.personal-event-subbox,
+.personal-event-rider {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.personal-event-box h4 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  color: var(--lime-soft);
+}
+.personal-event-box p,
+.personal-event-subbox p,
+.personal-event-rider-body p,
+.personal-event-rider-body li {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.personal-event-box p b,
+.personal-event-subbox b,
+.personal-event-rider-body b {
+  color: var(--text);
+  font-size: 12px;
+}
+.personal-event-rider summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.personal-event-rider-body {
+  margin-top: 10px;
+  display: grid;
+  gap: 7px;
+}
+.personal-event-rider-body ul {
+  margin: 5px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+@media (max-width: 760px) {
+  .personal-event-summary {
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-items: start;
+  }
+  .personal-event-summary > button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .personal-event-detail-columns,
+  .personal-payment-modal-summary,
+  .personal-action-mode-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .personal-installment-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .personal-installment-row > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .personal-payment-actions-row {
+    margin-left: 0;
+  }
+}

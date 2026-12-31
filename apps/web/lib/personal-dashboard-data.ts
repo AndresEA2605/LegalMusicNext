@@ -44,7 +44,11 @@ export type PersonalDashboard = {
 
 export type PersonalPayment = {
   id: string;
+  studioId: string | null;
   studioName: string;
+  studioContactEmail: string | null;
+  studioContactPhone: string | null;
+  contractId: string | null;
   contractTitle: string;
   concept: string;
   amountMinor: number;
@@ -54,6 +58,55 @@ export type PersonalPayment = {
   paymentMethod: string | null;
   notes: string | null;
   status: "pending" | "overdue" | "paid";
+};
+
+export type PersonalContractPayment = {
+  id: string;
+  concept: string;
+  amountMinor: number;
+  currency: string;
+  dueDate: string;
+  paidAt: string | null;
+  paymentMethod: string | null;
+  notes: string | null;
+  status: "pending" | "overdue" | "paid";
+};
+
+export type PersonalStudioContact = {
+  email: string | null;
+  phone: string | null;
+  location: string | null;
+};
+
+export type PersonalEvent = {
+  id: string;
+  studioId: string;
+  studioName: string;
+  name: string;
+  status: string;
+  eventDate: string;
+  soundcheckTime: string | null;
+  showTime: string | null;
+  venue: string | null;
+  capacity: number | null;
+  notes: string | null;
+  contact: {
+    displayName: string;
+    companyName: string | null;
+    phone: string | null;
+    whatsapp: string | null;
+    email: string | null;
+  } | null;
+  studioContact: PersonalStudioContact;
+  works: { id: string; title: string }[];
+  rider: {
+    pa: string | null;
+    monitoring: string | null;
+    backline: string | null;
+    production: string | null;
+    stageNotes: string | null;
+    microphones: { name: string; quantity: number; intendedUse: string | null }[];
+  } | null;
 };
 
 export type PersonalWork = PersonalDashboard["works"][number] & {
@@ -72,7 +125,10 @@ export type PersonalContractDocument = {
 
 export type PersonalContractDetail = {
   id: string;
+  studioId: string | null;
   studioName: string;
+  isCounterparty: boolean;
+  studioContact: PersonalStudioContact;
   title: string;
   type: string;
   status: string;
@@ -83,6 +139,7 @@ export type PersonalContractDetail = {
   description: string | null;
   paymentFrequency: string | null;
   works: string[];
+  payments: PersonalContractPayment[];
   documents: PersonalContractDocument[];
 };
 
@@ -206,11 +263,27 @@ export function parsePersonalWorks(value: unknown): PersonalWork[] {
   }));
 }
 
+function parseStudioContact(value: unknown): PersonalStudioContact {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { email: null, phone: null, location: null };
+  }
+  const record = value as JsonRecord;
+  return {
+    email: optionalText(record.email),
+    phone: optionalText(record.phone),
+    location: optionalText(record.location),
+  };
+}
+
 export function parsePersonalContractDetail(value: unknown): PersonalContractDetail {
   const row = object(value);
+  const paymentRows = Array.isArray(row.payments) ? rows(row.payments, "pagos del contrato") : [];
   return {
     id: text(row.id, "contrato"),
+    studioId: optionalText(row.studio_id),
     studioName: text(row.studio_name, "estudio"),
+    isCounterparty: typeof row.is_counterparty === "boolean" ? row.is_counterparty : row.amount_minor !== null,
+    studioContact: parseStudioContact(row.studio_contact),
     title: text(row.title, "contrato"),
     type: text(row.contract_type, "tipo de contrato"),
     status: text(row.status, "estado de contrato"),
@@ -221,6 +294,22 @@ export function parsePersonalContractDetail(value: unknown): PersonalContractDet
     description: optionalText(row.description),
     paymentFrequency: optionalText(row.payment_frequency),
     works: rows(row.works, "obras").map((work) => text(work.title, "obra")),
+    payments: paymentRows.map((payment) => {
+      if (payment.status !== "pending" && payment.status !== "overdue" && payment.status !== "paid") {
+        throw new Error("El contrato contiene un estado de pago inválido.");
+      }
+      return {
+        id: text(payment.id, "pago"),
+        concept: text(payment.concept, "concepto"),
+        amountMinor: amount(payment.amount_minor),
+        currency: text(payment.currency, "moneda"),
+        dueDate: text(payment.due_date, "fecha de pago"),
+        paidAt: optionalText(payment.paid_at),
+        paymentMethod: optionalText(payment.payment_method),
+        notes: optionalText(payment.notes),
+        status: payment.status,
+      };
+    }),
     documents: rows(row.documents, "documentos").map((document) => ({
       id: text(document.id, "documento"),
       storagePath: text(document.storage_path, "ruta del documento"),
@@ -239,7 +328,11 @@ export function parsePersonalPaymentHistory(value: unknown): PersonalPayment[] {
     }
     return {
       id: text(row.id, "pago"),
+      studioId: optionalText(row.studio_id),
       studioName: text(row.studio_name, "estudio"),
+      studioContactEmail: optionalText(row.studio_contact_email),
+      studioContactPhone: optionalText(row.studio_contact_phone),
+      contractId: optionalText(row.contract_id),
       contractTitle: text(row.contract_title, "contrato"),
       concept: text(row.concept, "concepto de pago"),
       amountMinor: amount(row.amount_minor),
@@ -249,6 +342,64 @@ export function parsePersonalPaymentHistory(value: unknown): PersonalPayment[] {
       paymentMethod: optionalText(row.payment_method),
       notes: optionalText(row.notes),
       status: row.status,
+    };
+  });
+}
+
+export function parsePersonalEvents(value: unknown): PersonalEvent[] {
+  const root = object(value);
+  return rows(root.events, "eventos").map((row) => {
+    const contactRow = typeof row.contact === "object" && row.contact !== null && !Array.isArray(row.contact)
+      ? row.contact as JsonRecord
+      : null;
+    const riderRow = typeof row.rider === "object" && row.rider !== null && !Array.isArray(row.rider)
+      ? row.rider as JsonRecord
+      : null;
+    const workRows = Array.isArray(row.works) ? rows(row.works, "obras del evento") : [];
+    const micRows = riderRow && Array.isArray(riderRow.microphones)
+      ? rows(riderRow.microphones, "micrófonos")
+      : [];
+
+    return {
+      id: text(row.id, "evento"),
+      studioId: text(row.studio_id, "estudio"),
+      studioName: text(row.studio_name, "estudio"),
+      name: text(row.name, "evento"),
+      status: text(row.status, "estado de evento"),
+      eventDate: text(row.event_date, "fecha de evento"),
+      soundcheckTime: optionalText(row.soundcheck_time),
+      showTime: optionalText(row.show_time),
+      venue: optionalText(row.venue),
+      capacity: typeof row.capacity === "number" && Number.isSafeInteger(row.capacity) ? row.capacity : null,
+      notes: optionalText(row.notes),
+      contact: contactRow && typeof contactRow.display_name === "string"
+        ? {
+          displayName: contactRow.display_name,
+          companyName: optionalText(contactRow.company_name),
+          phone: optionalText(contactRow.phone),
+          whatsapp: optionalText(contactRow.whatsapp),
+          email: optionalText(contactRow.email),
+        }
+        : null,
+      studioContact: parseStudioContact(row.studio_contact),
+      works: workRows.map((work) => ({
+        id: text(work.id, "obra"),
+        title: text(work.title, "obra"),
+      })),
+      rider: riderRow
+        ? {
+          pa: optionalText(riderRow.pa),
+          monitoring: optionalText(riderRow.monitoring),
+          backline: optionalText(riderRow.backline),
+          production: optionalText(riderRow.production),
+          stageNotes: optionalText(riderRow.stage_notes),
+          microphones: micRows.map((mic) => ({
+            name: text(mic.name, "micrófono"),
+            quantity: typeof mic.quantity === "number" && Number.isFinite(mic.quantity) ? mic.quantity : 1,
+            intendedUse: optionalText(mic.intended_use),
+          })),
+        }
+        : null,
     };
   });
 }

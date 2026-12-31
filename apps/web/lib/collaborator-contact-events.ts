@@ -1,6 +1,7 @@
 export type CollaboratorContactRequestType = "obra" | "pago" | "contrato" | "evento" | "perfil" | "otro";
 
 export type CollaboratorContactIntent = {
+  studioId?: string;
   requestType: CollaboratorContactRequestType;
   initialMessage: string;
 };

@@ -6,13 +6,28 @@ import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { formatDate, formatMoney } from "../lib/formatting";
 import { parseDriveAudioLink } from "../lib/drive-audio";
+import { createContractPdf } from "../lib/contract-pdf";
+import { downloadCalendarEvent, icsCalendarProvider } from "../lib/integrations/calendar";
+import { whatsappProvider } from "../lib/integrations/messaging";
 import { openCollaboratorContact } from "../lib/collaborator-contact-events";
-import { parsePersonalContractDetail, parsePersonalDashboard, parsePersonalPaymentHistory, parsePersonalWorks, type PersonalContractDetail, type PersonalDashboard as PersonalDashboardData, type PersonalPayment, type PersonalWork } from "../lib/personal-dashboard-data";
+import {
+  parsePersonalContractDetail,
+  parsePersonalDashboard,
+  parsePersonalEvents,
+  parsePersonalPaymentHistory,
+  parsePersonalWorks,
+  type PersonalContractDetail,
+  type PersonalDashboard as PersonalDashboardData,
+  type PersonalEvent,
+  type PersonalPayment,
+  type PersonalWork,
+} from "../lib/personal-dashboard-data";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
 import { CollaboratorInvitationList } from "./collaborator-invitations";
 import { useCatalogAudioPlayer } from "./catalog-audio-player";
 import { WorkPlaybackIndicator } from "./work-playback-indicator";
+import { AccessibleModal } from "./accessible-modal";
 
 type PersonalDashboardView = "overview" | "works" | "contracts" | "payments" | "events";
 
@@ -371,6 +386,7 @@ function PersonalWorksList({ works }: Readonly<{ works: PersonalWork[] }>) {
                 type="button"
                 className="secondary-button"
                 onClick={() => openCollaboratorContact({
+                  studioId: work.studioId,
                   requestType: "obra",
                   initialMessage: `Hola, tengo una consulta sobre los créditos, porcentajes o audio de la obra "${work.title}".`,
                 })}
@@ -533,13 +549,268 @@ function PersonalWorksList({ works }: Readonly<{ works: PersonalWork[] }>) {
   </section>;
 }
 
-function PersonalContractsList({ snapshot }: Readonly<{ snapshot: PersonalDashboardData }>) {
+function copyTextValue(text: string, onDone: () => void) {
+  if (!navigator.clipboard) return;
+  void navigator.clipboard.writeText(text).then(onDone).catch(() => undefined);
+}
+
+function eventStatusLabel(status: string) {
+  if (status === "completed") return "Realizado";
+  if (status === "cancelled") return "Cancelado";
+  if (status === "draft") return "Borrador";
+  return "Programado";
+}
+
+function paymentStatusLabel(status: "pending" | "overdue" | "paid") {
+  if (status === "paid") return "Pagado";
+  if (status === "overdue") return "Vencido";
+  return "Pendiente";
+}
+
+type PaymentActionTarget = {
+  studioId: string;
+  studioName: string;
+  contractTitle: string;
+  concept: string;
+  amountMinor: number;
+  currency: string;
+  dueDate: string;
+  studioContactEmail: string | null;
+  studioContactPhone: string | null;
+};
+
+function PaymentActionModal({
+  target,
+  userId,
+  onClose,
+}: Readonly<{
+  target: PaymentActionTarget | null;
+  userId: string | null;
+  onClose: () => void;
+}>) {
+  const [actionMode, setActionMode] = useState<"report_paid" | "request_link">("report_paid");
+  const [method, setMethod] = useState("Transferencia bancaria");
+  const [reference, setReference] = useState("");
+  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [notes, setNotes] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sentNotice, setSentNotice] = useState<string | null>(null);
+  const [copiedContact, setCopiedContact] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!target) return;
+    setActionMode("report_paid");
+    setMethod("Transferencia bancaria");
+    setReference("");
+    setPaymentDate(new Date().toISOString().slice(0, 10));
+    setNotes("");
+    setError(null);
+    setSentNotice(null);
+  }, [target]);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!target || !userId) return;
+    setSending(true);
+    setError(null);
+    setSentNotice(null);
+    const amountLabel = formatMoney(target.amountMinor, target.currency);
+    const message = actionMode === "report_paid"
+      ? [
+        `Reporte de pago — Contrato: "${target.contractTitle}"`,
+        `Concepto: ${target.concept} (${amountLabel} · vence ${formatDate(target.dueDate, true)})`,
+        `Método: ${method}`,
+        `Fecha del pago: ${paymentDate}`,
+        reference.trim() ? `Referencia o soporte: ${reference.trim()}` : null,
+        notes.trim() ? `Nota adicional: ${notes.trim()}` : null,
+      ].filter(Boolean).join("\n")
+      : [
+        `Solicitud de enlace / datos para pagar — Contrato: "${target.contractTitle}"`,
+        `Concepto: ${target.concept} (${amountLabel} · vence ${formatDate(target.dueDate, true)})`,
+        notes.trim() ? `Mensaje: ${notes.trim()}` : "Hola, por favor indíquenme los datos bancarios o enlace para realizar este pago.",
+      ].filter(Boolean).join("\n");
+
+    try {
+      const { error: insertError } = await createClient().from("collaborator_requests").insert({
+        studio_id: target.studioId,
+        user_id: userId,
+        request_type: "pago",
+        message: message.slice(0, 2000),
+      });
+      if (insertError) throw insertError;
+      setSentNotice(actionMode === "report_paid"
+        ? "Reporte enviado al estudio para validación. Puedes seguir el hilo desde Mi perfil."
+        : "Solicitud enviada al estudio. Te responderán con los datos o enlace de pago en Mi perfil.");
+    } catch (submitError) {
+      setError(errorMessage(submitError, "No se pudo enviar el reporte al estudio."));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <AccessibleModal
+      open={Boolean(target)}
+      onClose={onClose}
+      closeDisabled={sending}
+      dialogClassName="workflow-editor personal-payment-modal"
+      labelledBy="payment-action-title"
+    >
+      {target && (
+        <>
+          <div className="editor-heading">
+            <div>
+              <p className="eyebrow">ACCIÓN SOBRE PAGO · {target.studioName}</p>
+              <h2 id="payment-action-title">{target.concept}</h2>
+            </div>
+            <button className="close-button" type="button" aria-label="Cerrar" disabled={sending} onClick={onClose}>×</button>
+          </div>
+
+          <div className="personal-payment-modal-summary">
+            <div><small>Contrato</small><b>{target.contractTitle}</b></div>
+            <div><small>Valor</small><strong>{formatMoney(target.amountMinor, target.currency)}</strong></div>
+            <div><small>Vencimiento</small><b>{formatDate(target.dueDate, true)}</b></div>
+          </div>
+
+          {(target.studioContactPhone || target.studioContactEmail) && (
+            <div className="personal-studio-contact-box">
+              <b>Contacto directo de {target.studioName} para pagos</b>
+              <div className="personal-contact-pills">
+                {target.studioContactPhone && (
+                  <>
+                    <a className="secondary-button" href={`tel:${target.studioContactPhone}`}>📞 {target.studioContactPhone}</a>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => copyTextValue(target.studioContactPhone ?? "", () => {
+                        setCopiedContact("phone");
+                        window.setTimeout(() => setCopiedContact(null), 1800);
+                      })}
+                    >
+                      {copiedContact === "phone" ? "✓ Copiado" : "Copiar número"}
+                    </button>
+                  </>
+                )}
+                {target.studioContactEmail && (
+                  <a className="secondary-button" href={`mailto:${target.studioContactEmail}`}>✉ {target.studioContactEmail}</a>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="personal-action-mode-tabs" role="tablist" aria-label="Tipo de gestión de pago">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={actionMode === "report_paid"}
+              className={actionMode === "report_paid" ? "is-active" : ""}
+              onClick={() => { setActionMode("report_paid"); setSentNotice(null); setError(null); }}
+            >
+              Reportar pago realizado
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={actionMode === "request_link"}
+              className={actionMode === "request_link" ? "is-active" : ""}
+              onClick={() => { setActionMode("request_link"); setSentNotice(null); setError(null); }}
+            >
+              Pedir enlace o cuenta para pagar
+            </button>
+          </div>
+
+          {error && <p className="form-error" role="alert">{error}</p>}
+          {sentNotice && (
+            <div className="form-success" role="status">
+              {sentNotice}{" "}
+              <Link href="/my-profile#requests" onClick={onClose}>Abrir mis solicitudes ↗</Link>
+            </div>
+          )}
+
+          <form className="editor-form" onSubmit={(event) => void submit(event)}>
+            {actionMode === "report_paid" ? (
+              <div className="editor-grid">
+                <label>Método usado
+                  <select value={method} onChange={(event) => setMethod(event.target.value)} disabled={sending}>
+                    <option value="Transferencia bancaria">Transferencia bancaria</option>
+                    <option value="Nequi / Daviplata">Nequi / Daviplata</option>
+                    <option value="PSE / Enlace de pago">PSE / Enlace de pago</option>
+                    <option value="Tarjeta">Tarjeta</option>
+                    <option value="Efectivo">Efectivo</option>
+                    <option value="Otro">Otro</option>
+                  </select>
+                </label>
+                <label>Fecha del pago
+                  <input type="date" required value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} disabled={sending} />
+                </label>
+                <label className="field-wide">Referencia, comprobante o enlace <small>Recomendado para validación rápida</small>
+                  <input
+                    required
+                    minLength={3}
+                    maxLength={400}
+                    value={reference}
+                    onChange={(event) => setReference(event.target.value)}
+                    placeholder="Ej. Comprobante #984512 o enlace al soporte en Drive"
+                    disabled={sending}
+                  />
+                </label>
+                <label className="field-wide">Notas adicionales <small>Opcional</small>
+                  <textarea rows={2} maxLength={800} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Detalles del banco, titular o aclaración…" disabled={sending} />
+                </label>
+              </div>
+            ) : (
+              <div className="editor-grid">
+                <label className="field-wide">Mensaje al estudio <small>Opcional — personaliza tu solicitud</small>
+                  <textarea rows={3} maxLength={800} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Ej. Hola, quiero pagar esta cuota hoy; ¿me comparten los datos bancarios o enlace de cobro?" disabled={sending} />
+                </label>
+              </div>
+            )}
+
+            <div className="editor-footer">
+              <button type="button" className="secondary-button" disabled={sending} onClick={onClose}>Cerrar</button>
+              <button type="submit" className="primary-button" disabled={sending}>
+                {sending ? "Enviando…" : actionMode === "report_paid" ? "Enviar reporte de pago" : "Solicitar datos de pago"}
+              </button>
+            </div>
+          </form>
+        </>
+      )}
+    </AccessibleModal>
+  );
+}
+
+function PersonalContractsList({
+  snapshot,
+  userId,
+}: Readonly<{
+  snapshot: PersonalDashboardData;
+  userId: string | null;
+}>) {
   const [details, setDetails] = useState<Record<string, PersonalContractDetail>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [documentLoadingId, setDocumentLoadingId] = useState<string | null>(null);
   const [documentUrls, setDocumentUrls] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [studioFilter, setStudioFilter] = useState("");
+  const [paymentAction, setPaymentAction] = useState<PaymentActionTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const studioNames = useMemo(
+    () => [...new Set(snapshot.contracts.map((contract) => contract.studioName))].sort((a, b) => a.localeCompare(b, "es")),
+    [snapshot.contracts],
+  );
+  const normalizedQuery = query.trim().toLocaleLowerCase("es");
+  const filteredContracts = useMemo(() => snapshot.contracts.filter((contract) => {
+    if (statusFilter && contract.status !== statusFilter) return false;
+    if (studioFilter && contract.studioName !== studioFilter) return false;
+    if (!normalizedQuery) return true;
+    return `${contract.title} ${contract.studioName} ${contract.myRole} ${contract.type}`
+      .toLocaleLowerCase("es")
+      .includes(normalizedQuery);
+  }), [normalizedQuery, snapshot.contracts, statusFilter, studioFilter]);
 
   async function toggleDetails(contractId: string) {
     if (expandedId === contractId) {
@@ -576,57 +847,544 @@ function PersonalContractsList({ snapshot }: Readonly<{ snapshot: PersonalDashbo
     }
   }
 
+  function downloadPdfSummary(detail: PersonalContractDetail) {
+    if (detail.amountMinor === null || !detail.currency) return;
+    const { blob, fileName } = createContractPdf({
+      title: detail.title,
+      contractType: detail.type,
+      personName: detail.studioName,
+      amountMinor: detail.amountMinor,
+      currency: detail.currency,
+      startDate: detail.startDate,
+      endDate: detail.endDate,
+      status: friendlyContractStatus(detail.status),
+      description: detail.description,
+      paymentFrequency: detail.paymentFrequency,
+      payments: detail.payments.map((payment) => ({
+        concept: payment.concept,
+        amountMinor: payment.amountMinor,
+        currency: payment.currency,
+        dueDate: payment.dueDate,
+        status: paymentStatusLabel(payment.status),
+      })),
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return <section className="personal-section">
-    <div className="section-heading"><div><h2>Contratos asociados a tu perfil</h2><p>Acuerdos de uno o varios estudios</p></div><span className="personal-result-count">{snapshot.contracts.length}</span></div>
-    {error && <p className="form-error" role="alert">{error}</p>}
-    {snapshot.contracts.length === 0 ? <p className="personal-muted">Aún no tienes contratos asociados.</p> : <div className="personal-list">{snapshot.contracts.map((contract) => {
-      const detail = details[contract.id];
-      return <article className="personal-item personal-contract-item" key={`${contract.studioId}-${contract.id}`}>
-      <div className="personal-contract-summary"><div className="personal-status-inline"><b>{contract.title}</b><span className={`status-pill status-${contract.status}`}>{friendlyContractStatus(contract.status)}</span></div><small>{contract.studioName} · {contract.myRole}</small></div>
-      <div className="personal-contract-actions">
-        <div className="personal-contract-meta">{contract.amountMinor !== null && contract.currency && <strong>{formatMoney(contract.amountMinor, contract.currency)}</strong>}{contract.startDate && <small>{formatDate(contract.startDate, true)}{contract.endDate ? ` – ${formatDate(contract.endDate, true)}` : ""}</small>}</div>
-        <button className="secondary-button" type="button" aria-expanded={expandedId === contract.id} onClick={() => void toggleDetails(contract.id)}>{loadingId === contract.id ? "Cargando…" : expandedId === contract.id ? "Cerrar contrato" : "Ver contrato"}</button>
+    <div className="section-heading"><div><h2>Contratos asociados a tu perfil</h2><p>Consulta vigencia, cuotas, documentos y reporta pagos o cambios directo al estudio</p></div><span className="personal-result-count">{filteredContracts.length}</span></div>
+    {snapshot.contracts.length > 0 && (
+      <div className="personal-page-toolbar personal-contracts-toolbar">
+        <label className="personal-search">
+          <span aria-hidden="true">⌕</span>
+          <input aria-label="Buscar mis contratos" placeholder="Buscar contrato, estudio o rol…" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        <label className="personal-studio-filter">
+          <span>Estado</span>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">Todos</option>
+            {Object.entries(contractStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        {studioNames.length > 1 && (
+          <label className="personal-studio-filter">
+            <span>Estudio</span>
+            <select value={studioFilter} onChange={(event) => setStudioFilter(event.target.value)}>
+              <option value="">Todos</option>
+              {studioNames.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+        )}
       </div>
-      {expandedId === contract.id && <div className="personal-contract-detail">
-        {loadingId === contract.id ? <p className="personal-muted">Cargando detalles del contrato…</p> : detail && <>
-          <div className="personal-contract-facts">
-            <span><small>Tipo</small><b>{detail.type}</b></span>
-            <span><small>Estado</small><b>{friendlyContractStatus(detail.status)}</b></span>
-            {detail.paymentFrequency && <span><small>Frecuencia de pago</small><b>{detail.paymentFrequency}</b></span>}
-            {detail.amountMinor !== null && detail.currency && <span><small>Valor</small><b>{formatMoney(detail.amountMinor, detail.currency)}</b></span>}
-            {detail.startDate && <span><small>Vigencia</small><b>{formatDate(detail.startDate, true)}{detail.endDate ? ` – ${formatDate(detail.endDate, true)}` : ""}</b></span>}
+    )}
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {filteredContracts.length === 0 ? <p className="personal-muted">{snapshot.contracts.length ? "Ningún contrato coincide con los filtros." : "Aún no tienes contratos asociados."}</p> : <div className="personal-list">{filteredContracts.map((contract) => {
+      const detail = details[contract.id];
+      const nextUnpaid = detail?.payments.find((payment) => payment.status === "overdue" || payment.status === "pending");
+      const paidTotal = detail?.payments.filter((payment) => payment.status === "paid").reduce((sum, payment) => sum + payment.amountMinor, 0) ?? 0;
+      const pendingTotal = detail?.payments.filter((payment) => payment.status !== "paid").reduce((sum, payment) => sum + payment.amountMinor, 0) ?? 0;
+
+      return <article className="personal-item personal-contract-item" key={`${contract.studioId}-${contract.id}`}>
+        <div className="personal-contract-summary">
+          <div className="personal-status-inline">
+            <b>{contract.title}</b>
+            <span className={`status-pill status-${contract.status}`}>{friendlyContractStatus(contract.status)}</span>
           </div>
-          {detail.works.length > 0 && <p className="personal-contract-description"><b>Obras:</b> {detail.works.join(", ")}</p>}
-          {detail.description && <p className="personal-contract-description">{detail.description}</p>}
-          {detail.documents.length > 0 && <div className="personal-contract-documents">
-            <b>Documentos del contrato</b>
-            {detail.documents.map((document) => documentUrls[document.id]
-              ? <a className="secondary-button" href={documentUrls[document.id]} target="_blank" rel="noopener noreferrer" key={document.id}>{document.fileName} ↗</a>
-              : <button className="secondary-button" type="button" key={document.id} disabled={documentLoadingId === document.id} onClick={() => void openDocument(document)}>{documentLoadingId === document.id ? "Preparando…" : `Abrir ${document.fileName}`}</button>)}
-          </div>}
-          <button className="text-button personal-contract-message-link" type="button" onClick={() => openCollaboratorContact({
-            requestType: "contrato",
-            initialMessage: `Hola, quiero proponer un cambio en el contrato "${detail.title}".`,
-          })}>Proponer un cambio o consultar al estudio <span aria-hidden="true">↗</span></button>
-        </>}
-      </div>}
-    </article>;
+          <small>{contract.studioName} · {contract.myRole}</small>
+        </div>
+        <div className="personal-contract-actions">
+          <div className="personal-contract-meta">
+            {contract.amountMinor !== null && contract.currency && <strong>{formatMoney(contract.amountMinor, contract.currency)}</strong>}
+            {contract.startDate && <small>{formatDate(contract.startDate, true)}{contract.endDate ? ` – ${formatDate(contract.endDate, true)}` : ""}</small>}
+          </div>
+          <button className="secondary-button" type="button" aria-expanded={expandedId === contract.id} onClick={() => void toggleDetails(contract.id)}>
+            {loadingId === contract.id ? "Cargando…" : expandedId === contract.id ? "Cerrar" : "Ver y gestionar"}
+          </button>
+        </div>
+        {expandedId === contract.id && <div className="personal-contract-detail">
+          {loadingId === contract.id ? <p className="personal-muted">Cargando detalles del contrato…</p> : detail && <>
+            <div className="personal-contract-facts">
+              <span><small>Tipo</small><b>{detail.type}</b></span>
+              <span><small>Estado</small><b>{friendlyContractStatus(detail.status)}</b></span>
+              {detail.paymentFrequency && <span><small>Frecuencia de pago</small><b>{detail.paymentFrequency}</b></span>}
+              {detail.amountMinor !== null && detail.currency && <span><small>Valor total</small><b>{formatMoney(detail.amountMinor, detail.currency)}</b></span>}
+              {detail.payments.length > 0 && detail.currency && (
+                <>
+                  <span><small>Pagado</small><b>{formatMoney(paidTotal, detail.currency)}</b></span>
+                  <span><small>Por atender</small><b>{formatMoney(pendingTotal, detail.currency)}</b></span>
+                </>
+              )}
+              {detail.startDate && <span><small>Vigencia</small><b>{formatDate(detail.startDate, true)}{detail.endDate ? ` – ${formatDate(detail.endDate, true)}` : ""}</b></span>}
+            </div>
+            {detail.works.length > 0 && <p className="personal-contract-description"><b>Obras vinculadas:</b> {detail.works.join(", ")}</p>}
+            {detail.description && <p className="personal-contract-description">{detail.description}</p>}
+
+            {detail.payments.length > 0 && (
+              <div className="personal-contract-schedule">
+                <div className="personal-contract-schedule-head">
+                  <b>Calendario de cuotas ({detail.payments.length})</b>
+                  {nextUnpaid && detail.studioId && (
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={() => setPaymentAction({
+                        studioId: detail.studioId ?? contract.studioId,
+                        studioName: detail.studioName,
+                        contractTitle: detail.title,
+                        concept: nextUnpaid.concept,
+                        amountMinor: nextUnpaid.amountMinor,
+                        currency: nextUnpaid.currency,
+                        dueDate: nextUnpaid.dueDate,
+                        studioContactEmail: detail.studioContact.email,
+                        studioContactPhone: detail.studioContact.phone,
+                      })}
+                    >
+                      Reportar o pagar cuota
+                    </button>
+                  )}
+                </div>
+                <div className="personal-contract-installments">
+                  {detail.payments.map((payment) => (
+                    <div className={`personal-installment-row is-${payment.status}`} key={payment.id}>
+                      <div>
+                        <b>{payment.concept}</b>
+                        <small>
+                          {payment.status === "paid"
+                            ? `Pagado${payment.paidAt ? ` el ${formatDate(payment.paidAt, true)}` : ""}${payment.paymentMethod ? ` · ${payment.paymentMethod}` : ""}`
+                            : payment.status === "overdue"
+                              ? `Vencida desde ${formatDate(payment.dueDate, true)}`
+                              : `Vence ${formatDate(payment.dueDate, true)}`}
+                        </small>
+                      </div>
+                      <strong>{formatMoney(payment.amountMinor, payment.currency)}</strong>
+                      <span className={`status-pill status-${payment.status === "paid" ? "completado" : payment.status === "overdue" ? "cancelado" : "borrador"}`}>
+                        {paymentStatusLabel(payment.status)}
+                      </span>
+                      {payment.status !== "paid" && detail.studioId && (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => setPaymentAction({
+                            studioId: detail.studioId ?? contract.studioId,
+                            studioName: detail.studioName,
+                            contractTitle: detail.title,
+                            concept: payment.concept,
+                            amountMinor: payment.amountMinor,
+                            currency: payment.currency,
+                            dueDate: payment.dueDate,
+                            studioContactEmail: detail.studioContact.email,
+                            studioContactPhone: detail.studioContact.phone,
+                          })}
+                        >
+                          Gestionar pago
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {detail.documents.length > 0 && <div className="personal-contract-documents">
+              <b>Documentos del contrato</b>
+              {detail.documents.map((document) => documentUrls[document.id]
+                ? <a className="secondary-button" href={documentUrls[document.id]} target="_blank" rel="noopener noreferrer" key={document.id}>{document.fileName} ↗</a>
+                : <button className="secondary-button" type="button" key={document.id} disabled={documentLoadingId === document.id} onClick={() => void openDocument(document)}>{documentLoadingId === document.id ? "Preparando…" : `Abrir ${document.fileName}`}</button>)}
+            </div>}
+
+            <div className="personal-contract-footer-actions">
+              {detail.isCounterparty && detail.amountMinor !== null && detail.currency && (
+                <button type="button" className="secondary-button" onClick={() => downloadPdfSummary(detail)}>
+                  Descargar resumen PDF
+                </button>
+              )}
+              {detail.studioContact.phone && (
+                <a className="secondary-button" href={`tel:${detail.studioContact.phone}`}>📞 Llamar al estudio</a>
+              )}
+              {detail.status === "borrador" && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => openCollaboratorContact({
+                    studioId: contract.studioId,
+                    requestType: "contrato",
+                    initialMessage: `Hola, revisé el borrador del contrato "${detail.title}" y confirmo que estoy de acuerdo para pasar a firma.`,
+                  })}
+                >
+                  Confirmar borrador ↗
+                </button>
+              )}
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => openCollaboratorContact({
+                  studioId: contract.studioId,
+                  requestType: "contrato",
+                  initialMessage: `Hola, quiero proponer un ajuste o consultar sobre el contrato "${detail.title}".`,
+                })}
+              >
+                Consultar o pedir cambio ↗
+              </button>
+            </div>
+          </>}
+        </div>}
+      </article>;
     })}</div>}
+    <PaymentActionModal target={paymentAction} userId={userId} onClose={() => setPaymentAction(null)} />
   </section>;
 }
 
-function PersonalEventsList({ events }: Readonly<{ events: PersonalDashboardData["events"] }>) {
+function whatsappHrefFor(phone: string | null, message: string): string | null {
+  if (!phone) return null;
+  try {
+    return whatsappProvider.createMessageUrl({ phone, displayName: "Contacto" }, message);
+  } catch {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 8) return null;
+    return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+  }
+}
+
+function PersonalEventsList({ events }: Readonly<{ events: PersonalEvent[] }>) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [scope, setScope] = useState<"upcoming" | "past" | "all">("upcoming");
+  const [studioFilter, setStudioFilter] = useState("");
+  const [query, setQuery] = useState("");
+  const [expandedId, setExpandedId] = useState<string | null>(() => {
+    const firstUpcoming = events.find((event) => event.eventDate >= today);
+    return firstUpcoming ? `${firstUpcoming.studioId}:${firstUpcoming.id}` : events[0] ? `${events[0].studioId}:${events[0].id}` : null;
+  });
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const studioNames = useMemo(
+    () => [...new Set(events.map((event) => event.studioName))].sort((a, b) => a.localeCompare(b, "es")),
+    [events],
+  );
+  const normalizedQuery = query.trim().toLocaleLowerCase("es");
+
+  const filteredEvents = useMemo(() => events.filter((event) => {
+    if (scope === "upcoming" && event.eventDate < today) return false;
+    if (scope === "past" && event.eventDate >= today) return false;
+    if (studioFilter && event.studioName !== studioFilter) return false;
+    if (!normalizedQuery) return true;
+    const haystack = [
+      event.name,
+      event.studioName,
+      event.venue,
+      event.contact?.displayName,
+      event.contact?.phone,
+      event.notes,
+      ...event.works.map((work) => work.title),
+    ].filter(Boolean).join(" ").toLocaleLowerCase("es");
+    return haystack.includes(normalizedQuery);
+  }), [events, normalizedQuery, scope, studioFilter, today]);
+
+  const upcomingCount = events.filter((event) => event.eventDate >= today).length;
+  const pastCount = events.length - upcomingCount;
+
+  function triggerCopy(key: string, value: string) {
+    copyTextValue(value, () => {
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(null), 1800);
+    });
+  }
+
   return <section className="personal-section">
-    <div className="section-heading"><div><h2>Fechas vinculadas a tu perfil</h2><p>Eventos de tus estudios asociados</p></div><span className="personal-result-count">{events.length}</span></div>
-    {events.length === 0 ? <p className="personal-muted">Aún no tienes eventos asociados.</p> : <div className="personal-list">{events.map((event, index) => <article className="personal-item" key={`${event.studioName}-${event.name}-${event.eventDate}-${index}`}>
-      <div><b>{event.name}</b><small>{event.studioName}{event.venue ? ` · ${event.venue}` : ""}</small></div>
-      <div className="personal-contract-meta"><strong>{formatDate(event.eventDate, true)}</strong>{event.showTime && <small>{event.showTime.slice(0, 5)}</small>}</div>
-    </article>)}</div>}
+    <div className="section-heading">
+      <div>
+        <h2>Logística y fechas vinculadas</h2>
+        <p>Direcciones, horarios de prueba de sonido/show, contactos directos y rider técnico</p>
+      </div>
+      <span className="personal-result-count">{filteredEvents.length} {filteredEvents.length === 1 ? "evento" : "eventos"}</span>
+    </div>
+
+    {events.length > 0 && (
+      <div className="personal-events-controls">
+        <div className="events-filter-list" role="group" aria-label="Filtrar eventos por fecha">
+          <button type="button" className={`events-filter ${scope === "upcoming" ? "is-active" : ""}`} onClick={() => setScope("upcoming")}>
+            Próximos <span>{upcomingCount}</span>
+          </button>
+          <button type="button" className={`events-filter ${scope === "past" ? "is-active" : ""}`} onClick={() => setScope("past")}>
+            Pasados <span>{pastCount}</span>
+          </button>
+          <button type="button" className={`events-filter ${scope === "all" ? "is-active" : ""}`} onClick={() => setScope("all")}>
+            Todos <span>{events.length}</span>
+          </button>
+        </div>
+
+        <div className="personal-page-toolbar">
+          <label className="personal-search">
+            <span aria-hidden="true">⌕</span>
+            <input aria-label="Buscar en mis eventos" placeholder="Buscar evento, dirección, contacto o canción…" value={query} onChange={(event) => setQuery(event.target.value)} />
+          </label>
+          {studioNames.length > 1 && (
+            <label className="personal-studio-filter">
+              <span>Estudio</span>
+              <select value={studioFilter} onChange={(event) => setStudioFilter(event.target.value)}>
+                <option value="">Todos</option>
+                {studioNames.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
+    )}
+
+    {filteredEvents.length === 0 ? (
+      <p className="personal-muted">
+        {events.length === 0 ? "Aún no tienes eventos asociados a tu perfil." : "No hay eventos en esta vista con los filtros actuales."}
+      </p>
+    ) : (
+      <div className="personal-events-grid">
+        {filteredEvents.map((event) => {
+          const key = `${event.studioId}:${event.id}`;
+          const isOpen = expandedId === key;
+          const dateObj = new Date(`${event.eventDate}T12:00:00`);
+          const dayNum = Number.isNaN(dateObj.getTime()) ? "--" : String(dateObj.getDate()).padStart(2, "0");
+          const monthShort = Number.isNaN(dateObj.getTime()) ? "" : dateObj.toLocaleDateString("es-CO", { month: "short" }).replace(".", "");
+          const weekdayShort = Number.isNaN(dateObj.getTime()) ? "" : dateObj.toLocaleDateString("es-CO", { weekday: "short" }).replace(".", "");
+          const mapsUrl = event.venue ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.venue)}` : null;
+          const contactPhone = event.contact?.whatsapp || event.contact?.phone || event.studioContact.phone;
+          const waHref = whatsappHrefFor(contactPhone, `Hola, te escribo por el evento "${event.name}" del ${formatDate(event.eventDate, true)}.`);
+          const hasRiderDetails = Boolean(
+            event.rider && (
+              event.rider.pa || event.rider.monitoring || event.rider.backline
+              || event.rider.production || event.rider.stageNotes || event.rider.microphones.length > 0
+            ),
+          );
+
+          return (
+            <article className={`personal-event-card ${event.eventDate < today ? "is-past" : ""} ${isOpen ? "is-open" : ""}`} key={key}>
+              <div className="personal-event-summary">
+                <div className="event-date-block" aria-hidden="true">
+                  <b>{dayNum}</b>
+                  <span>{monthShort}</span>
+                  <small>{weekdayShort}</small>
+                </div>
+                <div className="personal-event-head-copy">
+                  <div className="personal-status-inline">
+                    <span className="work-card-type">{event.studioName}</span>
+                    <span className={`status-pill status-${event.status === "completed" ? "completado" : event.status === "cancelled" ? "cancelado" : event.status === "draft" ? "borrador" : "en_proceso"}`}>
+                      {eventStatusLabel(event.status)}
+                    </span>
+                  </div>
+                  <h3>{event.name}</h3>
+                  <div className="personal-event-quick-facts">
+                    <span>◷ {formatDate(event.eventDate, true)}{event.showTime ? ` · Show ${event.showTime.slice(0, 5)}` : ""}{event.soundcheckTime ? ` · Prueba ${event.soundcheckTime.slice(0, 5)}` : ""}</span>
+                    <span>⌖ {event.venue || "Dirección por confirmar con el estudio"}</span>
+                    {(event.contact || event.studioContact.phone) && (
+                      <span>☎ {event.contact ? `${event.contact.displayName}${event.contact.phone ? ` (${event.contact.phone})` : ""}` : `Estudio (${event.studioContact.phone})`}</span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  aria-expanded={isOpen}
+                  onClick={() => setExpandedId(isOpen ? null : key)}
+                >
+                  {isOpen ? "Ocultar detalles" : "Cómo llegar y contactos"}
+                </button>
+              </div>
+
+              {isOpen && (
+                <div className="personal-event-details">
+                  <div className="personal-event-detail-columns">
+                    <section className="personal-event-box">
+                      <h4>Ubicación y horarios</h4>
+                      <p><b>Dirección / Venue:</b> {event.venue || "Por confirmar"}</p>
+                      <p><b>Fecha:</b> {formatDate(event.eventDate, true)}</p>
+                      <p><b>Prueba de sonido:</b> {event.soundcheckTime ? event.soundcheckTime.slice(0, 5) : "Por confirmar"}</p>
+                      <p><b>Hora del show:</b> {event.showTime ? event.showTime.slice(0, 5) : "Por confirmar"}</p>
+                      {event.capacity !== null && <p><b>Aforo estimado:</b> {event.capacity.toLocaleString("es-CO")} personas</p>}
+                      {event.venue && (
+                        <div className="personal-contact-pills">
+                          {mapsUrl && <a className="primary-button" href={mapsUrl} target="_blank" rel="noopener noreferrer">Cómo llegar (Mapa ↗)</a>}
+                          <button type="button" className="secondary-button" onClick={() => triggerCopy(`venue-${key}`, event.venue ?? "")}>
+                            {copiedKey === `venue-${key}` ? "✓ Dirección copiada" : "Copiar dirección"}
+                          </button>
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="personal-event-box">
+                      <h4>Contactos para llegar y coordinar</h4>
+                      {event.contact ? (
+                        <>
+                          <p><b>Responsable del evento:</b> {event.contact.displayName}{event.contact.companyName ? ` · ${event.contact.companyName}` : ""}</p>
+                          <p><b>Teléfono:</b> {event.contact.phone || "Sin teléfono registrado"}</p>
+                          {event.contact.email && <p><b>Correo:</b> {event.contact.email}</p>}
+                        </>
+                      ) : (
+                        <p className="personal-muted">Este evento no tiene un coordinador externo asignado; usa el contacto del estudio.</p>
+                      )}
+                      {(event.studioContact.phone || event.studioContact.email) && (
+                        <p><b>Contacto {event.studioName}:</b> {[event.studioContact.phone, event.studioContact.email].filter(Boolean).join(" · ")}</p>
+                      )}
+                      <div className="personal-contact-pills">
+                        {(event.contact?.phone || event.studioContact.phone) && (
+                          <a className="secondary-button" href={`tel:${event.contact?.phone || event.studioContact.phone}`}>
+                            📞 Llamar ({event.contact?.phone || event.studioContact.phone})
+                          </a>
+                        )}
+                        {(event.contact?.phone || event.studioContact.phone) && (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => triggerCopy(`phone-${key}`, event.contact?.phone || event.studioContact.phone || "")}
+                          >
+                            {copiedKey === `phone-${key}` ? "✓ Número copiado" : "Copiar teléfono"}
+                          </button>
+                        )}
+                        {waHref && (
+                          <a className="secondary-button" href={waHref} target="_blank" rel="noopener noreferrer">
+                            WhatsApp ↗
+                          </a>
+                        )}
+                        {(event.contact?.email || event.studioContact.email) && (
+                          <a className="secondary-button" href={`mailto:${event.contact?.email || event.studioContact.email}`}>
+                            ✉ Enviar correo
+                          </a>
+                        )}
+                      </div>
+                    </section>
+                  </div>
+
+                  {event.works.length > 0 && (
+                    <div className="personal-event-subbox">
+                      <b>Repertorio vinculado ({event.works.length})</b>
+                      <div className="personal-contact-pills">
+                        {event.works.map((work) => <span className="work-meta-badge is-has-isrc" key={work.id}>♫ {work.title}</span>)}
+                      </div>
+                    </div>
+                  )}
+
+                  {event.notes && (
+                    <div className="personal-event-subbox">
+                      <b>Notas e instrucciones logísticas</b>
+                      <p>{event.notes}</p>
+                    </div>
+                  )}
+
+                  {hasRiderDetails && event.rider && (
+                    <details className="personal-event-rider">
+                      <summary>Rider técnico del evento</summary>
+                      <div className="personal-event-rider-body">
+                        {event.rider.pa && <p><b>PA / Sonido:</b> {event.rider.pa}</p>}
+                        {event.rider.monitoring && <p><b>Monitoreo:</b> {event.rider.monitoring}</p>}
+                        {event.rider.backline && <p><b>Backline:</b> {event.rider.backline}</p>}
+                        {event.rider.production && <p><b>Producción y horarios:</b> {event.rider.production}</p>}
+                        {event.rider.stageNotes && <p><b>Escenario:</b> {event.rider.stageNotes}</p>}
+                        {event.rider.microphones.length > 0 && (
+                          <div>
+                            <b>Micrófonos ({event.rider.microphones.length}):</b>
+                            <ul>
+                              {event.rider.microphones.map((mic, index) => (
+                                <li key={`${mic.name}-${index}`}>
+                                  {mic.quantity} × {mic.name}{mic.intendedUse ? ` — ${mic.intendedUse}` : ""}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    </details>
+                  )}
+
+                  <div className="personal-contract-footer-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => downloadCalendarEvent(icsCalendarProvider, {
+                        id: event.id,
+                        title: `${event.name} (${event.studioName})`,
+                        date: event.eventDate,
+                        time: event.showTime,
+                        venue: event.venue,
+                        description: [
+                          event.soundcheckTime ? `Prueba de sonido: ${event.soundcheckTime.slice(0, 5)}` : null,
+                          event.contact ? `Contacto: ${event.contact.displayName}${event.contact.phone ? ` (${event.contact.phone})` : ""}` : null,
+                          event.notes,
+                        ].filter(Boolean).join("\n"),
+                      })}
+                    >
+                      Descargar invitación (.ics)
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => openCollaboratorContact({
+                        studioId: event.studioId,
+                        requestType: "evento",
+                        initialMessage: `Hola, tengo una consulta logística sobre el evento "${event.name}" (${formatDate(event.eventDate, true)}).`,
+                      })}
+                    >
+                      Consultar evento al estudio ↗
+                    </button>
+                  </div>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    )}
   </section>;
 }
 
-function PersonalPaymentsList({ payments }: Readonly<{ payments: PersonalPayment[] }>) {
-  const totalsByCurrency = payments.reduce<Record<string, { pending: number; overdue: number; paid: number }>>((totals, payment) => {
+function PersonalPaymentsList({
+  payments,
+  userId,
+}: Readonly<{
+  payments: PersonalPayment[];
+  userId: string | null;
+}>) {
+  const [statusFilter, setStatusFilter] = useState<"" | "pending" | "overdue" | "paid">("");
+  const [studioFilter, setStudioFilter] = useState("");
+  const [query, setQuery] = useState("");
+  const [paymentAction, setPaymentAction] = useState<PaymentActionTarget | null>(null);
+
+  const studioNames = useMemo(
+    () => [...new Set(payments.map((payment) => payment.studioName))].sort((a, b) => a.localeCompare(b, "es")),
+    [payments],
+  );
+  const normalizedQuery = query.trim().toLocaleLowerCase("es");
+
+  const filteredPayments = useMemo(() => payments.filter((payment) => {
+    if (statusFilter && payment.status !== statusFilter) return false;
+    if (studioFilter && payment.studioName !== studioFilter) return false;
+    if (!normalizedQuery) return true;
+    return `${payment.concept} ${payment.contractTitle} ${payment.studioName} ${payment.paymentMethod ?? ""}`
+      .toLocaleLowerCase("es")
+      .includes(normalizedQuery);
+  }), [normalizedQuery, payments, statusFilter, studioFilter]);
+
+  const totalsByCurrency = filteredPayments.reduce<Record<string, { pending: number; overdue: number; paid: number }>>((totals, payment) => {
     const currencyTotals = totals[payment.currency] ?? { pending: 0, overdue: 0, paid: 0 };
     currencyTotals[payment.status] += payment.amountMinor;
     totals[payment.currency] = currencyTotals;
@@ -641,9 +1399,9 @@ function PersonalPaymentsList({ payments }: Readonly<{ payments: PersonalPayment
 
   function exportPayments() {
     const header = ["Estudio", "Contrato", "Concepto", "Valor", "Moneda", "Fecha prevista", "Estado", "Fecha de pago", "Método", "Notas"];
-    const values = payments.map((payment) => [
+    const values = filteredPayments.map((payment) => [
       payment.studioName, payment.contractTitle, payment.concept, formatMoney(payment.amountMinor, payment.currency),
-      payment.currency, payment.dueDate, payment.status, payment.paidAt ?? "", payment.paymentMethod ?? "", payment.notes ?? "",
+      payment.currency, payment.dueDate, paymentStatusLabel(payment.status), payment.paidAt ?? "", payment.paymentMethod ?? "", payment.notes ?? "",
     ]);
     const csv = [header, ...values].map((row) => row.map(csvSafeCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
@@ -655,17 +1413,43 @@ function PersonalPaymentsList({ payments }: Readonly<{ payments: PersonalPayment
   }
 
   return <section className="priority-panel personal-panel personal-section">
-    <div className="section-heading"><div><h2>Historial de pagos</h2><p>Pagos pendientes, vencidos y recibidos</p></div>{payments.length > 0 && <button className="secondary-button" type="button" onClick={exportPayments}>Descargar CSV</button>}</div>
-    {payments.length === 0 ? <p className="personal-muted">Aún no hay pagos asociados a tus contratos.</p> : <>
+    <div className="section-heading"><div><h2>Historial de pagos</h2><p>Reporta pagos realizados, pide enlaces de pago o consulta cuotas con el estudio</p></div>{filteredPayments.length > 0 && <button className="secondary-button" type="button" onClick={exportPayments}>Descargar CSV</button>}</div>
+    {payments.length > 0 && (
+      <div className="personal-page-toolbar personal-contracts-toolbar">
+        <label className="personal-search">
+          <span aria-hidden="true">⌕</span>
+          <input aria-label="Buscar en mis pagos" placeholder="Buscar concepto, contrato o estudio…" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        <label className="personal-studio-filter">
+          <span>Estado</span>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "" | "pending" | "overdue" | "paid")}>
+            <option value="">Todos ({payments.length})</option>
+            <option value="overdue">Vencidos ({payments.filter((p) => p.status === "overdue").length})</option>
+            <option value="pending">Pendientes ({payments.filter((p) => p.status === "pending").length})</option>
+            <option value="paid">Pagados ({payments.filter((p) => p.status === "paid").length})</option>
+          </select>
+        </label>
+        {studioNames.length > 1 && (
+          <label className="personal-studio-filter">
+            <span>Estudio</span>
+            <select value={studioFilter} onChange={(event) => setStudioFilter(event.target.value)}>
+              <option value="">Todos</option>
+              {studioNames.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+    )}
+    {filteredPayments.length === 0 ? <p className="personal-muted">{payments.length ? "Ningún pago coincide con los filtros." : "Aún no hay pagos asociados a tus contratos."}</p> : <>
       <div className="personal-payment-totals" aria-label="Totales por moneda">
         {Object.entries(totalsByCurrency).map(([currency, totals]) => <article key={currency}>
           <b>{currency}</b>
           <span><small>Pendiente</small><strong>{formatMoney(totals.pending, currency)}</strong></span>
           <span><small>Vencido</small><strong>{formatMoney(totals.overdue, currency)}</strong></span>
-          <span><small>Recibido</small><strong>{formatMoney(totals.paid, currency)}</strong></span>
+          <span><small>Recibido / pagado</small><strong>{formatMoney(totals.paid, currency)}</strong></span>
         </article>)}
       </div>
-      <ul className="payment-priority-list">{payments.map((payment) => <li key={payment.id}>
+      <ul className="payment-priority-list">{filteredPayments.map((payment) => <li key={payment.id}>
       <div className="personal-row">
         <span className={`payment-priority-icon ${payment.status === "overdue" ? "overdue" : ""}`} aria-hidden="true">{payment.status === "paid" ? "✓" : payment.status === "overdue" ? "!" : "◷"}</span>
         <span className="payment-priority-copy"><b>{payment.concept}</b><small>{payment.contractTitle} · {payment.studioName} · {payment.status === "paid" ? `Pagado${payment.paidAt ? ` ${formatDate(payment.paidAt, true)}` : ""}` : payment.status === "overdue" ? `Vencido desde ${formatDate(payment.dueDate, true)}` : `Vence ${formatDate(payment.dueDate, true)}`}</small></span>
@@ -675,12 +1459,35 @@ function PersonalPaymentsList({ payments }: Readonly<{ payments: PersonalPayment
         {payment.paymentMethod && <span><small>Método</small>{payment.paymentMethod}</span>}
         {payment.notes && <span><small>Nota</small>{payment.notes}</span>}
       </div>}
-      <button className="text-button personal-payment-message" type="button" onClick={() => openCollaboratorContact({
-        requestType: "pago",
-        initialMessage: `Hola, quisiera consultar el pago "${payment.concept}" del contrato "${payment.contractTitle}".`,
-      })}>Consultar este pago con el estudio <span aria-hidden="true">↗</span></button>
+      <div className="personal-payment-actions-row">
+        {payment.status !== "paid" && payment.studioId && (
+          <button
+            className="primary-button personal-payment-cta"
+            type="button"
+            onClick={() => setPaymentAction({
+              studioId: payment.studioId ?? "",
+              studioName: payment.studioName,
+              contractTitle: payment.contractTitle,
+              concept: payment.concept,
+              amountMinor: payment.amountMinor,
+              currency: payment.currency,
+              dueDate: payment.dueDate,
+              studioContactEmail: payment.studioContactEmail,
+              studioContactPhone: payment.studioContactPhone,
+            })}
+          >
+            Reportar pago / pagar
+          </button>
+        )}
+        <button className="secondary-button" type="button" onClick={() => openCollaboratorContact({
+          studioId: payment.studioId ?? undefined,
+          requestType: "pago",
+          initialMessage: `Hola, quisiera consultar el pago "${payment.concept}" del contrato "${payment.contractTitle}".`,
+        })}>Consultar este pago <span aria-hidden="true">↗</span></button>
+      </div>
     </li>)}</ul>
     </>}
+    <PaymentActionModal target={paymentAction} userId={userId} onClose={() => setPaymentAction(null)} />
   </section>;
 }
 
@@ -694,10 +1501,11 @@ function PersonalQuickLink({ href, icon, label, count, description }: Readonly<{
 }
 
 export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: PersonalDashboardView }>) {
-  const { username, refresh, studios, invitations, error: workspaceError } = useStudio();
+  const { userId, username, refresh, invitations, error: workspaceError } = useStudio();
   const [snapshot, setSnapshot] = useState<PersonalDashboardData | null>(null);
   const [paymentHistory, setPaymentHistory] = useState<PersonalPayment[]>([]);
   const [personalWorks, setPersonalWorks] = useState<PersonalWork[]>([]);
+  const [personalEvents, setPersonalEvents] = useState<PersonalEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
@@ -718,6 +1526,11 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
         if (worksError) throw worksError;
         const works = parsePersonalWorks(data);
         if (currentRequest === requestId.current) setPersonalWorks(works);
+      } else if (view === "events") {
+        const { data, error: eventsError } = await supabase.rpc("get_personal_events");
+        if (eventsError) throw eventsError;
+        const events = parsePersonalEvents(data);
+        if (currentRequest === requestId.current) setPersonalEvents(events);
       } else {
         const { data, error: queryError } = await supabase.rpc("get_personal_dashboard");
         if (queryError) throw queryError;
@@ -729,6 +1542,7 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
         setSnapshot(null);
         setPaymentHistory([]);
         setPersonalWorks([]);
+        setPersonalEvents([]);
         setError(errorMessage(loadError, "No se pudo cargar tu resumen personal."));
       }
     } finally {
@@ -820,8 +1634,8 @@ export function PersonalDashboard({ view = "overview" }: Readonly<{ view?: Perso
     </>}
 
     {view === "works" && !loading && !error && <PersonalWorksList works={personalWorks} />}
-    {view === "contracts" && !loading && !error && snapshot && <PersonalContractsList snapshot={snapshot} />}
-    {view === "payments" && !loading && !error && <PersonalPaymentsList payments={paymentHistory} />}
-    {view === "events" && !loading && !error && snapshot && <PersonalEventsList events={snapshot.events} />}
+    {view === "contracts" && !loading && !error && snapshot && <PersonalContractsList snapshot={snapshot} userId={userId} />}
+    {view === "payments" && !loading && !error && <PersonalPaymentsList payments={paymentHistory} userId={userId} />}
+    {view === "events" && !loading && !error && <PersonalEventsList events={personalEvents} />}
   </div>;
 }

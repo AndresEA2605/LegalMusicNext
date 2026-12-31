@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { errorMessage } from "../lib/error-message";
 import { formatMoney } from "../lib/formatting";
-import { parsePersonalDashboard } from "../lib/personal-dashboard-data";
+import { parsePersonalDashboard, parsePersonalEvents } from "../lib/personal-dashboard-data";
 import { useStudio } from "./studio-context";
 import { LoadingState } from "./loading-state";
 
@@ -118,26 +118,38 @@ export function CalendarWorkflow() {
     try {
       const supabase = createClient();
       if (isCollaborator) {
-        const { data, error: queryError } = await supabase.rpc("get_personal_dashboard");
-        if (queryError) throw queryError;
-        const personal = parsePersonalDashboard(data);
+        const [dashboardRes, eventsRes] = await Promise.all([
+          supabase.rpc("get_personal_dashboard"),
+          supabase.rpc("get_personal_events"),
+        ]);
+        if (dashboardRes.error) throw dashboardRes.error;
+        if (eventsRes.error) throw eventsRes.error;
+        const personal = parsePersonalDashboard(dashboardRes.data);
+        const personalEvents = parsePersonalEvents(eventsRes.data);
         const mapped: CalendarItem[] = [
-          ...personal.events
+          ...personalEvents
             .filter((event) => event.eventDate >= rangeStart && event.eventDate <= rangeEnd)
-            .map((event, index) => ({
-              id: `ev-${event.studioName}:${event.eventDate}:${event.name}:${index}`,
-              kind: "event" as const,
-              title: event.name,
-              date: event.eventDate,
-              showTime: event.showTime,
-              soundcheckTime: null,
-              venue: event.venue,
-              status: "scheduled",
-              studioName: event.studioName,
-              subtitle: null,
-              amountLabel: null,
-              href: "/my-events",
-            })),
+            .map((event) => {
+              const contactInfo = event.contact
+                ? `Contacto: ${event.contact.displayName}${event.contact.phone ? ` (${event.contact.phone})` : ""}`
+                : event.studioContact.phone
+                  ? `Estudio: ${event.studioContact.phone}`
+                  : null;
+              return {
+                id: `ev-${event.studioId}:${event.id}`,
+                kind: "event" as const,
+                title: event.name,
+                date: event.eventDate,
+                showTime: event.showTime,
+                soundcheckTime: event.soundcheckTime,
+                venue: event.venue,
+                status: event.status,
+                studioName: event.studioName,
+                subtitle: contactInfo,
+                amountLabel: null,
+                href: "/my-events",
+              };
+            }),
           ...personal.payments
             .filter((payment) => payment.dueDate >= rangeStart && payment.dueDate <= rangeEnd)
             .map((payment, index) => ({

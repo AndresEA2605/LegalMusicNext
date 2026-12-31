@@ -35,12 +35,15 @@ export function CollaboratorContactButton() {
   }, [open]);
 
   useEffect(() => listenForCollaboratorContact((intent) => {
+    if (intent.studioId && studios.some((studio) => studio.id === intent.studioId)) {
+      setRequestStudio(intent.studioId);
+    }
     setRequestType(intent.requestType);
     setRequestMessage(intent.initialMessage);
     setError(null);
     setNotice(null);
     setOpen(true);
-  }), []);
+  }), [studios]);
 
   useEffect(() => {
     if (studios.some((studio) => studio.id === requestStudio)) return;
