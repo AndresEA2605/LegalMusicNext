@@ -14,6 +14,7 @@
     "@legalmusic/domain": "*",
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.57.0",
+    "@vercel/speed-insights": "^2.1.1",
     "exceljs": "^4.4.0",
     "jspdf": "^4.2.1",
     "next": "^16.1.0",
