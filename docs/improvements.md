@@ -2,8 +2,8 @@
 
 ## Resumen por fase
 
-### Fase 1 — Baseline, CI y calidad
-- **CI (`.github/workflows/ci.yml`)**: workflow en `push` a `main` y `pull_request` con Node 20, caché de npm, `npm ci`, `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` y `npm run build --workspace @legalmusic/web`.
+### Fase 1 — Baseline, calidad y verificación local
+- **Verificación local (`npm run verify`)**: script unificado en `package.json` que ejecuta `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` y `npm run build --workspace @legalmusic/web` (se retiró `.github/workflows/ci.yml` para no depender de GitHub Actions).
 - **Lint y formato**: añadidos `eslint.config.mjs` (ESLint 9 + `eslint-config-next/core-web-vitals` + `eslint-config-next/typescript` + `eslint-config-prettier/flat`), `prettier.config.mjs`, `.prettierignore` incremental para archivos legados no tocados, y scripts root `lint`, `format:check` y `format:write` en `package.json`.
 - **Gitignore**: añadido `.vercel/` a `.gitignore`. No se encontraron secretos en archivos rastreados (`git ls-files`); `.env.local` y `apps/*/.env.local` permanecen ignorados.
 
