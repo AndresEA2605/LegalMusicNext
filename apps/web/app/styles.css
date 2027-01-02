@@ -8499,6 +8499,15 @@ a.dash-mov-row:hover {
 .payment-provider-logo { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: 0 0 20px; }
 .payment-provider-mp { border-color: #bfe9f7; background: #f2fbff; }
 .payment-provider-nequi { border-color: #ecd0e6; background: #fff5fb; }
+.contract-payment-manage { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; grid-column: 1 / -1; width: 100%; margin-top: 4px; }
+.payment-support-box { grid-column: 1 / -1; width: 100%; display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised, rgba(255,255,255,.04)); }
+.payment-support-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.payment-support-heading b { font-size: 13px; }
+.payment-support-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.payment-support-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.payment-support-list .document-copy { flex: 1; min-width: 160px; display: grid; gap: 2px; }
+.payment-support-list .document-copy b { font-size: 13px; }
+.payment-support-list .document-copy small { font-size: 12px; color: var(--muted); }
 
 
 /* Help / guide */

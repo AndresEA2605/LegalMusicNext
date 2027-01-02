@@ -7,6 +7,8 @@ import { errorMessage } from "../lib/error-message";
 import { formatDate, formatMoney } from "../lib/formatting";
 import { downloadCsv, moneyMinorToCsv } from "../lib/csv-export";
 import { buildPaymentSchedule, type PaymentFrequency, type PaymentSchedule } from "../lib/contract-schedule";
+import { normalizePaymentRecord, paymentMethods, validateInstallmentDraft, type InstallmentDraft, type RecordPaymentDraft } from "../lib/payment-management";
+import { PaymentSupport } from "./payment-support";
 import { createContractPdf } from "../lib/contract-pdf";
 import { whatsappProvider } from "../lib/integrations/messaging";
 import { isRecord, isString, useWorkflowDraft } from "../lib/workflow-draft";
@@ -60,6 +62,8 @@ type ContractPaymentRow = {
   payment_link: string | null;
   payment_reference: string | null;
   reminder_sent_at: string | null;
+  payment_method: string | null;
+  notes: string | null;
 };
 type ContractStructure = Pick<ContractDraft, "contract_type" | "currency" | "payment_frequency" | "installment" | "first_installment" | "custom_days_input">;
 type ContractWorkflowDraft = { draft: ContractDraft; step: number };
@@ -228,6 +232,13 @@ export function ContractsWorkflow() {
   const [contractPayments, setContractPayments] = useState<Record<string, ContractPaymentRow[]>>({});
   const [paymentsLoadingId, setPaymentsLoadingId] = useState<string | null>(null);
   const [markingPaymentId, setMarkingPaymentId] = useState<string | null>(null);
+  const [paymentEditor, setPaymentEditor] = useState<{ contractId: string; payment: ContractPaymentRow; mode: "record" | "edit" } | null>(null);
+  const [recordDraft, setRecordDraft] = useState<RecordPaymentDraft>({ paidAt: "", method: "", reference: "", notes: "" });
+  const [installmentDraft, setInstallmentDraft] = useState<InstallmentDraft>({ concept: "", amount: "", dueDate: "" });
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const [supportPaymentId, setSupportPaymentId] = useState<string | null>(null);
+  const [linkEditor, setLinkEditor] = useState<{ contractId: string; payment: ContractPaymentRow; provider?: "Mercado Pago" | "Nequi"; value: string } | null>(null);
+  const [linkSaving, setLinkSaving] = useState(false);
   const [people, setPeople] = useState<PersonOption[]>([]);
   const [peopleLoaded, setPeopleLoaded] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -358,6 +369,9 @@ export function ContractsWorkflow() {
     setSelected(null);
     setEditorOpen(false);
     setEditing(null);
+    setPaymentEditor(null);
+    setSupportPaymentId(null);
+    setLinkEditor(null);
   }, [activeStudio?.id]);
 
   const loadPeople = useCallback(async () => {
@@ -756,7 +770,7 @@ export function ContractsWorkflow() {
     let rows = contractPayments[contract.id];
     if (!rows) {
       const { data, error } = await createClient().from("payments")
-        .select("id, concept, due_date, amount_minor, currency, status, paid_at, payment_link, payment_reference, reminder_sent_at")
+        .select("id, concept, due_date, amount_minor, currency, status, paid_at, payment_link, payment_reference, reminder_sent_at, payment_method, notes")
         .eq("studio_id", activeStudio?.id ?? "")
         .eq("contract_id", contract.id)
         .order("due_date", { ascending: true });
@@ -794,7 +808,7 @@ export function ContractsWorkflow() {
     let rows = contractPayments[contract.id];
     if (!rows) {
       const { data, error } = await createClient().from("payments")
-        .select("id, concept, due_date, amount_minor, currency, status, paid_at, payment_link, payment_reference, reminder_sent_at")
+        .select("id, concept, due_date, amount_minor, currency, status, paid_at, payment_link, payment_reference, reminder_sent_at, payment_method, notes")
         .eq("studio_id", activeStudio?.id ?? "")
         .eq("contract_id", contract.id)
         .order("due_date", { ascending: true });
@@ -863,7 +877,7 @@ export function ContractsWorkflow() {
     setPaymentsLoadingId(contractId);
     try {
       const { data, error: queryError } = await createClient().from("payments")
-        .select("id, concept, amount_minor, currency, due_date, status, paid_at")
+        .select("id, concept, amount_minor, currency, due_date, status, paid_at, payment_link, payment_reference, reminder_sent_at, payment_method, notes")
         .eq("studio_id", activeStudio.id)
         .eq("contract_id", contractId)
         .order("due_date", { ascending: true })
@@ -890,19 +904,14 @@ export function ContractsWorkflow() {
     setMarkingPaymentId(payment.id);
     setError(null);
     setNotice(null);
-    const paidAt = new Date().toISOString();
     try {
-      const { data, error: updateError } = await createClient().from("payments")
-        .update({ status: "paid", paid_at: paidAt })
-        .eq("studio_id", activeStudio.id)
-        .eq("id", payment.id)
-        .select("id")
-        .maybeSingle();
-      if (updateError) throw updateError;
-      if (!data) throw new Error("No se pudo actualizar la cuota.");
+      const { data, error: rpcError } = await createClient().rpc("record_payment", { p_payment_id: payment.id });
+      if (rpcError) throw rpcError;
+      const result = data as { paid_at: string; payment_method: string | null; payment_reference: string | null; notes: string | null } | null;
+      if (!result) throw new Error("No se pudo actualizar la cuota.");
       setContractPayments((current) => ({
         ...current,
-        [contractId]: (current[contractId] ?? []).map((item) => item.id === payment.id ? { ...item, status: "paid", paid_at: paidAt } : item),
+        [contractId]: (current[contractId] ?? []).map((item) => item.id === payment.id ? { ...item, status: "paid", paid_at: result.paid_at, payment_method: result.payment_method, payment_reference: result.payment_reference, notes: result.notes } : item),
       }));
       setNotice(`Cuota «${payment.concept}» marcada como pagada.`);
     } catch (updateError) {
@@ -912,23 +921,142 @@ export function ContractsWorkflow() {
     }
   }
 
-  async function saveManualPaymentLink(contract: Contract, payment: ContractPaymentRow, provider?: "Mercado Pago" | "Nequi") {
-    const label = provider ?? "pago";
-    const hint = provider === "Nequi"
-      ? "Pega tu link de cobro de Nequi (o tu link de pago). El dinero llegará a tu cuenta Nequi."
-      : provider === "Mercado Pago"
-      ? "Pega tu link de cobro de Mercado Pago. Lo creas en tu app MP (Cobrar > Link de pago), sin API. El dinero llegará a tu cuenta."
-      : "Pega el link de pago para esta cuota (Mercado Pago, Nequi, Wompi, etc.). Deja vacío para quitarlo.";
-    const current = payment.payment_link ?? "";
-    const next = window.prompt(hint, current);
-    if (next === null) return;
-    const link = next.trim() || null;
+  function openRecordPayment(contractId: string, payment: ContractPaymentRow) {
+    setPaymentEditor({ contractId, payment, mode: "record" });
+    setRecordDraft({ paidAt: todayIso, method: "", reference: payment.payment_reference ?? "", notes: "" });
     setError(null);
-    const supabase = createClient();
-    const { error: updateError } = await supabase.from("payments").update({ payment_link: link, payment_reference: link ? (payment.payment_reference ?? null) : null }).eq("id", payment.id).eq("studio_id", activeStudio?.id ?? "");
-    if (updateError) { setError(errorMessage(updateError, "No se pudo guardar el link de pago.")); return; }
-    setContractPayments((prev) => ({ ...prev, [contract.id]: (prev[contract.id] ?? []).map((item) => item.id === payment.id ? { ...item, payment_link: link } : item) }));
-    setNotice(link ? `Link de ${label} guardado.` : "Link de pago eliminado.");
+    setNotice(null);
+  }
+
+  function openEditInstallment(contractId: string, payment: ContractPaymentRow) {
+    setPaymentEditor({ contractId, payment, mode: "edit" });
+    setInstallmentDraft({ concept: payment.concept, amount: (payment.amount_minor / 100).toString(), dueDate: payment.due_date });
+    setError(null);
+    setNotice(null);
+  }
+
+  function closePaymentEditor() {
+    if (paymentSaving) return;
+    setPaymentEditor(null);
+    setError(null);
+  }
+
+  async function savePaymentEditor() {
+    if (!activeStudio || !canManagePayments || !paymentEditor || paymentSaving) return;
+    const { contractId, payment, mode } = paymentEditor;
+    setPaymentSaving(true);
+    setError(null);
+    try {
+      const supabase = createClient();
+      if (mode === "record") {
+        const normalized = normalizePaymentRecord(recordDraft, todayIso);
+        const { data, error: rpcError } = await supabase.rpc("record_payment", {
+          p_payment_id: payment.id,
+          p_paid_at: normalized.paid_at,
+          p_method: normalized.method,
+          p_reference: normalized.reference,
+          p_notes: normalized.notes,
+        });
+        if (rpcError) throw rpcError;
+        const result = data as { paid_at: string; payment_method: string | null; payment_reference: string | null; notes: string | null } | null;
+        if (!result) throw new Error("No se pudo registrar el pago.");
+        setContractPayments((current) => ({
+          ...current,
+          [contractId]: (current[contractId] ?? []).map((item) => item.id === payment.id ? { ...item, status: "paid", paid_at: result.paid_at, payment_method: result.payment_method, payment_reference: result.payment_reference, notes: result.notes } : item),
+        }));
+        setNotice(`Pago de «${payment.concept}» registrado.`);
+      } else {
+        const normalized = validateInstallmentDraft(installmentDraft);
+        const { data, error: rpcError } = await supabase.rpc("update_payment_installment", {
+          p_payment_id: payment.id,
+          p_concept: normalized.concept,
+          p_amount_minor: normalized.amount_minor,
+          p_due_date: normalized.due_date,
+        });
+        if (rpcError) throw rpcError;
+        const result = data as { payment: { concept: string; amount_minor: number; due_date: string; status: string }; schedule_total_minor: number; contract_amount_minor: number } | null;
+        if (!result) throw new Error("No se pudo actualizar la cuota.");
+        setContractPayments((current) => ({
+          ...current,
+          [contractId]: (current[contractId] ?? []).map((item) => item.id === payment.id ? { ...item, ...result.payment } : item),
+        }));
+        setNotice(result.schedule_total_minor === result.contract_amount_minor
+          ? "Cuota actualizada."
+          : `Cuota actualizada. Atención: las cuotas suman ${formatMoney(result.schedule_total_minor, payment.currency, 2)} y el contrato vale ${formatMoney(result.contract_amount_minor, payment.currency, 2)}.`);
+      }
+      setPaymentEditor(null);
+    } catch (saveError) {
+      setError(errorMessage(saveError, mode === "record" ? "No se pudo registrar el pago." : "No se pudo actualizar la cuota."));
+    } finally {
+      setPaymentSaving(false);
+    }
+  }
+
+  async function reopenPayment(contractId: string, payment: ContractPaymentRow) {
+    if (!activeStudio || !canManagePayments || payment.status !== "paid") return;
+    const confirmed = await requestConfirm({
+      title: "Reabrir cuota",
+      description: `¿Reabrir «${payment.concept}»? Volverá a pendiente o vencida y se borrará la fecha de pago. El método, la referencia y las notas se conservan como historial.`,
+      confirmLabel: "Reabrir",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    setMarkingPaymentId(payment.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const { data, error: rpcError } = await createClient().rpc("reopen_payment", { p_payment_id: payment.id });
+      if (rpcError) throw rpcError;
+      const result = data as { status: string } | null;
+      if (!result) throw new Error("No se pudo reabrir la cuota.");
+      setContractPayments((current) => ({
+        ...current,
+        [contractId]: (current[contractId] ?? []).map((item) => item.id === payment.id ? { ...item, status: result.status, paid_at: null } : item),
+      }));
+      setNotice(`Cuota «${payment.concept}» reabierta.`);
+    } catch (reopenError) {
+      setError(errorMessage(reopenError, "No se pudo reabrir la cuota."));
+    } finally {
+      setMarkingPaymentId(null);
+    }
+  }
+
+  function openLinkEditor(contract: Contract, payment: ContractPaymentRow, provider?: "Mercado Pago" | "Nequi") {
+    setLinkEditor({ contractId: contract.id, payment, provider, value: payment.payment_link ?? "" });
+    setError(null);
+    setNotice(null);
+  }
+
+  function closeLinkEditor() {
+    if (linkSaving) return;
+    setLinkEditor(null);
+    setError(null);
+  }
+
+  async function savePaymentLink() {
+    if (!activeStudio || !linkEditor || linkSaving) return;
+    const { contractId, payment, provider } = linkEditor;
+    const link = linkEditor.value.trim() || null;
+    if (link && !/^https:\/\/\S+$/i.test(link)) {
+      setError("El link de pago debe ser una URL que empiece por https://");
+      return;
+    }
+    setLinkSaving(true);
+    setError(null);
+    try {
+      const { error: updateError } = await createClient().from("payments")
+        .update({ payment_link: link, payment_reference: link ? (payment.payment_reference ?? null) : null })
+        .eq("id", payment.id)
+        .eq("studio_id", activeStudio.id);
+      if (updateError) throw updateError;
+      setContractPayments((prev) => ({ ...prev, [contractId]: (prev[contractId] ?? []).map((item) => item.id === payment.id ? { ...item, payment_link: link, payment_reference: link ? item.payment_reference : null } : item) }));
+      setNotice(link ? `Link de ${provider ?? "pago"} guardado.` : "Link de pago eliminado.");
+      setLinkEditor(null);
+    } catch (updateError) {
+      setError(errorMessage(updateError, "No se pudo guardar el link de pago."));
+    } finally {
+      setLinkSaving(false);
+    }
   }
 
   async function generatePaymentLink(contract: Contract, payment: ContractPaymentRow) {
@@ -943,18 +1071,7 @@ export function ContractsWorkflow() {
         // If studio has no MP token configured, fall back to manual link entry.
         if (res.status === 400 && String(msg).toLowerCase().includes("access token")) {
           setNotice("Este estudio no tiene Mercado Pago configurado. Pega el link manual o configura el token en Perfil del estudio > Integraciones de cobro.");
-          const manual = window.prompt("Pega el link de cobro de Mercado Pago/Nequi para esta cuota:", payment.payment_link ?? "");
-          if (manual && manual.trim()) {
-            const link = manual.trim();
-            const supabase = createClient();
-            const { error: updateError } = await supabase.from("payments").update({ payment_link: link }).eq("id", payment.id).eq("studio_id", activeStudio?.id ?? "");
-            if (updateError) throw updateError;
-            setContractPayments((current) => ({
-              ...current,
-              [contract.id]: (current[contract.id] ?? []).map((item) => item.id === payment.id ? { ...item, payment_link: link } : item),
-            }));
-            setNotice("Link de pago guardado.");
-          }
+          openLinkEditor(contract, payment, "Mercado Pago");
           return;
         }
         throw new Error(msg);
@@ -965,11 +1082,9 @@ export function ContractsWorkflow() {
         [contract.id]: (current[contract.id] ?? []).map((item) => item.id === payment.id ? { ...item, payment_link: link, payment_reference: (data as any).reference ?? item.payment_reference ?? null } : item),
       }));
       try { await navigator.clipboard.writeText(link); setNotice("Link de pago generado y copiado."); }
-      catch { setNotice("Link de pago generado."); window.prompt("Copia el link de pago:", link); }
+      catch { setNotice("Link de pago generado. Usa «Copiar link» para compartirlo."); }
     } catch (cause) {
-      const msg = errorMessage(cause, "No se pudo generar el link de pago.");
-      setError(msg);
-      window.alert(msg);
+      setError(errorMessage(cause, "No se pudo generar el link de pago."));
     } finally {
       setMarkingPaymentId(null);
     }
@@ -1136,7 +1251,8 @@ export function ContractsWorkflow() {
                       return <li key={payment.id}>
                         <div className="contract-payment-copy">
                           <b>{payment.concept}</b>
-                          <small>Vence {formatDate(payment.due_date)}{payment.paid_at ? ` · Pagada ${formatDate(payment.paid_at, true)}` : ""}</small>
+                          <small>Vence {formatDate(payment.due_date)}{payment.paid_at ? ` · Pagada ${formatDate(payment.paid_at, true)}` : ""}{payment.payment_method ? ` · ${payment.payment_method}` : ""}</small>
+                          {payment.status === "paid" && (payment.payment_reference || payment.notes) && <small>{payment.payment_reference ? `Ref: ${payment.payment_reference}` : ""}{payment.notes ? `${payment.payment_reference ? " · " : ""}${payment.notes}` : ""}</small>}
                         </div>
                         <span className={`status-pill ${pillClass}`}>{label}</span>
                         <strong className="contract-payment-amount">{formatMoney(payment.amount_minor, payment.currency, 2)}</strong>
@@ -1150,14 +1266,14 @@ export function ContractsWorkflow() {
                                 </span>
                                 <span>Mercado Pago</span>
                               </button>
-                              <button type="button" className="payment-provider-btn payment-provider-nequi" onClick={() => void saveManualPaymentLink(contract, payment, "Nequi")} title="Pegar link de cobro Nequi">
+                              <button type="button" className="payment-provider-btn payment-provider-nequi" onClick={() => openLinkEditor(contract, payment, "Nequi")} title="Pegar link de cobro Nequi">
                                 <span className="payment-provider-logo" aria-hidden="true">
                                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><rect x="2" y="2" width="20" height="20" rx="6" fill="#200020"/><path d="M8 8h2.2l3.6 5.1V8H16v8h-2.2L10.2 11V16H8V8Z" fill="#E10098"/></svg>
                                 </span>
                                 <span>Nequi</span>
                               </button>
                               {payment.payment_link && <button type="button" className="secondary-button" onClick={() => { void navigator.clipboard.writeText(payment.payment_link!); setNotice("Link de pago copiado."); }}>Copiar link</button>}
-                              {payment.payment_link && <button type="button" className="text-button" onClick={() => void saveManualPaymentLink(contract, payment)}>Cambiar link</button>}
+                              {payment.payment_link && <button type="button" className="text-button" onClick={() => openLinkEditor(contract, payment)}>Cambiar link</button>}
                             </div>
                             <div className="payment-provider-row">
                               <button type="button" className="secondary-button" disabled={markingPaymentId === payment.id} onClick={() => void sendPaymentReminderEmail(contract, payment)}>Enviar correo</button>
@@ -1167,14 +1283,38 @@ export function ContractsWorkflow() {
                           </div>
                         )}
                         {canManagePayments && payment.status !== "paid" && payment.status !== "cancelled" && (
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            disabled={markingPaymentId === payment.id}
-                            onClick={() => void markPaymentPaid(contract.id, payment)}
-                          >
-                            {markingPaymentId === payment.id ? "Guardando…" : "Marcar pagada"}
-                          </button>
+                          <div className="contract-payment-manage">
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              disabled={markingPaymentId === payment.id}
+                              onClick={() => void markPaymentPaid(contract.id, payment)}
+                            >
+                              {markingPaymentId === payment.id ? "Guardando…" : "Marcar pagada"}
+                            </button>
+                            <button type="button" className="text-button" onClick={() => openRecordPayment(contract.id, payment)}>Registrar detalle</button>
+                            <button type="button" className="text-button" onClick={() => openEditInstallment(contract.id, payment)}>Editar / reprogramar</button>
+                          </div>
+                        )}
+                        {payment.status === "paid" && (
+                          <div className="contract-payment-manage">
+                            <button type="button" className="text-button" aria-expanded={supportPaymentId === payment.id} onClick={() => setSupportPaymentId(supportPaymentId === payment.id ? null : payment.id)}>
+                              {supportPaymentId === payment.id ? "Ocultar comprobantes" : "Comprobantes"}
+                            </button>
+                            {canManagePayments && <button type="button" className="text-button" disabled={markingPaymentId === payment.id} onClick={() => void reopenPayment(contract.id, payment)}>
+                              {markingPaymentId === payment.id ? "Guardando…" : "Reabrir"}
+                            </button>}
+                          </div>
+                        )}
+                        {supportPaymentId === payment.id && activeStudio && userId && (
+                          <PaymentSupport
+                            studioId={activeStudio.id}
+                            userId={userId}
+                            paymentId={payment.id}
+                            paymentConcept={payment.concept}
+                            canManage={canManagePayments}
+                            onClose={() => setSupportPaymentId(null)}
+                          />
                         )}
                       </li>;
                     })}
@@ -1359,6 +1499,71 @@ export function ContractsWorkflow() {
             submitLabel={editing ? "Sí, guardar cambios" : "Sí, crear contrato"}
           />
         </form>
+    </AccessibleModal>
+    <AccessibleModal
+      open={paymentEditor !== null}
+      onClose={closePaymentEditor}
+      closeDisabled={paymentSaving}
+      dialogClassName="workflow-editor"
+      labelledBy="payment-editor-title"
+    >
+      {paymentEditor && <form className="editor-form" onSubmit={(event) => { event.preventDefault(); void savePaymentEditor(); }}>
+        <div className="editor-heading">
+          <div><p className="eyebrow">{paymentEditor.mode === "record" ? "REGISTRAR PAGO" : "EDITAR CUOTA"}</p><h2 id="payment-editor-title">{paymentEditor.payment.concept}</h2></div>
+          <button className="close-button" type="button" aria-label="Cerrar" disabled={paymentSaving} onClick={closePaymentEditor}>×</button>
+        </div>
+        {paymentEditor.mode === "record" ? <div className="wizard-content">
+          <p>Confirma el pago de <b>{formatMoney(paymentEditor.payment.amount_minor, paymentEditor.payment.currency, 2)}</b> y deja el soporte registrado para el estado de cuenta.</p>
+          <div className="editor-grid">
+            <label>Fecha de pago *<input type="date" required max={todayIso} value={recordDraft.paidAt} onChange={(event) => setRecordDraft((current) => ({ ...current, paidAt: event.target.value }))} /></label>
+            <label>Método<select value={recordDraft.method} onChange={(event) => setRecordDraft((current) => ({ ...current, method: event.target.value }))}><option value="">Sin especificar</option>{paymentMethods.map((method) => <option value={method} key={method}>{method}</option>)}</select></label>
+            <label className="field-wide">Referencia o comprobante <small>Opcional — número de transferencia, recibo, etc.</small><input maxLength={240} value={recordDraft.reference} onChange={(event) => setRecordDraft((current) => ({ ...current, reference: event.target.value }))} placeholder="Ej. Transferencia 004512" /></label>
+            <label className="field-wide">Notas <small>Opcional</small><textarea rows={3} maxLength={2000} value={recordDraft.notes} onChange={(event) => setRecordDraft((current) => ({ ...current, notes: event.target.value }))} /></label>
+          </div>
+          <p className="inline-hint">Después podrás adjuntar el comprobante como archivo privado desde «Comprobantes».</p>
+        </div> : <div className="wizard-content">
+          <p>Corrige el concepto, el valor o la fecha de vencimiento. Las demás cuotas no cambian.</p>
+          <div className="editor-grid">
+            <label className="field-wide">Concepto *<input required maxLength={240} value={installmentDraft.concept} onChange={(event) => setInstallmentDraft((current) => ({ ...current, concept: event.target.value }))} /></label>
+            <label>Valor *<input required type="number" min="0.01" step="0.01" value={installmentDraft.amount} onChange={(event) => setInstallmentDraft((current) => ({ ...current, amount: event.target.value }))} /></label>
+            <label>Vencimiento *<input type="date" required value={installmentDraft.dueDate} onChange={(event) => setInstallmentDraft((current) => ({ ...current, dueDate: event.target.value }))} /></label>
+          </div>
+        </div>}
+        <InlineNotice>{error}</InlineNotice>
+        <div className="wizard-footer">
+          <button type="button" className="secondary-button" disabled={paymentSaving} onClick={closePaymentEditor}>Cancelar</button>
+          <button type="submit" className="primary-button" disabled={paymentSaving}>{paymentSaving ? "Guardando…" : paymentEditor.mode === "record" ? "Sí, registrar pago" : "Sí, guardar cuota"}</button>
+        </div>
+      </form>}
+    </AccessibleModal>
+    <AccessibleModal
+      open={linkEditor !== null}
+      onClose={closeLinkEditor}
+      closeDisabled={linkSaving}
+      dialogClassName="workflow-editor"
+      labelledBy="payment-link-editor-title"
+    >
+      {linkEditor && <form className="editor-form" onSubmit={(event) => { event.preventDefault(); void savePaymentLink(); }}>
+        <div className="editor-heading">
+          <div><p className="eyebrow">LINK DE COBRO</p><h2 id="payment-link-editor-title">{linkEditor.payment.concept}</h2></div>
+          <button className="close-button" type="button" aria-label="Cerrar" disabled={linkSaving} onClick={closeLinkEditor}>×</button>
+        </div>
+        <div className="wizard-content">
+          <p>{linkEditor.provider === "Nequi"
+            ? "Pega tu link de cobro de Nequi. El dinero llegará a tu cuenta Nequi."
+            : linkEditor.provider === "Mercado Pago"
+            ? "Pega tu link de cobro de Mercado Pago. Lo creas en tu app MP (Cobrar > Link de pago), sin API. El dinero llegará a tu cuenta."
+            : "Pega el link de pago para esta cuota (Mercado Pago, Nequi, Wompi, etc.). Deja vacío para quitarlo."}</p>
+          <label className="field-wide">Link de pago <small>Debe empezar por https://</small>
+            <input type="url" inputMode="url" value={linkEditor.value} onChange={(event) => setLinkEditor((current) => current ? { ...current, value: event.target.value } : current)} placeholder="https://link.mercadopago.com.co/…" />
+          </label>
+        </div>
+        <InlineNotice>{error}</InlineNotice>
+        <div className="wizard-footer">
+          <button type="button" className="secondary-button" disabled={linkSaving} onClick={closeLinkEditor}>Cancelar</button>
+          <button type="submit" className="primary-button" disabled={linkSaving}>{linkSaving ? "Guardando…" : "Guardar link"}</button>
+        </div>
+      </form>}
     </AccessibleModal>
     {confirmDialog}
   </div>;

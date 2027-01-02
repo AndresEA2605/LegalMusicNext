@@ -26,6 +26,7 @@ Monorepo de LegalMusic Next: una aplicación de gestión para estudios y profesi
 - Panel del estudio con resumen de actividad, cobros/cuentas por pagar, flujo, contratos recientes y agenda; exportación CSV de cartera.
 - Gestión de obras musicales, participantes, porcentajes de derechos (splits), ISRC/ISWC, audio asociado y exportación de catálogo CSV.
 - Personas y equipos, contratos con planes de cuotas, estado de cuenta por contrato, eventos/riders técnicos y exportación CSV.
+- Gestión completa de cuotas: registrar el pago con fecha, método, referencia y notas; editar o reprogramar cuotas pendientes; reabrir cuotas pagadas; y adjuntar comprobantes privados por cuota. Las operaciones usan RPC con validación de rol y estado en la base de datos.
 - Recordatorios de cuotas/eventos por WhatsApp (abre mensaje listo) y copia de recordatorio/estado de cuenta para compartir por cualquier canal.
 - Calendario mensual y enlaces privados para escuchar audio compartido. Un reproductor permanece disponible al navegar por las secciones.
 - Métricas de campañas mediante importación de CSV. Las conexiones OAuth de plataformas no están habilitadas; no se muestran cifras simuladas.
@@ -124,7 +125,7 @@ La consola de administración se abre desde `/admin-access` o al iniciar sesión
 
 ## Supabase
 
-> Nota operativa: aplica las migraciones pendientes antes de usar en producción (incluye `20261230235200_contract_delete_cascade.sql` para borrado seguro de contratos con cuotas).
+> Nota operativa: aplica las migraciones pendientes antes de usar en producción (incluye `20261230235200_contract_delete_cascade.sql` para borrado seguro de contratos con cuotas y `20270102120000_payment_management.sql` para registrar/editar/reabrir cuotas y sus comprobantes).
 
 ### Vincular un proyecto remoto
 
@@ -220,6 +221,15 @@ npm run build --workspace @legalmusic/web
 ```
 
 En Windows PowerShell puedes usar `npm.cmd` en lugar de `npm`. Las pruebas unitarias actuales están en `apps/web/lib/*.test.mjs`; el typecheck comprueba los workspaces web y móvil.
+
+Las pruebas de permisos y estados de las RPC de cuotas están en `supabase/tests/payment_management_test.sql` (pgTAP). Con Docker Desktop activo y Supabase CLI:
+
+```sh
+npx supabase start
+npx supabase test db
+```
+
+Nota para Windows: si `next build` con Turbopack falla con «Failed to load external module … Cannot read package config», el sistema puede estar bloqueando el recorrido de junctions («punto de montaje no confiable»). Compila con `npx next build --webpack` desde `apps/web` como alternativa local; el código es el mismo.
 
 ## Importar datos anteriores
 
