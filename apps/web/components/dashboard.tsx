@@ -259,14 +259,14 @@ export function Dashboard() {
         let alreadySynced = false;
         try { alreadySynced = sessionStorage.getItem(syncKey) === "1"; } catch { alreadySynced = false; }
         if (!alreadySynced) {
-          void Promise.all([
-            supabase.from("payments").update({ status: "overdue" }).eq("studio_id", activeStudio.id).eq("status", "pending").lt("due_date", todayIso),
-            supabase.from("accounts_payable").update({ status: "overdue" }).eq("studio_id", activeStudio.id).eq("status", "pending").lt("due_date", todayIso),
-          ]).then((results) => {
-            if (results.every((result) => !result.error)) {
-              try { sessionStorage.setItem(syncKey, "1"); } catch { /* el navegador puede bloquear sessionStorage */ }
-            }
-          }).catch((syncError) => console.error("No se pudieron marcar vencimientos.", syncError));
+          // accounts_payable no admite el estado 'overdue' en su constraint; su vencimiento se calcula por fecha en get_studio_dashboard.
+          void supabase.from("payments").update({ status: "overdue" })
+            .eq("studio_id", activeStudio.id).eq("status", "pending").lt("due_date", todayIso)
+            .then(({ error: syncError }) => {
+              if (!syncError) {
+                try { sessionStorage.setItem(syncKey, "1"); } catch { /* el navegador puede bloquear sessionStorage */ }
+              }
+            });
         }
       }
       const { data, error: queryError } = await supabase.rpc("get_studio_dashboard", {
@@ -321,7 +321,7 @@ export function Dashboard() {
     alerts.incompleteSplits > 0 ? {
       key: "splits",
       count: alerts.incompleteSplits,
-      label: alerts.incompleteSplits === 1 ? "obra con splits â‰  100%" : "obras con splits â‰  100%",
+      label: alerts.incompleteSplits === 1 ? "obra con splits ≠ 100%" : "obras con splits ≠ 100%",
       href: "/works",
       severity: "warning" as const,
     } : null,
@@ -441,7 +441,7 @@ export function Dashboard() {
       <div className="content dash-board">
         <section className="studio-empty-dashboard" aria-labelledby="studio-empty-title">
           <p className="eyebrow">TU ESPACIO · DASHBOARD</p>
-          <div className="studio-empty-icon" aria-hidden="true">â™«</div>
+          <div className="studio-empty-icon" aria-hidden="true">♫</div>
           <h1 id="studio-empty-title">Tu estudio aún no está creado<span className="period">.</span></h1>
           <p className="subheading">
             Ya tienes sesión iniciada. Acomoda tu espacio en tres pasos para empezar a registrar obras,
@@ -548,7 +548,7 @@ export function Dashboard() {
               <ol className="onboarding-steps">
                 {onboardingSteps.map((step, index) => (
                   <li className={step.done ? "onboarding-step-done" : index === onboardingDone ? "onboarding-step-current" : ""} key={step.label}>
-                    <span className="onboarding-step-indicator" aria-hidden="true">{step.done ? "âœ“" : index + 1}</span>
+                    <span className="onboarding-step-indicator" aria-hidden="true">{step.done ? "✓" : index + 1}</span>
                     <span className="onboarding-step-copy"><b>{step.label}</b><small>{step.description}</small></span>
                     {!step.done && <Link className="text-link" href={step.href}>{index === onboardingDone ? "Empezar" : "Ir"} <span aria-hidden="true">↗</span></Link>}
                   </li>
@@ -929,7 +929,7 @@ export function Dashboard() {
                     {snapshot.upcomingPayables.slice(0, 5).map((payable) => (
                       <li key={payable.id} className="dash-payable-item">
                         <div className="dash-mov-row">
-                          <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "â–¤"}</span>
+                          <span className={`dash-mov-badge ${payable.status === "overdue" ? "overdue" : "warn"}`}>{payable.status === "overdue" ? "!" : "▤"}</span>
                           <div className="dash-mov-copy">
                             <b>{payable.payee}</b>
                             <small>{payable.concept} · {payable.status === "overdue" ? "Vencida" : formatDate(payable.dueDate, true)}</small>
@@ -938,7 +938,7 @@ export function Dashboard() {
                         </div>
                         {canManagePayables && (
                           <button type="button" className="text-button dash-paid-link" onClick={() => void markPayablePaid(payable)}>
-                            âœ“ Marcar pagada
+                            ✓ Marcar pagada
                           </button>
                         )}
                       </li>
