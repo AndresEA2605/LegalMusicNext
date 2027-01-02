@@ -2,11 +2,23 @@
   "name": "legalmusic-next",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev:web": "npm run dev --workspace @legalmusic/web",
     "dev:mobile": "npm run start --workspace @legalmusic/mobile",
+    "lint": "eslint apps packages",
+    "format:check": "prettier --check .",
+    "format:write": "prettier --write .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "eslint-config-prettier": "^10.3.0",
+    "prettier": "^3.10.3"
   }
 }
