@@ -1,12 +1,41 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const source = await readFile(new URL("./works-spreadsheet.ts", import.meta.url), "utf8");
-const javascript = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+function loadTsGraph(entryRelativePath) {
+  const baseDir = path.dirname(fileURLToPath(import.meta.url));
+  const cache = new Map();
+
+  function loadFile(absPath) {
+    const normalized = path.normalize(absPath);
+    if (cache.has(normalized)) return cache.get(normalized).exports;
+
+    const source = readFileSync(normalized, "utf8");
+    const javascript = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+
+    const mod = { exports: {} };
+    cache.set(normalized, mod);
+    const dir = path.dirname(normalized);
+    const localRequire = (specifier) => {
+      if (!specifier.startsWith(".")) {
+        throw new Error(`Unexpected external import in test: ${specifier}`);
+      }
+      const resolved = path.resolve(dir, specifier.endsWith(".ts") ? specifier : `${specifier}.ts`);
+      return loadFile(resolved);
+    };
+    const fn = new Function("require", "module", "exports", javascript);
+    fn(localRequire, mod, mod.exports);
+    return mod.exports;
+  }
+
+  return loadFile(path.resolve(baseDir, entryRelativePath));
+}
+
 const {
   detectHeaderRowIndex,
   detectSheetArtistName,
@@ -21,7 +50,7 @@ const {
   normalizeWorkDate,
   normalizeDriveAudioUrl,
   validateEditableWorkRows,
-} = await import(`data:text/javascript;base64,${Buffer.from(javascript).toString("base64")}`);
+} = loadTsGraph("./works-spreadsheet.ts");
 
 test("auto-maps Spanish and English Excel headers and ignores unrelated columns", () => {
   const headers = [
@@ -155,8 +184,24 @@ test("handles multi-table management spreadsheets with WAV/MP3 link columns, cus
     ["Una fila por canción"],
     ["Título de la canción", "Estudio", "Fecha de creación", "Link archivo WAV", "Link archivo MP3", "Estado", "Notas"],
     ["Quiero Mas", "Los Caminantes", "2026-10-01", "", "QUIERO MAS - YANO (REF01).mp3", "Por Definir", ""],
-    ["Un Poco Y Más", "Los Caminantes", "2026-09-28", "", "https://drive.google.com/file/d/abcdefghijk123456/view", "Proxima a lanzamiento", ""],
-    ["Trap Valencia", "Bambuza", "2026-10-08", "https://drive.google.com/file/d/zyxwvutsrq987654/view", "", "Mixmas", "Demo listas"],
+    [
+      "Un Poco Y Más",
+      "Los Caminantes",
+      "2026-09-28",
+      "",
+      "https://drive.google.com/file/d/abcdefghijk123456/view",
+      "Proxima a lanzamiento",
+      "",
+    ],
+    [
+      "Trap Valencia",
+      "Bambuza",
+      "2026-10-08",
+      "https://drive.google.com/file/d/zyxwvutsrq987654/view",
+      "",
+      "Mixmas",
+      "Demo listas",
+    ],
     ["Te Vas", "Sabaneta", "2026-07-27", "reggaeton.wav", "te-vas.mp3", "Sin beat", "el wav son voces"],
   ];
   const headerIdx = detectHeaderRowIndex(rows);
@@ -184,7 +229,10 @@ test("handles multi-table management spreadsheets with WAV/MP3 link columns, cus
 });
 
 test("double verifies artist sheet tracks and validates inline edited rows", () => {
-  assert.equal(detectSheetArtistName("Dreasy", [["Dreasy — Plantilla de gestión"], ["Nombre de la pestaña:", "Dreasy"]]), "Dreasy");
+  assert.equal(
+    detectSheetArtistName("Dreasy", [["Dreasy — Plantilla de gestión"], ["Nombre de la pestaña:", "Dreasy"]]),
+    "Dreasy",
+  );
   assert.equal(detectSheetArtistName("Registro de maquetas", [["Registro de maquetas"]]), null);
 
   const headers = ["Título de la canción", "Participantes", "Productor(es)", "Estado"];
@@ -200,7 +248,10 @@ test("double verifies artist sheet tracks and validates inline edited rows", () 
   );
   const dreasyOnly = built.items.filter((row) => rowMatchesArtist(row, "Dreasy"));
   assert.equal(dreasyOnly.length, 2);
-  assert.deepEqual(dreasyOnly.map((row) => row.title), ["No me interesa", "Fantasias"]);
+  assert.deepEqual(
+    dreasyOnly.map((row) => row.title),
+    ["No me interesa", "Fantasias"],
+  );
   assert.ok(extractArtistsFromWorkRows(built.items).includes("Dreasy"));
   assert.equal(extractPeopleCandidatesFromWorkRows(dreasyOnly).length, 5);
   assert.equal(validateEditableWorkRows(dreasyOnly).length, 0);

@@ -36,11 +36,10 @@ function dateKey(date: Date) {
 function monthDays(month: Date) {
   const firstDay = new Date(month.getFullYear(), month.getMonth(), 1);
   const gridStart = new Date(firstDay.getFullYear(), firstDay.getMonth(), -firstDay.getDay() + 1);
-  return Array.from({ length: 42 }, (_, index) => new Date(
-    gridStart.getFullYear(),
-    gridStart.getMonth(),
-    gridStart.getDate() + index,
-  ));
+  return Array.from(
+    { length: 42 },
+    (_, index) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + index),
+  );
 }
 
 function timeLabel(value: string | null) {
@@ -89,8 +88,10 @@ function statusLabel(item: CalendarItem) {
 
 function markerToneClass(item: CalendarItem) {
   if (item.kind === "event") return `calendar-marker-${item.status}`;
-  if (item.kind === "receivable") return item.status === "overdue" ? "calendar-marker-cancelled" : "calendar-marker-finance";
-  if (item.kind === "payable") return item.status === "overdue" ? "calendar-marker-cancelled" : "calendar-marker-payable";
+  if (item.kind === "receivable")
+    return item.status === "overdue" ? "calendar-marker-cancelled" : "calendar-marker-finance";
+  if (item.kind === "payable")
+    return item.status === "overdue" ? "calendar-marker-cancelled" : "calendar-marker-payable";
   if (item.kind === "release") return "calendar-marker-release";
   return item.status === "blocked" ? "calendar-marker-cancelled" : "calendar-marker-draft";
 }
@@ -179,7 +180,8 @@ export function CalendarWorkflow() {
       }
 
       const [eventsRes, paymentsRes, payablesRes, worksRes, tasksRes] = await Promise.all([
-        supabase.from("events")
+        supabase
+          .from("events")
           .select("id, name, venue, event_date, soundcheck_time, show_time, status")
           .eq("studio_id", activeStudio.id)
           .gte("event_date", rangeStart)
@@ -187,7 +189,8 @@ export function CalendarWorkflow() {
           .order("event_date")
           .order("show_time", { ascending: true, nullsFirst: false })
           .limit(500),
-        supabase.from("payments")
+        supabase
+          .from("payments")
           .select("id, concept, amount_minor, currency, due_date, status, contracts(title)")
           .eq("studio_id", activeStudio.id)
           .in("status", ["pending", "overdue"])
@@ -195,7 +198,8 @@ export function CalendarWorkflow() {
           .lte("due_date", rangeEnd)
           .order("due_date")
           .limit(300),
-        supabase.from("accounts_payable")
+        supabase
+          .from("accounts_payable")
           .select("id, payee, concept, amount_minor, currency, due_date, status")
           .eq("studio_id", activeStudio.id)
           .eq("status", "pending")
@@ -203,7 +207,8 @@ export function CalendarWorkflow() {
           .lte("due_date", rangeEnd)
           .order("due_date")
           .limit(300),
-        supabase.from("works")
+        supabase
+          .from("works")
           .select("id, title, release_date, work_type, status")
           .eq("studio_id", activeStudio.id)
           .not("release_date", "is", null)
@@ -211,7 +216,8 @@ export function CalendarWorkflow() {
           .lte("release_date", rangeEnd)
           .order("release_date")
           .limit(200),
-        supabase.from("work_prelaunch_tasks")
+        supabase
+          .from("work_prelaunch_tasks")
           .select("id, work_id, title, due_date, status, responsible, works(title)")
           .eq("studio_id", activeStudio.id)
           .in("status", ["pending", "in_progress", "blocked"])
@@ -315,9 +321,10 @@ export function CalendarWorkflow() {
             venue: null,
             status: task.status,
             studioName: null,
-            subtitle: [workRel?.title ? `Obra: ${workRel.title}` : null, task.responsible ? `Resp.: ${task.responsible}` : null]
-              .filter(Boolean)
-              .join(" · ") || "Tarea de lanzamiento",
+            subtitle:
+              [workRel?.title ? `Obra: ${workRel.title}` : null, task.responsible ? `Resp.: ${task.responsible}` : null]
+                .filter(Boolean)
+                .join(" · ") || "Tarea de lanzamiento",
             amountLabel: null,
             href: `/prelaunch/${task.work_id}`,
           });
@@ -336,15 +343,21 @@ export function CalendarWorkflow() {
 
   useEffect(() => {
     void loadCalendar();
-    return () => { requestId.current += 1; };
+    return () => {
+      requestId.current += 1;
+    };
   }, [loadCalendar]);
 
-  const filteredItems = useMemo(() => items.filter((item) => {
-    if (filter === "events") return item.kind === "event";
-    if (filter === "finance") return item.kind === "receivable" || item.kind === "payable";
-    if (filter === "releases") return item.kind === "release" || item.kind === "task";
-    return true;
-  }), [items, filter]);
+  const filteredItems = useMemo(
+    () =>
+      items.filter((item) => {
+        if (filter === "events") return item.kind === "event";
+        if (filter === "finance") return item.kind === "receivable" || item.kind === "payable";
+        if (filter === "releases") return item.kind === "release" || item.kind === "task";
+        return true;
+      }),
+    [items, filter],
+  );
 
   const itemsByDate = useMemo(() => {
     const grouped = new Map<string, CalendarItem[]>();
@@ -358,7 +371,10 @@ export function CalendarWorkflow() {
   const rawMonthLabel = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric" }).format(viewMonth);
   const monthLabel = rawMonthLabel.charAt(0).toUpperCase() + rawMonthLabel.slice(1);
   const selectedDateLabel = new Intl.DateTimeFormat("es-CO", {
-    weekday: "long", day: "numeric", month: "long", year: "numeric",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
   }).format(new Date(`${selectedDate}T12:00:00`));
 
   function changeMonth(offset: number) {
@@ -373,116 +389,206 @@ export function CalendarWorkflow() {
     setSelectedDate(dateKey(now));
   }
 
-  return <div className="content calendar-page">
-    <div className="welcome-row">
-      <div><p className="eyebrow">AGENDA DEL ESTUDIO</p><h1>Calendario<span className="period">.</span></h1>
-        <p className="subheading">Eventos, vencimientos de cobros/pagos, lanzamientos y tareas en un solo lugar.</p></div>
-      <Link className="secondary-button calendar-manage-link" href={isCollaborator ? "/my-events" : "/events"}>Gestionar eventos ↗</Link>
-    </div>
+  return (
+    <div className="content calendar-page">
+      <div className="welcome-row">
+        <div>
+          <p className="eyebrow">AGENDA DEL ESTUDIO</p>
+          <h1>
+            Calendario<span className="period">.</span>
+          </h1>
+          <p className="subheading">Eventos, vencimientos de cobros/pagos, lanzamientos y tareas en un solo lugar.</p>
+        </div>
+        <Link className="secondary-button calendar-manage-link" href={isCollaborator ? "/my-events" : "/events"}>
+          Gestionar eventos ↗
+        </Link>
+      </div>
 
-    {error && <section className="dashboard-state" role="alert"><p>{error}</p><button className="secondary-button" type="button" onClick={() => void loadCalendar()}>Reintentar</button></section>}
-    {loading && <LoadingState label="Cargando calendario…" rows={4} />}
-    {!loading && !error && <div className="calendar-layout">
-      <section className="calendar-month-card" aria-label="Calendario mensual">
-        <div className="calendar-toolbar">
-          <div className="calendar-month-title">
-            <h2>{monthLabel}</h2>
-            <span>{filteredItems.length} {filteredItems.length === 1 ? "actividad" : "actividades"}</span>
-          </div>
-          <div className="calendar-filter-pills" role="group" aria-label="Filtrar calendario">
-            {([
-              ["all", "Todo"],
-              ["events", "Eventos"],
-              ["finance", "Cobros y pagos"],
-              ...(!isCollaborator ? [["releases", "Lanzamientos"]] as const : []),
-            ] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={`calendar-filter-pill ${filter === value ? "is-active" : ""}`}
-                aria-pressed={filter === value}
-                onClick={() => setFilter(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="calendar-controls">
-            <button type="button" className="secondary-button calendar-today" onClick={goToToday}>Hoy</button>
-            <button type="button" className="calendar-arrow" aria-label="Mes anterior" onClick={() => changeMonth(-1)}>‹</button>
-            <button type="button" className="calendar-arrow" aria-label="Mes siguiente" onClick={() => changeMonth(1)}>›</button>
-          </div>
-        </div>
-        <div className="calendar-grid" role="grid" aria-label={monthLabel}>
-          {weekdayNames.map((day) => <div className="calendar-weekday" role="columnheader" key={day}>{day}</div>)}
-          {days.map((day) => {
-            const key = dateKey(day);
-            const dayItems = itemsByDate.get(key) ?? [];
-            const inMonth = day.getMonth() === viewMonth.getMonth();
-            return <button
-              type="button"
-              role="gridcell"
-              aria-pressed={key === selectedDate}
-              aria-label={`${new Intl.DateTimeFormat("es-CO", { dateStyle: "full" }).format(day)}${dayItems.length ? `, ${dayItems.length} ${dayItems.length === 1 ? "actividad" : "actividades"}` : ""}`}
-              className={`calendar-day${inMonth ? "" : " calendar-day-outside"}${key === today ? " calendar-day-today" : ""}${key === selectedDate ? " calendar-day-selected" : ""}`}
-              key={key}
-              onClick={() => {
-                if (!inMonth) setViewMonth(new Date(day.getFullYear(), day.getMonth(), 1));
-                setSelectedDate(key);
-              }}
-            >
-              <span className="calendar-day-number">{day.getDate()}</span>
-              <span className="calendar-day-markers">
-                {dayItems.slice(0, 3).map((item) => {
-                  const primaryTime = eventTimes(item)[0]?.time ?? null;
-                  const metaText = primaryTime ? `${primaryTime} · ${kindShortLabel(item.kind)}` : kindShortLabel(item.kind);
-                  const tooltip = [metaText, item.title, item.amountLabel, item.venue].filter(Boolean).join(" — ");
-                  return (
-                    <span className={`calendar-marker ${markerToneClass(item)}`} key={item.id} title={tooltip}>
-                      <span className="calendar-marker-meta">{metaText}</span>
-                      <span className="calendar-marker-title">{item.title}</span>
-                    </span>
-                  );
-                })}
-                {dayItems.length > 3 && <span className="calendar-more">+{dayItems.length - 3} más</span>}
-              </span>
-              {dayItems.length > 0 && <span className="calendar-mobile-dots" aria-hidden="true">{dayItems.length > 3 ? "•••" : "•".repeat(dayItems.length)}</span>}
-            </button>;
-          })}
-        </div>
-        <div className="calendar-legend" aria-label="Leyenda">
-          <span><i className="calendar-legend-dot" /> Evento</span>
-          <span><i className="calendar-legend-dot calendar-legend-finance" /> Cobro / Pago</span>
-          <span><i className="calendar-legend-dot calendar-legend-release" /> Estreno</span>
-          <span><i className="calendar-legend-dot calendar-legend-draft" /> Borrador / Tarea</span>
-          <span><i className="calendar-legend-dot calendar-legend-cancelled" /> Vencido / Cancelado</span>
-        </div>
-      </section>
-
-      <aside className="calendar-day-panel" aria-live="polite">
-        <p className="eyebrow">AGENDA DEL DÍA</p>
-        <h2>{selectedDateLabel.charAt(0).toUpperCase() + selectedDateLabel.slice(1)}</h2>
-        {selectedItems.length === 0
-          ? <div className="calendar-empty-day"><span aria-hidden="true">◷</span><p>No tienes actividades para este día.</p><Link href={isCollaborator ? "/my-events" : "/events"}>Agregar o revisar eventos ↗</Link></div>
-          : <ul className="calendar-event-list">{selectedItems.map((item) => <li className={`calendar-event-detail ${markerToneClass(item)}`} key={item.id}>
-            <div className="calendar-event-detail-heading">
-              <b>{item.title}</b>
-              <span>{statusLabel(item)}</span>
+      {error && (
+        <section className="dashboard-state" role="alert">
+          <p>{error}</p>
+          <button className="secondary-button" type="button" onClick={() => void loadCalendar()}>
+            Reintentar
+          </button>
+        </section>
+      )}
+      {loading && <LoadingState label="Cargando calendario…" rows={4} />}
+      {!loading && !error && (
+        <div className="calendar-layout">
+          <section className="calendar-month-card" aria-label="Calendario mensual">
+            <div className="calendar-toolbar">
+              <div className="calendar-month-title">
+                <h2>{monthLabel}</h2>
+                <span>
+                  {filteredItems.length} {filteredItems.length === 1 ? "actividad" : "actividades"}
+                </span>
+              </div>
+              <div className="calendar-filter-pills" role="group" aria-label="Filtrar calendario">
+                {(
+                  [
+                    ["all", "Todo"],
+                    ["events", "Eventos"],
+                    ["finance", "Cobros y pagos"],
+                    ...(!isCollaborator ? ([["releases", "Lanzamientos"]] as const) : []),
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`calendar-filter-pill ${filter === value ? "is-active" : ""}`}
+                    aria-pressed={filter === value}
+                    onClick={() => setFilter(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="calendar-controls">
+                <button type="button" className="secondary-button calendar-today" onClick={goToToday}>
+                  Hoy
+                </button>
+                <button
+                  type="button"
+                  className="calendar-arrow"
+                  aria-label="Mes anterior"
+                  onClick={() => changeMonth(-1)}
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  className="calendar-arrow"
+                  aria-label="Mes siguiente"
+                  onClick={() => changeMonth(1)}
+                >
+                  ›
+                </button>
+              </div>
             </div>
-            <small className="calendar-event-kind">{kindShortLabel(item.kind)}{item.studioName ? ` · ${item.studioName}` : ""}</small>
-            {item.subtitle && <small>{item.subtitle}</small>}
-            {item.amountLabel && <strong className="calendar-event-amount">{item.amountLabel}</strong>}
-            {item.kind === "event" && (
-              eventTimes(item).length > 0
-                ? <div className="calendar-event-times">{eventTimes(item).map((entry) => <span key={entry.label}><b>{entry.time}</b> {entry.label}</span>)}
-                  {!isCollaborator && item.showTime && <span className="calendar-event-timezone">Hora local</span>}</div>
-                : <small>Hora por confirmar</small>
+            <div className="calendar-grid" role="grid" aria-label={monthLabel}>
+              {weekdayNames.map((day) => (
+                <div className="calendar-weekday" role="columnheader" key={day}>
+                  {day}
+                </div>
+              ))}
+              {days.map((day) => {
+                const key = dateKey(day);
+                const dayItems = itemsByDate.get(key) ?? [];
+                const inMonth = day.getMonth() === viewMonth.getMonth();
+                return (
+                  <button
+                    type="button"
+                    role="gridcell"
+                    aria-selected={key === selectedDate}
+                    aria-label={`${new Intl.DateTimeFormat("es-CO", { dateStyle: "full" }).format(day)}${dayItems.length ? `, ${dayItems.length} ${dayItems.length === 1 ? "actividad" : "actividades"}` : ""}`}
+                    className={`calendar-day${inMonth ? "" : " calendar-day-outside"}${key === today ? " calendar-day-today" : ""}${key === selectedDate ? " calendar-day-selected" : ""}`}
+                    key={key}
+                    onClick={() => {
+                      if (!inMonth) setViewMonth(new Date(day.getFullYear(), day.getMonth(), 1));
+                      setSelectedDate(key);
+                    }}
+                  >
+                    <span className="calendar-day-number">{day.getDate()}</span>
+                    <span className="calendar-day-markers">
+                      {dayItems.slice(0, 3).map((item) => {
+                        const primaryTime = eventTimes(item)[0]?.time ?? null;
+                        const metaText = primaryTime
+                          ? `${primaryTime} · ${kindShortLabel(item.kind)}`
+                          : kindShortLabel(item.kind);
+                        const tooltip = [metaText, item.title, item.amountLabel, item.venue]
+                          .filter(Boolean)
+                          .join(" — ");
+                        return (
+                          <span className={`calendar-marker ${markerToneClass(item)}`} key={item.id} title={tooltip}>
+                            <span className="calendar-marker-meta">{metaText}</span>
+                            <span className="calendar-marker-title">{item.title}</span>
+                          </span>
+                        );
+                      })}
+                      {dayItems.length > 3 && <span className="calendar-more">+{dayItems.length - 3} más</span>}
+                    </span>
+                    {dayItems.length > 0 && (
+                      <span className="calendar-mobile-dots" aria-hidden="true">
+                        {dayItems.length > 3 ? "•••" : "•".repeat(dayItems.length)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="calendar-legend" aria-label="Leyenda">
+              <span>
+                <i className="calendar-legend-dot" /> Evento
+              </span>
+              <span>
+                <i className="calendar-legend-dot calendar-legend-finance" /> Cobro / Pago
+              </span>
+              <span>
+                <i className="calendar-legend-dot calendar-legend-release" /> Estreno
+              </span>
+              <span>
+                <i className="calendar-legend-dot calendar-legend-draft" /> Borrador / Tarea
+              </span>
+              <span>
+                <i className="calendar-legend-dot calendar-legend-cancelled" /> Vencido / Cancelado
+              </span>
+            </div>
+          </section>
+
+          <aside className="calendar-day-panel" aria-live="polite">
+            <p className="eyebrow">AGENDA DEL DÍA</p>
+            <h2>{selectedDateLabel.charAt(0).toUpperCase() + selectedDateLabel.slice(1)}</h2>
+            {selectedItems.length === 0 ? (
+              <div className="calendar-empty-day">
+                <span aria-hidden="true">◷</span>
+                <p>No tienes actividades para este día.</p>
+                <Link href={isCollaborator ? "/my-events" : "/events"}>Agregar o revisar eventos ↗</Link>
+              </div>
+            ) : (
+              <ul className="calendar-event-list">
+                {selectedItems.map((item) => (
+                  <li className={`calendar-event-detail ${markerToneClass(item)}`} key={item.id}>
+                    <div className="calendar-event-detail-heading">
+                      <b>{item.title}</b>
+                      <span>{statusLabel(item)}</span>
+                    </div>
+                    <small className="calendar-event-kind">
+                      {kindShortLabel(item.kind)}
+                      {item.studioName ? ` · ${item.studioName}` : ""}
+                    </small>
+                    {item.subtitle && <small>{item.subtitle}</small>}
+                    {item.amountLabel && <strong className="calendar-event-amount">{item.amountLabel}</strong>}
+                    {item.kind === "event" &&
+                      (eventTimes(item).length > 0 ? (
+                        <div className="calendar-event-times">
+                          {eventTimes(item).map((entry) => (
+                            <span key={entry.label}>
+                              <b>{entry.time}</b> {entry.label}
+                            </span>
+                          ))}
+                          {!isCollaborator && item.showTime && (
+                            <span className="calendar-event-timezone">Hora local</span>
+                          )}
+                        </div>
+                      ) : (
+                        <small>Hora por confirmar</small>
+                      ))}
+                    {item.venue && <small className="calendar-event-venue">⌖ {item.venue}</small>}
+                    <Link className="calendar-detail-link" href={item.href}>
+                      Abrir en {kindShortLabel(item.kind).toLowerCase()} ↗
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             )}
-            {item.venue && <small className="calendar-event-venue">⌖ {item.venue}</small>}
-            <Link className="calendar-detail-link" href={item.href}>Abrir en {kindShortLabel(item.kind).toLowerCase()} ↗</Link>
-          </li>)}</ul>}
-        {selectedItems.length > 0 && <Link className="calendar-all-events" href={isCollaborator ? "/my-events" : "/events"}>Ver todos los eventos ↗</Link>}
-      </aside>
-    </div>}
-  </div>;
+            {selectedItems.length > 0 && (
+              <Link className="calendar-all-events" href={isCollaborator ? "/my-events" : "/events"}>
+                Ver todos los eventos ↗
+              </Link>
+            )}
+          </aside>
+        </div>
+      )}
+    </div>
+  );
 }
