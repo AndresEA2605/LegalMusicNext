@@ -257,5 +257,8 @@ Más detalles en [DATA_MODEL.md](DATA_MODEL.md) y [ARCHITECTURE.md](ARCHITECTURE
 - [Modelo de datos y permisos](DATA_MODEL.md)
 - [Arquitectura](ARCHITECTURE.md)
 - [Plan de producto](PLAN.md)
+- [Verificación de seguridad, RLS y roles](docs/security-verification.md)
+- [Guía de operación, respaldos y despliegue](docs/operations-runbook.md)
+- [Registro de mejoras técnicas](docs/improvements.md)
 - [Guía visual](design/GUIA_VISUAL.md)
 - [Prototipo visual](design/preview.html)

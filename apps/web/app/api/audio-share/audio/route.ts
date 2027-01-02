@@ -1,8 +1,10 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { findActiveAudioShare, audioShareCookieName } from "../../../../lib/audio-share-server";
+import { isAudioShareToken } from "../../../../lib/audio-share-token";
 import { streamDriveAudio } from "../../../../lib/drive-audio-response";
 import { parseDriveAudioLink } from "../../../../lib/drive-audio";
+import { enforceRateLimit } from "../../../../lib/security/rate-limit";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -22,9 +24,17 @@ function unavailable() {
 }
 
 export async function GET(request: NextRequest) {
+  const rateLimited = await enforceRateLimit(request, {
+    keyPrefix: "audio-share:stream",
+    limit: 120,
+    windowMs: 60_000,
+    message: "Demasiadas solicitudes de reproducción. Espera un momento.",
+  });
+  if (rateLimited) return rateLimited;
+
   const cookieStore = await cookies();
   const token = cookieStore.get(audioShareCookieName)?.value ?? "";
-  if (!token) return unavailable();
+  if (!isAudioShareToken(token)) return unavailable();
 
   try {
     const share = await findActiveAudioShare(token);
@@ -44,19 +54,24 @@ export async function GET(request: NextRequest) {
     }
 
     const supabase = createAdminClient();
-    const { data: work, error } = await supabase.from("works")
+    const { data: work, error } = await supabase
+      .from("works")
       .select("audio_drive_url")
       .eq("studio_id", share.studio_id)
       .eq("id", share.work_id)
       .maybeSingle();
     if (error) {
-      console.error("Shared audio work lookup failed:", error.message);
+      console.error("Shared audio work lookup failed:", error.code ?? error.message);
       return new NextResponse("No se pudo cargar la vista previa.", { status: 503 });
     }
 
     const driveLink = work?.audio_drive_url ? parseDriveAudioLink(work.audio_drive_url) : null;
     if (!driveLink) return unavailable();
-    return await streamDriveAudio(driveLink.downloadUrl, request.headers.get("range"), download ? "attachment" : "inline");
+    return await streamDriveAudio(
+      driveLink.downloadUrl,
+      request.headers.get("range"),
+      download ? "attachment" : "inline",
+    );
   } catch (error) {
     console.error("Shared audio streaming failed:", error instanceof Error ? error.message : "Unknown error");
     return new NextResponse("No se pudo cargar la vista previa.", { status: 503 });

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { mercadoPagoStateSecret, signMercadoPagoState } from "../../../../../lib/mercadopago-state";
+import { jsonError } from "../../../../../lib/security/http";
+import { isUuid } from "../../../../../lib/security/validators";
 import { createClient } from "../../../../../lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -8,24 +10,37 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const studioId = request.nextUrl.searchParams.get("studioId") ?? "";
-  if (!studioId) return NextResponse.json({ error: "studioId requerido" }, { status: 400 });
+  if (!isUuid(studioId)) return jsonError("studioId requerido", 400);
 
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) return NextResponse.redirect(new URL("/access", request.url));
 
-  const { data: membership } = await supabase.from("studio_memberships")
-    .select("role").eq("studio_id", studioId).eq("user_id", user.id).maybeSingle();
+  const { data: membership } = await supabase
+    .from("studio_memberships")
+    .select("role")
+    .eq("studio_id", studioId)
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .maybeSingle();
   const role = (membership as { role?: string } | null)?.role;
-  if (!role || !["owner", "admin"].includes(role)) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
+  if (!role || !["owner", "admin"].includes(role)) return jsonError("Sin permiso", 403);
 
   const clientId = process.env.MERCADOPAGO_CLIENT_ID;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : request.nextUrl.origin);
+  const appUrl =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : request.nextUrl.origin);
   const redirectUri = process.env.MERCADOPAGO_REDIRECT_URI || `${appUrl}/api/studio-integrations/mercadopago/callback`;
-  if (!clientId) return NextResponse.json({ error: "MERCADOPAGO_CLIENT_ID no está configurado." }, { status: 500 });
+  if (!clientId) return jsonError("MERCADOPAGO_CLIENT_ID no está configurado.", 500);
 
   const secret = mercadoPagoStateSecret();
-  if (!secret) return NextResponse.json({ error: "Falta una clave de servidor para firmar la conexión con Mercado Pago." }, { status: 500 });
+  if (!secret) {
+    return jsonError("Falta una clave de servidor para firmar la conexión con Mercado Pago.", 500);
+  }
   const nonce = randomBytes(16).toString("hex");
   const payload = `${studioId}.${nonce}`;
   const state = `${payload}.${signMercadoPagoState(payload, secret)}`;

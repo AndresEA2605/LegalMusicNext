@@ -1,42 +1,48 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { captureServerException } from "../../../../../lib/observability/error-capture";
+import { logServerEvent } from "../../../../../lib/observability/logger";
 import { getPlatformAdminApiContext } from "../../../../../lib/platform-admin-api";
+import { assertSameOrigin, jsonError, parseJsonBody } from "../../../../../lib/security/http";
+import { enforceRateLimit } from "../../../../../lib/security/rate-limit";
+import { isUuid, validateAdminStudioNameBody } from "../../../../../lib/security/validators";
 
 export const dynamic = "force-dynamic";
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ studioId: string }> }) {
+  const originError = assertSameOrigin(request);
+  if (originError) return originError;
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ studioId: string }> }) {
   const context = await getPlatformAdminApiContext();
   if ("response" in context) return context.response;
 
-  const { studioId } = await params;
-  if (!UUID_PATTERN.test(studioId)) return NextResponse.json({ error: "El estudio no es válido." }, { status: 400 });
+  const rateLimited = await enforceRateLimit(request, {
+    keyPrefix: "admin:studios:patch",
+    limit: 30,
+    windowMs: 60_000,
+    identifier: context.user.id,
+  });
+  if (rateLimited) return rateLimited;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "El cuerpo de la solicitud no es JSON válido." }, { status: 400 });
-  }
-  if (typeof body !== "object" || body === null || !("name" in body) || typeof body.name !== "string") {
-    return NextResponse.json({ error: "El nombre del estudio no es válido." }, { status: 400 });
-  }
-  const name = body.name.trim();
-  if (name.length < 1 || name.length > 120) {
-    return NextResponse.json({ error: "El nombre debe tener entre 1 y 120 caracteres." }, { status: 400 });
-  }
+  const { studioId } = await params;
+  if (!isUuid(studioId)) return jsonError("El estudio no es válido.", 400);
+
+  const bodyResult = await parseJsonBody(request, { maxBytes: 4_096 });
+  if (!bodyResult.ok) return bodyResult.response;
+
+  const validated = validateAdminStudioNameBody(bodyResult.data);
+  if (!validated.ok) return jsonError(validated.error, 400);
 
   const { data, error } = await context.supabase
     .from("studios")
-    .update({ name })
+    .update({ name: validated.name })
     .eq("id", studioId)
     .select("id, name, updated_at")
     .maybeSingle();
   if (error) {
-    console.error("Platform admin studio update failed", error);
-    return NextResponse.json({ error: "No se pudo actualizar el estudio." }, { status: 500 });
+    console.error("Platform admin studio update failed:", error.code ?? error.message);
+    return jsonError("No se pudo actualizar el estudio.", 500);
   }
-  if (!data) return NextResponse.json({ error: "No se encontró el estudio." }, { status: 404 });
+  if (!data) return jsonError("No se encontró el estudio.", 404);
 
   return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
 }
@@ -58,13 +64,24 @@ const AUDITED_STUDIO_TABLES = [
   "studio_memberships",
 ] as const;
 
-export async function DELETE(_request: Request, { params }: { params: Promise<{ studioId: string }> }) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ studioId: string }> }) {
+  const originError = assertSameOrigin(request);
+  if (originError) return originError;
+
   const context = await getPlatformAdminApiContext();
   if ("response" in context) return context.response;
 
+  const rateLimited = await enforceRateLimit(request, {
+    keyPrefix: "admin:studios:delete",
+    limit: 10,
+    windowMs: 60_000,
+    identifier: context.user.id,
+  });
+  if (rateLimited) return rateLimited;
+
   const { studioId } = await params;
-  if (!UUID_PATTERN.test(studioId)) {
-    return NextResponse.json({ error: "El estudio no es válido." }, { status: 400 });
+  if (!isUuid(studioId)) {
+    return jsonError("El estudio no es válido.", 400);
   }
 
   const { data: existing, error: lookupError } = await context.supabase
@@ -73,33 +90,27 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     .eq("id", studioId)
     .maybeSingle();
   if (lookupError) {
-    console.error("Platform admin studio lookup failed", lookupError);
-    return NextResponse.json({ error: "No se pudo verificar el estudio." }, { status: 500 });
+    console.error("Platform admin studio lookup failed:", lookupError.code ?? lookupError.message);
+    return jsonError("No se pudo verificar el estudio.", 500);
   }
   if (!existing) {
-    return NextResponse.json({ error: "No se encontró el estudio." }, { status: 404 });
+    return jsonError("No se encontró el estudio.", 404);
   }
 
   // Delete audited child rows while the studio still exists so AFTER DELETE audit triggers succeed,
   // then clear audit_events (ON DELETE RESTRICT) before deleting the studio itself.
   for (const table of AUDITED_STUDIO_TABLES) {
-    const { error: childError } = await context.supabase
-      .from(table)
-      .delete()
-      .eq("studio_id", studioId);
+    const { error: childError } = await context.supabase.from(table).delete().eq("studio_id", studioId);
     if (childError && childError.code !== "42P01") {
-      console.error(`Platform admin studio cleanup failed on ${table}`, childError);
-      return NextResponse.json({ error: `No se pudo limpiar ${table} del estudio.` }, { status: 500 });
+      console.error(`Platform admin studio cleanup failed on ${table}:`, childError.code ?? childError.message);
+      return jsonError("No se pudo limpiar la información asociada del estudio.", 500);
     }
   }
 
-  const { error: auditError } = await context.supabase
-    .from("audit_events")
-    .delete()
-    .eq("studio_id", studioId);
+  const { error: auditError } = await context.supabase.from("audit_events").delete().eq("studio_id", studioId);
   if (auditError) {
-    console.error("Platform admin studio audit cleanup failed", auditError);
-    return NextResponse.json({ error: "No se pudieron limpiar los registros de auditoría del estudio." }, { status: 500 });
+    console.error("Platform admin studio audit cleanup failed:", auditError.code ?? auditError.message);
+    return jsonError("No se pudieron limpiar los registros de auditoría del estudio.", 500);
   }
 
   const { data: deleted, error: deleteError } = await context.supabase
@@ -109,12 +120,29 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     .select("id, name")
     .maybeSingle();
   if (deleteError) {
-    console.error("Platform admin studio delete failed", deleteError);
-    return NextResponse.json({ error: "No se pudo eliminar el estudio." }, { status: 500 });
+    await captureServerException(deleteError, {
+      route: "/api/admin/studios/[studioId]",
+      action: "studio_delete_failed",
+      studioId,
+      userId: context.user.id,
+      digest: deleteError.code,
+    });
+    return jsonError("No se pudo eliminar el estudio.", 500);
   }
   if (!deleted) {
-    return NextResponse.json({ error: "No se encontró el estudio." }, { status: 404 });
+    return jsonError("No se encontró el estudio.", 404);
   }
 
-  return NextResponse.json({ deleted: true, id: deleted.id, name: deleted.name }, { headers: { "Cache-Control": "private, no-store" } });
+  logServerEvent({
+    level: "info",
+    route: "/api/admin/studios/[studioId]",
+    action: "studio_deleted",
+    studioId,
+    userId: context.user.id,
+    statusCode: 200,
+  });
+  return NextResponse.json(
+    { deleted: true, id: deleted.id, name: deleted.name },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }

@@ -1,80 +1,62 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-
-type LoginBody = {
-  username?: unknown;
-  password?: unknown;
-};
+import { captureServerException } from "../../../../lib/observability/error-capture";
+import { logServerEvent } from "../../../../lib/observability/logger";
+import { assertSameOrigin, jsonError, parseJsonBody } from "../../../../lib/security/http";
+import { enforceRateLimit, getClientIp } from "../../../../lib/security/rate-limit";
+import { validateUsernameLoginInput } from "../../../../lib/security/validators";
 
 const WINDOW_MS = 5 * 60_000;
 const MAX_ATTEMPTS_PER_IP = 30;
 const MAX_ATTEMPTS_PER_USER_IP = 10;
-const loginAttempts = new Map<string, { count: number; resetAt: number }>();
-
-function getClientIp(request: NextRequest) {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
-}
-
-function consumeAttempt(key: string, limit: number): boolean {
-  const now = Date.now();
-  if (loginAttempts.size > 2000) {
-    for (const [entryKey, entry] of loginAttempts) {
-      if (entry.resetAt <= now) loginAttempts.delete(entryKey);
-    }
-    while (loginAttempts.size > 2000) {
-      const oldest = loginAttempts.keys().next().value;
-      if (!oldest) break;
-      loginAttempts.delete(oldest);
-    }
-  }
-  const existing = loginAttempts.get(key);
-  if (!existing || existing.resetAt <= now) {
-    loginAttempts.set(key, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  if (existing.count >= limit) return false;
-  existing.count += 1;
-  return true;
-}
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== request.nextUrl.origin) {
-    return NextResponse.json({ error: "Solicitud no válida." }, { status: 403 });
-  }
-
-  let body: LoginBody;
-  try {
-    body = await request.json() as LoginBody;
-  } catch {
-    return NextResponse.json({ error: "Solicitud inválida." }, { status: 400 });
-  }
-
-  const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
-  const password = typeof body.password === "string" ? body.password : "";
-  if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username) || password.length < 1 || password.length > 256) {
-    return NextResponse.json({ error: "El usuario o la contraseña no coinciden." }, { status: 401 });
-  }
+  const originError = assertSameOrigin(request);
+  if (originError) return originError;
 
   const ip = getClientIp(request);
-  if (!consumeAttempt(`ip:${ip}`, MAX_ATTEMPTS_PER_IP) || !consumeAttempt(`user:${ip}:${username}`, MAX_ATTEMPTS_PER_USER_IP)) {
-    return NextResponse.json(
-      { error: "Se hicieron demasiados intentos. Espera unos minutos y vuelve a intentarlo." },
-      { status: 429 },
-    );
+  const ipLimited = await enforceRateLimit(request, {
+    keyPrefix: "username-login:ip",
+    limit: MAX_ATTEMPTS_PER_IP,
+    windowMs: WINDOW_MS,
+    identifier: ip,
+    message: "Se hicieron demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+  });
+  if (ipLimited) return ipLimited;
+
+  const bodyResult = await parseJsonBody(request, { maxBytes: 4_096 });
+  if (!bodyResult.ok) return bodyResult.response;
+
+  const validated = validateUsernameLoginInput(bodyResult.data);
+  if (!validated.ok) {
+    return jsonError("El usuario o la contraseña no coinciden.", 401);
   }
+  const { username, password } = validated;
+
+  const userLimited = await enforceRateLimit(request, {
+    keyPrefix: "username-login:user",
+    limit: MAX_ATTEMPTS_PER_USER_IP,
+    windowMs: WINDOW_MS,
+    identifier: `${ip}:${username}`,
+    message: "Se hicieron demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+  });
+  if (userLimited) return userLimited;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !publishableKey || !serviceRoleKey) {
-    console.error("Username sign-in requires server-side Supabase service-role configuration.");
-    return NextResponse.json({
-      error: "Falta configurar SUPABASE_SERVICE_ROLE_KEY como secreto del servidor. Después de configurarla, reinicia la aplicación; mientras tanto, puedes entrar con tu correo.",
-    }, { status: 503 });
+    logServerEvent({
+      level: "error",
+      route: "/api/auth/username-login",
+      action: "missing_service_role_key",
+      statusCode: 503,
+    });
+    return jsonError(
+      "Falta configurar SUPABASE_SERVICE_ROLE_KEY como secreto del servidor. Después de configurarla, reinicia la aplicación; mientras tanto, puedes entrar con tu correo.",
+      503,
+    );
   }
 
   const admin = createClient(url, serviceRoleKey, {
@@ -86,21 +68,32 @@ export async function POST(request: NextRequest) {
     .eq("username", username)
     .maybeSingle();
   if (profileError) {
-    console.error("Username sign-in profile lookup failed:", profileError.message);
-    return NextResponse.json({ error: "No se pudo completar el inicio de sesión." }, { status: 500 });
+    await captureServerException(profileError, {
+      route: "/api/auth/username-login",
+      action: "profile_lookup_failed",
+      digest: profileError.code,
+    });
+    return jsonError("No se pudo completar el inicio de sesión.", 500);
   }
 
   let accountEmail: string | null = null;
   if (profile) {
     const { data, error } = await admin.auth.admin.getUserById(profile.user_id);
     if (error) {
-      console.error("Username sign-in account lookup failed:", error.message);
-      return NextResponse.json({ error: "No se pudo completar el inicio de sesión." }, { status: 500 });
+      await captureServerException(error, {
+        route: "/api/auth/username-login",
+        action: "account_lookup_failed",
+        userId: profile.user_id,
+      });
+      return jsonError("No se pudo completar el inicio de sesión.", 500);
     }
     accountEmail = data.user.email ?? null;
   }
 
-  const response = NextResponse.json({ success: true });
+  const response = NextResponse.json(
+    { success: true },
+    { headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } },
+  );
   const supabase = createServerClient(url, publishableKey, {
     cookies: {
       getAll: () => request.cookies.getAll(),
@@ -116,8 +109,21 @@ export async function POST(request: NextRequest) {
     password,
   });
   if (signInError) {
-    return NextResponse.json({ error: "El usuario o la contraseña no coinciden." }, { status: 401 });
+    logServerEvent({
+      level: "warn",
+      route: "/api/auth/username-login",
+      action: "login_failed",
+      statusCode: 401,
+    });
+    return jsonError("El usuario o la contraseña no coinciden.", 401);
   }
 
+  logServerEvent({
+    level: "info",
+    route: "/api/auth/username-login",
+    action: "login_succeeded",
+    userId: profile?.user_id,
+    statusCode: 200,
+  });
   return response;
 }

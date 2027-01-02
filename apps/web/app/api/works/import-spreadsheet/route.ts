@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
+import { enforceRateLimit } from "../../../../lib/security/rate-limit";
 import { createClient } from "../../../../lib/supabase/server";
 import {
   detectHeaderRowIndex,
@@ -285,10 +286,21 @@ export async function POST(request: NextRequest) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return jsonError("Inicia sesión para leer el archivo de Excel.", 401);
 
+  const rateLimited = await enforceRateLimit(request, {
+    keyPrefix: "works:import-spreadsheet",
+    limit: 15,
+    windowMs: 60_000,
+    identifier: user.id,
+  });
+  if (rateLimited) return rateLimited;
+
   try {
     const formData = await request.formData();
     const file = formData.get("file");
     const requestedSheet = formData.get("sheetName");
+    if (typeof requestedSheet === "string" && requestedSheet.length > 120) {
+      return jsonError("El nombre de la hoja supera el límite permitido.", 400);
+    }
     if (!(file instanceof File)) return jsonError("Selecciona un archivo Excel (.xlsx) o CSV.", 400);
     if (file.size <= 0) return jsonError("El archivo seleccionado está vacío.", 400);
     if (file.size > workImportMaxFileBytes) {
